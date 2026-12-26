@@ -15,14 +15,19 @@ import { parseEdl, serializeEdl } from "../adapters/edl.js";
 import { parseFcpxml, serializeFcpxml } from "../adapters/fcpxml.js";
 import { parseShotManifest, serializeShotManifest } from "../adapters/manifest.js";
 import { parseOtio, serializeOtio } from "../adapters/otio.js";
-import { parseSubtitles, serializeSrt, serializeVtt } from "../adapters/subtitles.js";
+import { parseSubtitles, serializeAss, serializeSrt, serializeVtt } from "../adapters/subtitles.js";
 import { parseXmeml, serializeXmeml } from "../adapters/xmeml.js";
 import {
   type FidelityReport,
   applyDowngradeMarkers,
   auditConversionFidelity,
 } from "./fidelity.js";
-import { type TimelineFormat, type TimelineIR, normalizeTimelineIR } from "./ir.js";
+import {
+  type TimelineFormat,
+  type TimelineIR,
+  ensureTimelineReelNames,
+  normalizeTimelineIR,
+} from "./ir.js";
 import { type FrameRate } from "./rational.js";
 import { type RelinkResult, applyTimecodeOffset, relinkTimelineMedia } from "./relink.js";
 
@@ -61,9 +66,12 @@ export function normalizeFormat(input: string): TimelineFormat {
     case "vtt":
     case "webvtt":
       return "vtt";
+    case "ass":
+    case "ssa":
+      return "ass";
     default:
       throw new Error(
-        `Unknown timeline format "${input}". Supported: capcut (jianying), fcpxml (resolve/fcp), xmeml (premiere/fcp7), otio, edl, manifest (shot-manifest), srt, vtt.`
+        `Unknown timeline format "${input}". Supported: capcut (jianying), fcpxml (resolve/fcp), xmeml (premiere/fcp7), otio, edl, manifest (shot-manifest), srt, vtt, ass.`
       );
   }
 }
@@ -79,11 +87,15 @@ export function detectFormat(content: string, filePath?: string): TimelineFormat
   if (ext === ".edl") return "edl";
   if (ext === ".srt") return "srt";
   if (ext === ".vtt") return "vtt";
+  if (ext === ".ass" || ext === ".ssa") return "ass";
   if (base === "draft_content.json" || base === "template.json" || base === "draft_info.json") {
     return "capcut";
   }
 
   // Content sniffing
+  if (/^\[Script Info\]/im.test(trimmed.slice(0, 512)) || /^Dialogue:\s*\d+,/im.test(trimmed.slice(0, 1024))) {
+    return "ass";
+  }
   if (/^WEBVTT\b/i.test(trimmed)) return "vtt";
   if (/<fcpxml\b/i.test(trimmed.slice(0, 1024))) return "fcpxml";
   if (/<xmeml\b/i.test(trimmed.slice(0, 1024))) return "xmeml";
@@ -167,11 +179,12 @@ export function parseTimelineString(
       break;
     case "srt":
     case "vtt":
+    case "ass":
       ir = parseSubtitles(content, format, { name: opts?.name, fps: opts?.fps });
       break;
   }
 
-  return normalizeTimelineIR(ir);
+  return normalizeTimelineIR(ensureTimelineReelNames(ir));
 }
 
 /** Read and parse a timeline file OR CapCut/Jianying draft directory from disk. */
@@ -282,6 +295,8 @@ export function serializeTimeline(
       return { format: "srt", content: serializeSrt(ir), defaultExtension: ".srt" };
     case "vtt":
       return { format: "vtt", content: serializeVtt(ir), defaultExtension: ".vtt" };
+    case "ass":
+      return { format: "ass", content: serializeAss(ir), defaultExtension: ".ass" };
   }
 }
 

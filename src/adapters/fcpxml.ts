@@ -11,6 +11,10 @@
  */
 import { basename } from "node:path";
 import {
+  type AudioFade,
+  type ClipCrop,
+  type ClipKeyframe,
+  type ClipKeyframes,
   type ClipTransform,
   type MarkerColor,
   type MediaAsset,
@@ -22,7 +26,11 @@ import {
   clipSourceDuration,
   clipTimelineDuration,
   computeTimelineDuration,
+  hasAudioFade,
+  hasClipKeyframes,
+  isNonIdentityCrop,
   isNonIdentityTransform,
+  synthesizeReelName,
 } from "../core/ir.js";
 import {
   type FrameRate,
@@ -124,6 +132,139 @@ function parseOpacity(clipNode: XmlElement): number {
   return Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : 1;
 }
 
+function parseCrop(clipNode: XmlElement): ClipCrop | undefined {
+  const cropEl = findChild(clipNode, "adjust-crop");
+  if (!cropEl) return undefined;
+  const trim = findChild(cropEl, "trim-rect");
+  if (!trim) return undefined;
+  const pct = (raw?: string) => {
+    const n = Number(raw ?? "0");
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return Math.round(Math.min(100, n) * 100) / 10000;
+  };
+  const crop: ClipCrop = {
+    left: pct(trim.attrs.left),
+    right: pct(trim.attrs.right),
+    top: pct(trim.attrs.top),
+    bottom: pct(trim.attrs.bottom),
+  };
+  return isNonIdentityCrop(crop) ? crop : undefined;
+}
+
+function parseAudioFade(clipNode: XmlElement): AudioFade | undefined {
+  const vol = findChild(clipNode, "adjust-volume");
+  if (!vol) return undefined;
+  const fi = findChild(vol, "fadeIn");
+  const fo = findChild(vol, "fadeOut");
+  const fadeIn = fi?.attrs.duration ? parseFcpxmlTime(fi.attrs.duration) : undefined;
+  const fadeOut = fo?.attrs.duration ? parseFcpxmlTime(fo.attrs.duration) : undefined;
+  const fade: AudioFade = {
+    ...(fadeIn && toSeconds(fadeIn) > 0 ? { fadeIn } : {}),
+    ...(fadeOut && toSeconds(fadeOut) > 0 ? { fadeOut } : {}),
+  };
+  return hasAudioFade(fade) ? fade : undefined;
+}
+
+function parseFcpxmlKeyframes(clipNode: XmlElement, clipStart: RationalTime): ClipKeyframes | undefined {
+  const kf: ClipKeyframes = {};
+  const zero = zeroTime(30);
+
+  const relOffset = (timeAttr?: string): RationalTime => {
+    const abs = parseFcpxmlTime(timeAttr ?? "0s");
+    const rel = subRational(abs, clipStart);
+    return compareRational(rel, zero) < 0 ? zero : rel;
+  };
+
+  const interpOf = (curve?: string): ClipKeyframe["interpolation"] => {
+    const c = (curve ?? "").toLowerCase();
+    if (c === "smooth") return "ease";
+    return "linear";
+  };
+
+  const adjTransform = findChild(clipNode, "adjust-transform");
+  if (adjTransform) {
+    for (const param of findChildren(adjTransform, "param")) {
+      const pName = (param.attrs.name ?? "").toLowerCase();
+      const anim = findChild(param, "keyframeAnimation");
+      if (!anim) continue;
+      for (const kEl of findChildren(anim, "keyframe")) {
+        const offset = relOffset(kEl.attrs.time);
+        const interp = interpOf(kEl.attrs.curve);
+        const raw = (kEl.attrs.value ?? "").trim();
+        if (pName === "position") {
+          const [xStr, yStr] = raw.split(/\s+/);
+          const x = Number(xStr);
+          const y = Number(yStr);
+          if (Number.isFinite(x)) (kf.positionX ??= []).push({ offset, value: x, interpolation: interp });
+          if (Number.isFinite(y)) (kf.positionY ??= []).push({ offset, value: y, interpolation: interp });
+        } else if (pName === "scale") {
+          const [sxStr, syStr] = raw.split(/\s+/);
+          const sx = Number(sxStr);
+          const sy = Number(syStr ?? sxStr);
+          if (Number.isFinite(sx)) (kf.scaleX ??= []).push({ offset, value: sx, interpolation: interp });
+          if (Number.isFinite(sy)) (kf.scaleY ??= []).push({ offset, value: sy, interpolation: interp });
+        } else if (pName === "rotation") {
+          const r = Number(raw);
+          if (Number.isFinite(r)) (kf.rotation ??= []).push({ offset, value: r, interpolation: interp });
+        }
+      }
+    }
+  }
+
+  const adjBlend = findChild(clipNode, "adjust-blend");
+  if (adjBlend) {
+    for (const param of findChildren(adjBlend, "param")) {
+      if ((param.attrs.name ?? "").toLowerCase() !== "opacity") continue;
+      const anim = findChild(param, "keyframeAnimation");
+      if (!anim) continue;
+      for (const kEl of findChildren(anim, "keyframe")) {
+        const v = Number((kEl.attrs.value ?? "").trim());
+        if (Number.isFinite(v)) {
+          (kf.opacity ??= []).push({
+            offset: relOffset(kEl.attrs.time),
+            value: Math.max(0, Math.min(1, v)),
+            interpolation: interpOf(kEl.attrs.curve),
+          });
+        }
+      }
+    }
+  }
+
+  const adjVol = findChild(clipNode, "adjust-volume");
+  if (adjVol) {
+    for (const param of findChildren(adjVol, "param")) {
+      if ((param.attrs.name ?? "").toLowerCase() !== "volume") continue;
+      const anim = findChild(param, "keyframeAnimation");
+      if (!anim) continue;
+      for (const kEl of findChildren(anim, "keyframe")) {
+        const v = Number((kEl.attrs.value ?? "").replace(/dB$/i, "").trim());
+        if (Number.isFinite(v)) {
+          (kf.volumeDb ??= []).push({
+            offset: relOffset(kEl.attrs.time),
+            value: v,
+            interpolation: interpOf(kEl.attrs.curve),
+          });
+        }
+      }
+    }
+  }
+
+  return hasClipKeyframes(kf) ? kf : undefined;
+}
+
+function parseAssetReelName(assetEl: XmlElement): string | undefined {
+  const meta = findChild(assetEl, "metadata");
+  if (!meta) return undefined;
+  for (const md of findChildren(meta, "md")) {
+    const k = (md.attrs.key ?? "").toLowerCase();
+    if (k === "com.apple.proapps.studio.reel" || k === "reel" || k.endsWith(".reel")) {
+      const val = (md.attrs.value ?? "").trim();
+      if (val) return val;
+    }
+  }
+  return undefined;
+}
+
 function parseMarkerColorFromNote(value?: string, note?: string): MarkerColor {
   const raw = `${value ?? ""} ${note ?? ""}`.toLowerCase();
   if (raw.includes("[cutbridge]") || raw.includes("downgraded") || raw.includes("yellow")) return "yellow";
@@ -192,14 +333,18 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
       : { value: 10, rate: 1 };
 
     const fmtInfo = assetEl.attrs.format ? formats.get(assetEl.attrs.format) : undefined;
+    const assetName = assetEl.attrs.name || (filePath ? basename(filePath) : id);
+    const reelName = parseAssetReelName(assetEl) ?? synthesizeReelName(filePath || assetName, assets.length + 1);
     const asset: MediaAsset = {
       id,
-      name: assetEl.attrs.name || (filePath ? basename(filePath) : id),
+      name: assetName,
       path: filePath,
+      reelName,
       mediaType,
       duration,
       width: fmtInfo?.width,
       height: fmtInfo?.height,
+      fps: fmtInfo?.fps,
       hasVideo: hasVideo || mediaType === "video" || mediaType === "image",
       hasAudio: hasAudio || mediaType === "audio",
     };
@@ -360,11 +505,15 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
 
       const laneKey = `${isAudio ? "audio" : "overlay"}:${laneNum}`;
       const bucket = ensureBucket(laneKey, kind, laneNum, laneName);
+      const crop = parseCrop(child);
+      const keyframes = parseFcpxmlKeyframes(child, childStart);
+      const audioFade = parseAudioFade(child);
       bucket.push({
         id: `c-${clipCounter}`,
         name: child.attrs.name || asset?.name || `Clip ${clipCounter}`,
         assetId: asset?.id,
         sourcePath: asset?.path,
+        reelName: asset?.reelName ?? synthesizeReelName(asset?.path || child.attrs.name || `c-${clipCounter}`),
         sourceIn: childStart,
         sourceOut: addRational(childStart, sourceDur),
         timelineIn,
@@ -374,6 +523,9 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
         opacity: parseOpacity(child),
         enabled: child.attrs.enabled !== "0",
         transform: parseTransform(child),
+        ...(crop ? { crop } : {}),
+        ...(keyframes ? { keyframes } : {}),
+        ...(audioFade ? { audioFade } : {}),
       });
 
       processConnectedChildren(child, timelineIn, childStart);
@@ -419,11 +571,15 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
       const asset = refId ? assetById.get(refId) : undefined;
       const speed = parseSpeedFromTimeMap(node);
       const sourceDur = speed !== 1 ? scaleRational(dur, speed) : dur;
+      const crop = parseCrop(node);
+      const keyframes = parseFcpxmlKeyframes(node, nodeStart);
+      const audioFade = parseAudioFade(node);
       v1Clips.push({
         id: `c-${clipCounter}`,
         name: node.attrs.name || asset?.name || `Clip ${clipCounter}`,
         assetId: asset?.id,
         sourcePath: asset?.path,
+        reelName: asset?.reelName ?? synthesizeReelName(asset?.path || node.attrs.name || `c-${clipCounter}`),
         sourceIn: nodeStart,
         sourceOut: addRational(nodeStart, sourceDur),
         timelineIn,
@@ -433,6 +589,9 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
         opacity: parseOpacity(node),
         enabled: node.attrs.enabled !== "0",
         transform: parseTransform(node),
+        ...(crop ? { crop } : {}),
+        ...(keyframes ? { keyframes } : {}),
+        ...(audioFade ? { audioFade } : {}),
         ...(pendingTransitionIn ? { transitionIn: pendingTransitionIn } : {}),
       });
       pendingTransitionIn = undefined;
@@ -525,6 +684,9 @@ export function serializeFcpxml(ir: TimelineIR): string {
         ? snapToFrame(clip.sourceOut, fps)
         : assetDur;
 
+    const reelName =
+      clip.reelName || asset?.reelName || synthesizeReelName(filePath || clip.name, nextResId);
+
     resourceNodes.push(
       el(
         "asset",
@@ -548,6 +710,12 @@ export function serializeFcpxml(ir: TimelineIR): string {
             kind: "original-media",
             src: pathToFileUrl(filePath),
           }),
+          el("metadata", {}, [
+            el("md", {
+              key: "com.apple.proapps.studio.reel",
+              value: reelName,
+            }),
+          ]),
         ]
       )
     );
@@ -568,6 +736,8 @@ export function serializeFcpxml(ir: TimelineIR): string {
 
   function buildClipAdjustments(clip: TimelineClip): XmlElement[] {
     const children: XmlElement[] = [];
+    const srcIn = snapToFrame(clip.sourceIn, fps);
+    const kf = clip.keyframes;
 
     if (clip.speed && Math.abs(clip.speed - 1) > 0.001) {
       const tlDur = clipTimelineDuration(clip);
@@ -588,22 +758,163 @@ export function serializeFcpxml(ir: TimelineIR): string {
       );
     }
 
-    if (isNonIdentityTransform(clip.transform) && clip.transform) {
+    if (isNonIdentityCrop(clip.crop) && clip.crop) {
       children.push(
-        el("adjust-transform", {
-          position: `${clip.transform.x} ${clip.transform.y}`,
-          scale: `${clip.transform.scaleX} ${clip.transform.scaleY}`,
-          rotation: `${clip.transform.rotation}`,
-        })
+        el("adjust-crop", { mode: "trim" }, [
+          el("trim-rect", {
+            left: String(Math.round(clip.crop.left * 10000) / 100),
+            right: String(Math.round(clip.crop.right * 10000) / 100),
+            top: String(Math.round(clip.crop.top * 10000) / 100),
+            bottom: String(Math.round(clip.crop.bottom * 10000) / 100),
+          }),
+        ])
       );
     }
 
-    if (clip.opacity < 0.999) {
-      children.push(el("adjust-blend", { amount: String(Math.round(clip.opacity * 1000) / 1000) }));
+    const hasTransformKf = Boolean(
+      kf?.positionX?.length ||
+        kf?.positionY?.length ||
+        kf?.scaleX?.length ||
+        kf?.scaleY?.length ||
+        kf?.rotation?.length
+    );
+    if ((isNonIdentityTransform(clip.transform) && clip.transform) || hasTransformKf) {
+      const tr = clip.transform ?? { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 };
+      const transformParams: XmlElement[] = [];
+
+      if (kf?.positionX?.length || kf?.positionY?.length) {
+        const px = kf?.positionX ?? [];
+        const py = kf?.positionY ?? [];
+        const len = Math.max(px.length, py.length);
+        const kfNodes: XmlElement[] = [];
+        for (let i = 0; i < len; i++) {
+          const ptX = px[i] ?? px[px.length - 1];
+          const ptY = py[i] ?? py[py.length - 1];
+          const off = ptX?.offset ?? ptY?.offset ?? zeroTime(fps.num);
+          kfNodes.push(
+            el("keyframe", {
+              time: formatFcpxmlTime(addRational(srcIn, off), fps),
+              value: `${ptX?.value ?? tr.x} ${ptY?.value ?? tr.y}`,
+              curve: ptX?.interpolation === "ease" ? "smooth" : "linear",
+            })
+          );
+        }
+        transformParams.push(el("param", { name: "position" }, [el("keyframeAnimation", {}, kfNodes)]));
+      }
+
+      if (kf?.scaleX?.length || kf?.scaleY?.length) {
+        const sx = kf?.scaleX ?? [];
+        const sy = kf?.scaleY ?? [];
+        const len = Math.max(sx.length, sy.length);
+        const kfNodes: XmlElement[] = [];
+        for (let i = 0; i < len; i++) {
+          const ptX = sx[i] ?? sx[sx.length - 1];
+          const ptY = sy[i] ?? sy[sy.length - 1];
+          const off = ptX?.offset ?? ptY?.offset ?? zeroTime(fps.num);
+          kfNodes.push(
+            el("keyframe", {
+              time: formatFcpxmlTime(addRational(srcIn, off), fps),
+              value: `${ptX?.value ?? tr.scaleX} ${ptY?.value ?? ptX?.value ?? tr.scaleY}`,
+              curve: ptX?.interpolation === "ease" ? "smooth" : "linear",
+            })
+          );
+        }
+        transformParams.push(el("param", { name: "scale" }, [el("keyframeAnimation", {}, kfNodes)]));
+      }
+
+      if (kf?.rotation?.length) {
+        transformParams.push(
+          el("param", { name: "rotation" }, [
+            el(
+              "keyframeAnimation",
+              {},
+              kf.rotation.map((pt) =>
+                el("keyframe", {
+                  time: formatFcpxmlTime(addRational(srcIn, pt.offset), fps),
+                  value: String(pt.value),
+                  curve: pt.interpolation === "ease" ? "smooth" : "linear",
+                })
+              )
+            ),
+          ])
+        );
+      }
+
+      children.push(
+        el(
+          "adjust-transform",
+          {
+            position: `${tr.x} ${tr.y}`,
+            scale: `${tr.scaleX} ${tr.scaleY}`,
+            rotation: `${tr.rotation}`,
+          },
+          transformParams
+        )
+      );
     }
 
-    if (Math.abs(clip.volumeDb) > 0.01) {
-      children.push(el("adjust-volume", { amount: `${clip.volumeDb}dB` }));
+    const hasOpacityKf = Boolean(kf?.opacity?.length);
+    if (clip.opacity < 0.999 || hasOpacityKf) {
+      const blendChildren = hasOpacityKf
+        ? [
+            el("param", { name: "opacity" }, [
+              el(
+                "keyframeAnimation",
+                {},
+                kf!.opacity!.map((pt) =>
+                  el("keyframe", {
+                    time: formatFcpxmlTime(addRational(srcIn, pt.offset), fps),
+                    value: String(Math.round(pt.value * 1000) / 1000),
+                    curve: pt.interpolation === "ease" ? "smooth" : "linear",
+                  })
+                )
+              ),
+            ]),
+          ]
+        : [];
+      children.push(
+        el("adjust-blend", { amount: String(Math.round(clip.opacity * 1000) / 1000) }, blendChildren)
+      );
+    }
+
+    const hasVolKf = Boolean(kf?.volumeDb?.length);
+    const hasFade = hasAudioFade(clip.audioFade);
+    if (Math.abs(clip.volumeDb) > 0.01 || hasVolKf || hasFade) {
+      const volChildren: XmlElement[] = [];
+      if (clip.audioFade?.fadeIn && toSeconds(clip.audioFade.fadeIn) > 0) {
+        volChildren.push(
+          el("fadeIn", {
+            type: "easeIn",
+            duration: formatFcpxmlTime(clip.audioFade.fadeIn, fps),
+          })
+        );
+      }
+      if (clip.audioFade?.fadeOut && toSeconds(clip.audioFade.fadeOut) > 0) {
+        volChildren.push(
+          el("fadeOut", {
+            type: "easeOut",
+            duration: formatFcpxmlTime(clip.audioFade.fadeOut, fps),
+          })
+        );
+      }
+      if (hasVolKf) {
+        volChildren.push(
+          el("param", { name: "volume" }, [
+            el(
+              "keyframeAnimation",
+              {},
+              kf!.volumeDb!.map((pt) =>
+                el("keyframe", {
+                  time: formatFcpxmlTime(addRational(srcIn, pt.offset), fps),
+                  value: `${pt.value}dB`,
+                  curve: pt.interpolation === "ease" ? "smooth" : "linear",
+                })
+              )
+            ),
+          ])
+        );
+      }
+      children.push(el("adjust-volume", { amount: `${clip.volumeDb}dB` }, volChildren));
     }
 
     return children;

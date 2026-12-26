@@ -1,210 +1,526 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>CutBridge — Pandoc + git diff for Video Timelines</title>
-<meta name="description" content="Free MIT open-source bidirectional NLE timeline converter, Fidelity Doctor, Media Relinker, and Visual git diff for CapCut/Jianying, DaVinci Resolve FCPXML v1.10, Premiere Pro xmeml, OpenTimelineIO, CMX3600 EDL, and shot-manifest.json v1.0." />
-<meta property="og:title" content="CutBridge — Pandoc + git diff for Video Timelines" />
-<meta property="og:description" content="Escape CapCut / 剪映 Pro paywalls in 3 seconds & bridge AI video agents to every NLE. 100% local, zero native addons." />
+<title>CutBridge — Pandoc + git diff + Pre-Delivery Linter for Video Timelines</title>
+<meta name="description" content="Free MIT open-source bidirectional NLE timeline converter, Pre-Delivery Linter, Programmatic Transform/Concat/Batch pipeline, Fidelity Doctor, Resolve Marker CSV, and Visual git diff for CapCut/Jianying, DaVinci Resolve FCPXML v1.10, Premiere Pro xmeml, OpenTimelineIO, CMX3600 EDL, shot-manifest.json v1.0, and SRT/VTT/ASS." />
+<meta property="og:title" content="CutBridge v0.2.0 — Pandoc + git diff + Pre-Delivery Linter for Video Timelines" />
+<meta property="og:description" content="Escape CapCut / 剪映 Pro paywalls in 3 seconds, lint edits before delivery, and bridge AI video agents to every NLE. 100% local, zero native addons." />
 <meta property="og:image" content="https://xixihhhh.github.io/cutbridge/assets/social-preview.png" />
 <style>
-  :root {
-    --bg: #070a10;
-    --panel: #0e1421;
-    --panel-2: #151e31;
-    --border: #222e47;
-    --text: #edf3fc;
-    --muted: #8ea1bd;
-    --cyan: #38bdf8;
-    --indigo: #6366f1;
-    --green: #10b981;
-    --amber: #f59e0b;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  :root, [data-theme="dark"] {
+    --bg: #09090B;
+    --well: #101013;
+    --panel: #16161A;
+    --panel-2: #1C1C22;
+    --border: #232329;
+    --border-soft: #1B1B21;
+    --ink: #FAFAFA;
+    --ink-2: #D4D4D8;
+    --muted: #8B8B94;
+    --accent: #F97316;
+    --btn-bg: #FAFAFA;
+    --btn-ink: #09090B;
+    --btn-hover: #E4E4E7;
+    --green: #3A9E78;
+    --steel: #60A5FA;
+    --stone: #C8B89E;
+    --sub-amber: #C97A2B;
+    --grid-line: rgba(255, 255, 255, 0.035);
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+  [data-theme="light"] {
+    --bg: #F7F6F2;
+    --well: #EFECE6;
+    --panel: #FFFFFF;
+    --panel-2: #F4F2EC;
+    --border: #DCD7CC;
+    --border-soft: #E8E4DA;
+    --ink: #121215;
+    --ink-2: #3F3F46;
+    --muted: #6C6B66;
+    --accent: #EA580C;
+    --btn-bg: #121215;
+    --btn-ink: #FAFAFA;
+    --btn-hover: #27272A;
+    --green: #1F7A57;
+    --steel: #2563EB;
+    --stone: #8C7A5E;
+    --sub-amber: #B45309;
+    --grid-line: rgba(18, 18, 21, 0.045);
   }
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    background: radial-gradient(circle at 20% 0%, #13203d 0%, #070a10 46%);
-    color: var(--text);
+    background: var(--bg);
+    color: var(--ink);
     font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
     line-height: 1.55;
   }
-  a { color: var(--cyan); text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+  a { color: var(--ink); text-decoration: none; }
+  a:hover { color: var(--accent); }
+  code {
+    font-family: var(--mono);
+    font-size: 0.9em;
+    background: var(--well);
+    border: 1px solid var(--border);
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: var(--ink-2);
+  }
+
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+
   nav {
-    display: flex; justify-content: space-between; align-items: center;
-    padding: 20px 0; border-bottom: 1px solid rgba(34, 46, 71, 0.7); gap: 16px; flex-wrap: wrap;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: 60px;
+    border-bottom: 1px solid var(--border);
+    gap: 16px;
   }
-  .brand { display: flex; align-items: center; gap: 11px; color: #fff; font-weight: 800; font-size: 18px; }
-  .logo {
-    width: 34px; height: 34px; border-radius: 9px;
-    background: linear-gradient(135deg, #38bdf8 0%, #6366f1 55%, #ec4899 100%);
-    display: grid; place-items: center; font-weight: 800; font-size: 15px; color: #fff;
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: -0.025em;
+    color: var(--ink);
   }
-  .nav-links { display: flex; gap: 18px; align-items: center; font-size: 14px; font-weight: 600; flex-wrap: wrap; }
-  .nav-links a { color: #c7d5ec; }
-  .hero { padding: 64px 0 42px; text-align: center; }
+  .brand-tag {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--accent);
+    border: 1px solid var(--border);
+    background: var(--panel);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .nav-right {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    font-size: 13px;
+    font-weight: 550;
+    flex-wrap: wrap;
+  }
+  .nav-right a { color: var(--muted); }
+  .nav-right a:hover { color: var(--ink); }
+  .theme-btn {
+    background: var(--panel);
+    color: var(--ink);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 5px 10px;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 550;
+    cursor: pointer;
+  }
+  .theme-btn:hover { background: var(--panel-2); }
+
+  /* Architectural Hero */
+  .hero {
+    padding: 64px 0 46px;
+    border-bottom: 1px solid var(--border);
+    background-image:
+      linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+  .hero-inner { max-width: 860px; }
   .eyebrow {
-    display: inline-block; font-family: var(--mono); font-size: 12px; font-weight: 700;
-    padding: 5px 12px; border-radius: 999px; background: rgba(56,189,248,0.12);
-    border: 1px solid rgba(56,189,248,0.35); color: #7dd3fc; margin-bottom: 18px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 18px;
+  }
+  .eyebrow-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
   }
   .hero h1 {
-    margin: 0 auto; max-width: 900px; font-size: clamp(36px, 5.6vw, 60px);
-    line-height: 1.07; letter-spacing: -0.035em; font-weight: 850;
+    margin: 0;
+    font-size: clamp(34px, 5vw, 56px);
+    line-height: 1.05;
+    letter-spacing: -0.038em;
+    font-weight: 760;
+    color: var(--ink);
   }
-  .grad {
-    background: linear-gradient(95deg, #38bdf8 0%, #818cf8 48%, #f472b6 100%);
-    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-  }
+  .hero h1 .splice { color: var(--accent); }
   .hero p {
-    margin: 18px auto 0; max-width: 740px; font-size: 18px; color: var(--muted);
+    margin: 18px 0 0;
+    max-width: 700px;
+    font-size: 16.5px;
+    color: var(--muted);
+    line-height: 1.6;
   }
   .cta-row {
-    margin-top: 28px; display: flex; justify-content: center; gap: 12px; flex-wrap: wrap;
+    margin-top: 26px;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
   }
   .btn {
-    padding: 12px 20px; border-radius: 10px; font-weight: 700; font-size: 14.5px;
-    border: 1px solid var(--border); background: var(--panel); color: #fff;
-    display: inline-flex; align-items: center; gap: 8px;
+    padding: 10px 18px;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: 13.5px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--ink);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    letter-spacing: -0.01em;
+    transition: background 0.12s ease, border-color 0.12s ease;
   }
-  .btn:hover { text-decoration: none; background: var(--panel-2); }
+  .btn:hover { background: var(--panel-2); color: var(--ink); }
   .btn.primary {
-    background: linear-gradient(135deg, #2563eb, #6366f1); border-color: rgba(129,140,248,0.6);
-    box-shadow: 0 8px 28px rgba(99,102,241,0.35);
+    background: var(--btn-bg);
+    color: var(--btn-ink);
+    border-color: var(--btn-bg);
   }
-  .cmd-box {
-    margin: 30px auto 0; max-width: 760px; background: #0b101b; border: 1px solid var(--border);
-    border-radius: 12px; padding: 15px 18px; text-align: left; font-family: var(--mono); font-size: 13px;
-    color: #dbeafe; overflow-x: auto;
+  .btn.primary:hover { background: var(--btn-hover); color: var(--btn-ink); }
+
+  /* Terminal Command Strip */
+  .cmd-panel {
+    margin-top: 28px;
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    overflow: hidden;
   }
-  .cmd-box .dim { color: #64748b; }
-  .cmd-box .hl { color: #34d399; }
-  section { padding: 42px 0; }
-  h2 { font-size: 28px; letter-spacing: -0.025em; margin: 0 0 10px; }
-  .sub { color: var(--muted); margin: 0 0 24px; font-size: 15.5px; }
-  .shot-card {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
-    padding: 12px; box-shadow: 0 24px 64px rgba(0,0,0,0.45);
+  .cmd-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
   }
-  .shot-card img { width: 100%; border-radius: 10px; display: block; }
-  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-  .feat {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 20px;
+  .cmd-body {
+    padding: 14px 16px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.75;
+    overflow-x: auto;
   }
-  .feat h3 { margin: 0 0 8px; font-size: 16px; }
-  .feat p { margin: 0; font-size: 14px; color: var(--muted); }
+  .cmd-body .dim { color: var(--muted); }
+  .cmd-body .prompt { color: var(--accent); margin-right: 7px; }
+
+  /* Spec KPI Strip */
+  .kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    overflow: hidden;
+    margin-top: 30px;
+  }
+  .kpi-cell {
+    background: var(--panel);
+    padding: 12px 15px;
+  }
+  .kpi-k {
+    font-family: var(--mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  .kpi-v {
+    margin-top: 4px;
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  section {
+    padding: 46px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .sec-kicker {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  h2 {
+    margin: 0 0 8px;
+    font-size: 25px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+  }
+  .sub {
+    margin: 0 0 22px;
+    font-size: 14.5px;
+    color: var(--muted);
+    max-width: 760px;
+  }
+
+  .shot-frame {
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px;
+  }
+  .shot-frame img {
+    width: 100%;
+    display: block;
+    border-radius: 5px;
+    border: 1px solid var(--border-soft);
+  }
+
+  /* Machined 1px Feature Grid */
+  .feat-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .feat-cell {
+    background: var(--panel);
+    padding: 20px;
+  }
+  .feat-strip {
+    width: 28px;
+    height: 2px;
+    margin-bottom: 12px;
+  }
+  .feat-cell h3 {
+    margin: 0 0 7px;
+    font-size: 14.5px;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+  }
+  .feat-cell p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.55;
+  }
+
+  .table-wrap {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow-x: auto;
+    background: var(--panel);
+  }
   .fmt-table {
-    width: 100%; border-collapse: collapse; background: var(--panel);
-    border: 1px solid var(--border); border-radius: 14px; overflow: hidden; font-size: 14px;
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
   }
   .fmt-table th, .fmt-table td {
-    padding: 12px 14px; border-bottom: 1px solid var(--border); text-align: left;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border-soft);
+    text-align: left;
   }
-  .fmt-table th { background: var(--panel-2); font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: #cbd5e1; }
-  .ok { color: var(--green); font-weight: 700; }
+  .fmt-table tr:last-child td { border-bottom: none; }
+  .fmt-table th {
+    background: var(--well);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+  }
+  .ok { color: var(--green); font-family: var(--mono); font-weight: 650; }
+
   footer {
-    border-top: 1px solid var(--border); padding: 30px 0 46px;
-    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;
-    color: var(--muted); font-size: 13.5px;
+    padding: 28px 0 42px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    color: var(--muted);
+    font-size: 13px;
   }
-  @media (max-width: 860px) {
-    .grid-3 { grid-template-columns: 1fr; }
+  footer a { color: var(--ink-2); }
+
+  @media (max-width: 900px) {
+    .kpi-strip { grid-template-columns: repeat(2, 1fr); }
+    .feat-grid { grid-template-columns: 1fr; }
   }
 </style>
 </head>
 <body>
 <div class="wrap">
   <nav>
-    <a class="brand" href="./"><span class="logo">CB</span>CutBridge</a>
-    <div class="nav-links">
+    <a class="brand" href="./">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="2.25" y="5.25" width="7.25" height="5" rx="1" stroke="currentColor" stroke-width="1.75"/>
+        <rect x="14.5" y="5.25" width="7.25" height="5" rx="1" stroke="currentColor" stroke-width="1.75"/>
+        <rect x="2.25" y="13.75" width="7.25" height="5" rx="1" stroke="currentColor" stroke-width="1.75" stroke-opacity="0.5"/>
+        <rect x="14.5" y="13.75" width="7.25" height="5" rx="1" stroke="currentColor" stroke-width="1.75" stroke-opacity="0.5"/>
+        <line x1="12" y1="2.5" x2="12" y2="21.5" stroke="#F97316" stroke-width="1.75" stroke-linecap="round"/>
+        <circle cx="12" cy="3.25" r="1.4" fill="#F97316"/>
+      </svg>
+      <span>CutBridge</span>
+      <span class="brand-tag">v0.2.0</span>
+    </a>
+    <div class="nav-right">
+      <a href="#studio">Studio UI</a>
+      <a href="#capabilities">v0.2.0 Engine</a>
       <a href="#formats">Format Matrix</a>
-      <a href="#inspector">Web Studio</a>
       <a href="demo-diff.html">Live Diff Demo</a>
       <a href="https://github.com/xixihhhh/cutbridge">GitHub</a>
-      <a href="https://xixihhhh.github.io/">Open AI Video Suite</a>
+      <button class="theme-btn" id="theme-toggle" type="button">Light Alabaster</button>
     </div>
   </nav>
+</div>
 
-  <header class="hero">
-    <span class="eyebrow">MIT OPEN SOURCE · ZERO NATIVE ADDONS · CLI + WEB UI + 5-TOOL MCP</span>
-    <h1><span class="grad">Pandoc + git diff</span> for Video Timelines</h1>
-    <p>Escape CapCut / 剪映 Pro paywalls in 3 seconds. Bidirectionally convert, audit fidelity, relink broken media, and visually diff timelines across DaVinci Resolve, Final Cut Pro, Premiere Pro, OpenTimelineIO, CMX 3600 EDL, and <code>shot-manifest.json</code> v1.0.</p>
-    <div class="cta-row">
-      <a class="btn primary" href="demo-diff.html">▶ Open Live Interactive Diff Demo</a>
-      <a class="btn" href="https://github.com/xixihhhh/cutbridge">View on GitHub</a>
-      <a class="btn" href="https://github.com/xixihhhh/cutbridge/releases/latest">Download v0.1.0</a>
+<header class="hero">
+  <div class="wrap">
+    <div class="hero-inner">
+      <div class="eyebrow"><span class="eyebrow-dot"></span>MIT OPEN SOURCE · ZERO NATIVE ADDONS · CLI + STUDIO UI + 9-TOOL MCP</div>
+      <h1>Pandoc <span class="splice">+</span> git diff <span class="splice">+</span> Linter for Video Timelines</h1>
+      <p>Escape CapCut / 剪映 Pro paywalls in 3 seconds. Bidirectionally convert multi-track timelines with keyframes, audio fades &amp; DaVinci Resolve Reel Names, lint edits before delivery, transform/concat/batch pipelines, and visually diff edits across every major NLE.</p>
+      <div class="cta-row">
+        <a class="btn primary" href="demo-diff.html">Open Live Interactive Diff Demo</a>
+        <a class="btn" href="https://github.com/xixihhhh/cutbridge">View on GitHub</a>
+        <a class="btn" href="https://github.com/xixihhhh/cutbridge/releases/latest">Download v0.2.0</a>
+      </div>
     </div>
-    <div class="cmd-box">
-      <div><span class="dim"># Convert a CapCut / 剪映 draft directly to DaVinci Resolve FCPXML v1.10</span></div>
-      <div><span class="hl">$</span> npx cutbridge convert ./my-capcut-draft --to fcpxml -o ./resolve.fcpxml</div>
-      <div style="margin-top:8px;"><span class="dim"># Visually diff a CapCut draft against an edited DaVinci Resolve timeline</span></div>
-      <div><span class="hl">$</span> npx cutbridge diff ./my-capcut-draft ./resolve-v2.fcpxml --html ./diff.html</div>
-    </div>
-  </header>
 
-  <section id="inspector">
-    <h2>Local Visual Timeline Studio &amp; Fidelity Doctor</h2>
-    <p class="sub">Run <code>npx cutbridge ui</code> to drop any timeline, inspect exact rational frames, preview auto-downgrade NLE markers, and export to all 8 formats in 1 click.</p>
-    <div class="shot-card">
-      <img src="assets/timeline-inspector.png" alt="CutBridge Visual Timeline Inspector & Fidelity Doctor" />
+    <div class="cmd-panel">
+      <div class="cmd-head">
+        <span>Quick Pipeline · Zero Native Dependencies</span>
+        <span>Pure TS · BigInt Rational Frame Math</span>
+      </div>
+      <div class="cmd-body">
+        <div><span class="dim"># Convert CapCut / 剪映 draft → DaVinci Resolve FCPXML v1.10 (with Reel Names &amp; keyframes)</span></div>
+        <div><span class="prompt">$</span>npx cutbridge convert ./my-capcut-draft --to fcpxml -o ./resolve.fcpxml</div>
+        <div style="margin-top:6px;"><span class="dim"># Pre-delivery NLE lint, 16:9→9:16 vertical reframe &amp; cross-format visual git diff</span></div>
+        <div><span class="prompt">$</span>npx cutbridge lint ./resolve.fcpxml --strict &amp;&amp; npx cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --ripple-gaps -o ./vertical.fcpxml</div>
+        <div><span class="prompt">$</span>npx cutbridge diff ./my-capcut-draft ./resolve-v2.fcpxml --html ./diff.html</div>
+      </div>
+    </div>
+
+    <div class="kpi-strip">
+      <div class="kpi-cell"><div class="kpi-k">NLE + Sub Formats</div><div class="kpi-v">9 + CSV</div></div>
+      <div class="kpi-cell"><div class="kpi-k">Pre-Delivery Lint</div><div class="kpi-v">8 Rules</div></div>
+      <div class="kpi-cell"><div class="kpi-k">Native MCP Tools</div><div class="kpi-v">9 Tools</div></div>
+      <div class="kpi-cell"><div class="kpi-k">Timecode Engine</div><div class="kpi-v">BigInt num/den</div></div>
+      <div class="kpi-cell"><div class="kpi-k">Native Addons</div><div class="kpi-v">0 Bytes</div></div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <section id="studio">
+    <div class="sec-kicker">Cinema Grading Suite · cutbridge ui</div>
+    <h2>Local Interactive Timeline Studio</h2>
+    <p class="sub">Run <code>npx cutbridge ui</code> for a 100% local workstation: zoomable ruler (25%–400%), draggable playhead with live SMPTE timecode readout, per-track M/S/V toggles, live Lint Warnings Overlay, editable Subtitle Table with CPS meter, and 1-click export to 10 formats.</p>
+    <div class="shot-frame">
+      <img src="assets/timeline-inspector.png" alt="CutBridge v0.2.0 Cinema Grading Suite Timeline Studio" />
     </div>
   </section>
 
   <section>
-    <h2>Cross-Format Visual Timeline <code>git diff</code></h2>
-    <p class="sub">Compare CapCut drafts against edited DaVinci Resolve FCPXML, or Agent v1 vs v2 <code>shot-manifest.json</code> — spotting every added clip, removed filler, trim shift, speed ramp change, volume tweak, and caption edit.</p>
-    <div class="shot-card">
+    <div class="sec-kicker">Cross-Format Semantic Diff · cutbridge diff</div>
+    <h2>Visual Timeline <code>git diff</code></h2>
+    <p class="sub">Compare CapCut drafts against edited DaVinci Resolve FCPXML, or Agent v1 vs v2 <code>shot-manifest.json</code> — pinpointing every added clip, removed filler, trim shift, keyframe/fade delta, speed ramp change, volume tweak, and caption edit.</p>
+    <div class="shot-frame">
       <a href="demo-diff.html">
-        <img src="assets/timeline-diff.png" alt="CutBridge Visual Timeline Diff" />
+        <img src="assets/timeline-diff.png" alt="CutBridge Cross-Format Visual Timeline Diff" />
       </a>
     </div>
   </section>
 
-  <section>
-    <div class="grid-3">
-      <div class="feat">
-        <h3>Exact Rational Frame Math</h3>
-        <p>Built on <code>BigInt</code> rational fractions (<code>1001/30000s</code>, <code>1001/24000s</code>) and exact SMPTE Drop-Frame math so 23.976 / 29.97 / 59.94 fps edits never drift.</p>
+  <section id="capabilities">
+    <div class="sec-kicker">v0.2.0 Production Engine</div>
+    <h2>Six Core Capabilities Built for Real Post-Production</h2>
+    <p class="sub">Every command is deterministic, 100% local, tested across Ubuntu &amp; Windows on Node 20/22, and exposed to AI coding agents through the native stdio MCP server.</p>
+    <div class="feat-grid">
+      <div class="feat-cell">
+        <div class="feat-strip" style="background:var(--steel)"></div>
+        <h3>Keyframes, Fades &amp; Resolve Reel Names</h3>
+        <p>Preserves position, scale, rotation, opacity ramps, crop rects, and audio fade-in/out across CapCut, FCPXML, Premiere xmeml &amp; OTIO — plus deterministic Reel Name synthesis preventing Resolve <code>"Clip Not Found"</code>.</p>
       </div>
-      <div class="feat">
-        <h3>Zero Silent Loss (Fidelity Doctor)</h3>
-        <p>Proprietary CapCut beauty filters, stickers, and format limitations are automatically turned into named, timecoded yellow NLE timeline markers.</p>
+      <div class="feat-cell">
+        <div class="feat-strip" style="background:var(--accent)"></div>
+        <h3>Deterministic Pre-Delivery Linter</h3>
+        <p><code>cutbridge lint</code> catches 1–3 frame flash black gaps, same-track overlaps, out-of-bounds source trims, mixed frame rates, muted master tracks, offline media, and &gt;25 CPS or &lt;0.6s flash captions.</p>
       </div>
-      <div class="feat">
-        <h3>Media Relinker &amp; AI Agent MCP</h3>
-        <p>Recursively fix broken media paths with <code>--relink</code>, repair 01:00:00:00 offsets with <code>--tc-offset</code>, or plug <code>cutbridge mcp</code> into Claude Code &amp; Codex.</p>
+      <div class="feat-cell">
+        <div class="feat-strip" style="background:var(--green)"></div>
+        <h3>Transform, Concat &amp; Batch Pipeline</h3>
+        <p>Conform FPS (<code>29.97 → 30</code> / <code>24 → 30</code>), reframe <code>16:9 → 9:16</code> (<code>fill</code>/<code>letterbox</code>), auto-ripple-delete gaps, isolate tracks (<code>--only video,subtitle</code>), join timelines, and batch-convert directories.</p>
+      </div>
+      <div class="feat-cell">
+        <div class="feat-strip" style="background:var(--sub-amber)"></div>
+        <h3>SRT / VTT / ASS Inject &amp; Marker CSV</h3>
+        <p>Extract or inject styled ASS, SRT, and WebVTT captions directly into CapCut, FCPXML, or Premiere timelines via <code>inject-subs</code>, and round-trip DaVinci Resolve Marker CSV spreadsheets via <code>markers</code>.</p>
+      </div>
+      <div class="feat-cell">
+        <div class="feat-strip" style="background:var(--stone)"></div>
+        <h3>Fidelity Doctor &amp; Zero Silent Loss</h3>
+        <p>Proprietary CapCut filters, stickers, and format constraints automatically compile into named, timecoded <code>[CutBridge]</code> timeline markers so editors never lose track of an effect.</p>
+      </div>
+      <div class="feat-cell">
+        <div class="feat-strip" style="background:var(--ink)"></div>
+        <h3>9-Tool Native Stdio MCP Server</h3>
+        <p>Connect <code>cutbridge mcp</code> to Claude Code, Codex CLI, or Cursor to give agents deterministic <code>inspect</code>, <code>convert</code>, <code>diff</code>, <code>lint</code>, <code>transform</code>, <code>concat</code>, <code>extract</code>, <code>inject_subtitles</code> &amp; <code>scan</code> tools.</p>
       </div>
     </div>
   </section>
 
   <section id="formats">
+    <div class="sec-kicker">Interchange Compatibility</div>
     <h2>100% Bidirectional NLE Format Matrix</h2>
-    <p class="sub">Lossless multi-hop round-trip verified in CI across Node 20 &amp; 22 on Ubuntu and macOS.</p>
-    <table class="fmt-table">
-      <thead>
-        <tr>
-          <th>Format</th>
-          <th>Read / Write</th>
-          <th>Multi-Track</th>
-          <th>Speed Ramps</th>
-          <th>Subtitles</th>
-          <th>Markers</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr><td><strong>CapCut / 剪映 Desktop</strong></td><td class="ok">Bidirectional + Encryption Detect</td><td class="ok">✓</td><td class="ok">✓</td><td class="ok">Rich-Text JSON</td><td class="ok">✓</td></tr>
-        <tr><td><strong>DaVinci Resolve / FCP (FCPXML v1.10)</strong></td><td class="ok">Bidirectional</td><td class="ok">Connected Lanes</td><td class="ok">&lt;timeMap&gt;</td><td class="ok">&lt;title&gt;</td><td class="ok">&lt;marker&gt;</td></tr>
-        <tr><td><strong>Adobe Premiere Pro (FCP7 xmeml v4)</strong></td><td class="ok">Bidirectional</td><td class="ok">✓</td><td class="ok">timeremap</td><td class="ok">generatoritem</td><td class="ok">&lt;marker&gt;</td></tr>
-        <tr><td><strong>OpenTimelineIO (.otio)</strong></td><td class="ok">Bidirectional</td><td class="ok">✓</td><td class="ok">LinearTimeWarp.1</td><td class="ok">✓</td><td class="ok">Marker.1</td></tr>
-        <tr><td><strong>CMX 3600 EDL (.edl)</strong></td><td class="ok">Bidirectional</td><td>V1 + A1</td><td class="ok">M2</td><td>Sidecar SRT</td><td class="ok">Resolve |C:|M:</td></tr>
-        <tr><td><strong>shot-manifest.json v1.0</strong></td><td class="ok">Bidirectional</td><td class="ok">✓</td><td class="ok">✓</td><td class="ok">✓</td><td class="ok">✓</td></tr>
-        <tr><td><strong>SRT / WebVTT</strong></td><td class="ok">Bidirectional</td><td>Captions</td><td>—</td><td class="ok">✓</td><td>—</td></tr>
-      </tbody>
-    </table>
+    <p class="sub">Exact BigInt rational arithmetic (<code>1001/30000s</code>, <code>1001/24000s</code>, SMPTE DF/NDF) verified across multi-hop round-trip CI tests.</p>
+    <div class="table-wrap">
+      <table class="fmt-table">
+        <thead>
+          <tr>
+            <th>Format</th>
+            <th>Read / Write</th>
+            <th>Multi-Track</th>
+            <th>Keyframes &amp; Fades</th>
+            <th>Reel Names</th>
+            <th>Subtitles &amp; Markers</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>CapCut / 剪映 Desktop</strong></td><td class="ok">Bidirectional + Encrypt Detect</td><td class="ok">✓</td><td class="ok">common_keyframes · audio_fades</td><td class="ok">✓</td><td class="ok">Rich-Text JSON · time_marks</td></tr>
+          <tr><td><strong>DaVinci Resolve / FCP (FCPXML v1.10)</strong></td><td class="ok">Bidirectional</td><td class="ok">Connected Lanes</td><td class="ok">keyframeAnimation · fadeIn/Out</td><td class="ok">studio.reel</td><td class="ok">&lt;title&gt; · &lt;marker&gt;</td></tr>
+          <tr><td><strong>Adobe Premiere Pro (xmeml v4)</strong></td><td class="ok">Bidirectional</td><td class="ok">✓</td><td class="ok">&lt;keyframe&gt; · crop · audiolevels</td><td class="ok">&lt;reel&gt;</td><td class="ok">generatoritem · &lt;marker&gt;</td></tr>
+          <tr><td><strong>OpenTimelineIO (.otio)</strong></td><td class="ok">Bidirectional</td><td class="ok">✓</td><td class="ok">metadata.cutbridge</td><td class="ok">Resolve.ReelName</td><td class="ok">✓ · Marker.1</td></tr>
+          <tr><td><strong>CMX 3600 EDL (.edl)</strong></td><td class="ok">Bidirectional</td><td>V1 + A1</td><td>Downgrade Markers</td><td class="ok">8-char deterministic</td><td class="ok">Sidecar SRT · |C:|M:</td></tr>
+          <tr><td><strong>shot-manifest.json v1.0</strong></td><td class="ok">Bidirectional</td><td class="ok">✓</td><td class="ok">✓</td><td class="ok">✓</td><td class="ok">✓ · ✓</td></tr>
+          <tr><td><strong>SRT / WebVTT / ASS</strong></td><td class="ok">Extract + Inject</td><td>Subtitle Track</td><td>ASS Styles</td><td>—</td><td class="ok">✓</td></tr>
+          <tr><td><strong>DaVinci Resolve Marker CSV</strong></td><td class="ok">Export + Import</td><td>Markers</td><td>—</td><td>—</td><td class="ok">RFC-4180 CSV</td></tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 
   <footer>
@@ -216,5 +532,14 @@
     </div>
   </footer>
 </div>
+
+<script>
+const btn = document.getElementById("theme-toggle");
+btn.addEventListener("click", () => {
+  const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", next);
+  btn.textContent = next === "light" ? "Graphite Dark" : "Light Alabaster";
+});
+</script>
 </body>
 </html>

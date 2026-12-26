@@ -109,17 +109,19 @@ describe("Bidirectional NLE adapters & full 6-format round-trip chain", () => {
     expect(irBackToCapCut.markers.some((m) => m.name.includes("Soft Glow Pro"))).toBe(true);
   });
 
-  it("round-trips CMX 3600 EDL with M2 speeds & Resolve markers cleanly", () => {
+  it("round-trips CMX 3600 EDL with deterministic Reel Names, M2 speeds & Resolve markers cleanly", () => {
     const { ir } = readTimelineFile(SAMPLE_FCPXML);
     const edlOut = convertTimeline(ir, { to: "edl" });
     expect(edlOut.output.content).toContain("TITLE: ProductLaunch_Ep04_ResolveV2");
-    expect(edlOut.output.content).toContain("M2   AX");
+    expect(edlOut.output.content).toMatch(/M2\s+[A-Z0-9]{2,8}\s+037\.5/);
+    expect(edlOut.output.content).not.toContain("001  AX");
     expect(edlOut.output.content).toContain("Client Approved Cut v2");
     expect(detectFormat(edlOut.output.content)).toBe("edl");
 
     const reparsed = parseTimelineString(edlOut.output.content);
     expect(reparsed.tracks.find((t) => t.kind === "video")?.clips.length).toBe(4);
     expect(reparsed.tracks.find((t) => t.kind === "video")!.clips[1]!.speed).toBeCloseTo(1.25, 1);
+    expect(reparsed.tracks.find((t) => t.kind === "video")!.clips[0]!.reelName).toBeTruthy();
     expect(reparsed.markers.some((m) => m.name.includes("Client Approved Cut v2"))).toBe(true);
   });
 

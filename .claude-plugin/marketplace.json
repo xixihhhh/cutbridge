@@ -5,8 +5,8 @@
     "url": "https://github.com/xixihhhh/cutbridge"
   },
   "metadata": {
-    "description": "Pandoc + git diff for Video Timelines — bidirectional NLE timeline converter (CapCut/Jianying, DaVinci Resolve FCPXML v1.10, Premiere xmeml, OTIO, CMX3600 EDL, shot-manifest v1.0, SRT/VTT), Fidelity Doctor, visual diff & 5-tool local MCP server.",
-    "version": "0.1.0",
+    "description": "Pandoc + git diff + Pre-Delivery Linter for Video Timelines — bidirectional NLE converter (CapCut/Jianying, DaVinci Resolve FCPXML v1.10, Premiere xmeml, OTIO, CMX3600 EDL, shot-manifest v1.0, SRT/VTT/ASS), keyframes/fades/Reel Names, programmatic transform/concat/batch, visual diff & 9-tool local MCP server.",
+    "version": "0.2.0",
     "homepage": "https://xixihhhh.github.io/cutbridge/",
     "repository": "https://github.com/xixihhhh/cutbridge",
     "license": "MIT"
@@ -14,8 +14,8 @@
   "plugins": [
     {
       "name": "cutbridge",
-      "description": "Escape CapCut / Jianying Pro paywalls in 3 seconds & bridge AI video agents to every NLE. Bidirectional conversion, Fidelity Doctor with auto-downgrade markers, Media Relinker, cross-format visual git diff, and 5 local MCP tools.",
-      "version": "0.1.0",
+      "description": "Escape CapCut / Jianying Pro paywalls in 3 seconds & bridge AI video agents to every NLE. Bidirectional conversion with keyframes/fades/Resolve Reel Names, Pre-Delivery Linter, programmatic transform/concat/batch, ASS/SRT/VTT injection, Resolve Marker CSV, visual git diff, and 9 local MCP tools.",
+      "version": "0.2.0",
       "source": "./",
       "skills": ["./skills/cutbridge"],
       "mcpServers": {
@@ -23,7 +23,7 @@
           "command": "npx",
           "args": [
             "-y",
-            "https://github.com/xixihhhh/cutbridge/releases/download/v0.1.0/cutbridge-0.1.0.tgz",
+            "https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz",
             "mcp"
           ]
         }
@@ -38,6 +38,7 @@
         "edl",
         "shot-manifest",
         "timeline",
+        "linter",
         "git-diff",
         "mcp",
         "video-editing"

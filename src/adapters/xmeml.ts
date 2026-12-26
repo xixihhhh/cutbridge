@@ -12,6 +12,10 @@
  */
 import { basename } from "node:path";
 import {
+  type AudioFade,
+  type ClipCrop,
+  type ClipKeyframe,
+  type ClipKeyframes,
   type ClipTransform,
   type MarkerColor,
   type MediaAsset,
@@ -20,16 +24,24 @@ import {
   type TimelineMarker,
   type TimelineTrack,
   type TrackKind,
+  clipTimelineDuration,
   computeTimelineDuration,
+  hasAudioFade,
+  hasClipKeyframes,
+  isNonIdentityCrop,
   isNonIdentityTransform,
+  synthesizeReelName,
 } from "../core/ir.js";
 import {
   type FrameRate,
+  compareRational,
   dbToGain,
   fromFrames,
   gainToDb,
   isNtscFrameRate,
+  subRational,
   toFrames,
+  toSeconds,
   zeroTime,
 } from "../core/rational.js";
 import {
@@ -127,16 +139,47 @@ function rgbaToMarkerColor(colorEl: XmlElement | undefined, name: string): Marke
   return "blue";
 }
 
-function parseClipEffects(item: XmlElement): {
+function parseClipEffects(
+  item: XmlElement,
+  fps: FrameRate,
+  inFrames: number,
+  clipDurationFrames: number
+): {
   speed: number;
   opacity: number;
   volumeDb: number;
   transform?: ClipTransform;
+  crop?: ClipCrop;
+  keyframes?: ClipKeyframes;
+  audioFade?: AudioFade;
 } {
   let speed = 1;
   let opacity = 1;
   let volumeDb = 0;
   let transform: ClipTransform | undefined;
+  let crop: ClipCrop | undefined;
+  const kf: ClipKeyframes = {};
+  let audioFade: AudioFade | undefined;
+
+  const parseScalarKfs = (
+    paramEl: XmlElement | undefined,
+    transformVal: (n: number) => number
+  ): ClipKeyframe[] => {
+    if (!paramEl) return [];
+    const pts: ClipKeyframe[] = [];
+    for (const kEl of findChildren(paramEl, "keyframe")) {
+      const whenF = Number(childText(kEl, "when") ?? "0");
+      const rawVal = Number(childText(kEl, "value") ?? "NaN");
+      if (!Number.isFinite(whenF) || !Number.isFinite(rawVal)) continue;
+      const relFrames = Math.max(0, whenF - inFrames);
+      pts.push({
+        offset: fromFrames(relFrames, fps),
+        value: transformVal(rawVal),
+        interpolation: "linear",
+      });
+    }
+    return pts;
+  };
 
   for (const filter of findChildren(item, "filter")) {
     const eff = findChild(filter, "effect");
@@ -156,12 +199,51 @@ function parseClipEffects(item: XmlElement): {
       if (Number.isFinite(val)) {
         opacity = Math.max(0, Math.min(1, val / 100));
       }
+      const opKfs = parseScalarKfs(opParam, (n) => Math.max(0, Math.min(1, n / 100)));
+      if (opKfs.length > 0) kf.opacity = opKfs;
     } else if (effId === "audiolevels") {
       const lvlParam = params.find((p) => (childText(p, "parameterid") ?? "").toLowerCase() === "level");
       const val = Number(childText(lvlParam, "value") ?? "1");
       if (Number.isFinite(val)) {
         volumeDb = gainToDb(val);
       }
+      const volKfs = parseScalarKfs(lvlParam, (n) => gainToDb(n));
+      if (volKfs.length > 0) {
+        kf.volumeDb = volKfs;
+        // Detect standard fade-in (starts near silence <= -60dB and ramps up) / fade-out (ramps down to silence at end)
+        const first = volKfs[0]!;
+        const second = volKfs[1];
+        const last = volKfs[volKfs.length - 1]!;
+        const prevLast = volKfs[volKfs.length - 2];
+        const detectedFade: AudioFade = {};
+        if (second && toFrames(first.offset, fps) <= 1 && first.value <= -60 && second.value > -40) {
+          detectedFade.fadeIn = second.offset;
+        }
+        if (
+          prevLast &&
+          clipDurationFrames > 0 &&
+          Math.abs(toFrames(last.offset, fps) - clipDurationFrames) <= 2 &&
+          last.value <= -60 &&
+          prevLast.value > -40
+        ) {
+          const fadeOutDur = subRational(last.offset, prevLast.offset);
+          if (toSeconds(fadeOutDur) > 0) detectedFade.fadeOut = fadeOutDur;
+        }
+        if (hasAudioFade(detectedFade)) audioFade = detectedFade;
+      }
+    } else if (effId === "crop") {
+      const getPct = (pid: string) => {
+        const p = params.find((x) => (childText(x, "parameterid") ?? "").toLowerCase() === pid);
+        const v = Number(childText(p, "value") ?? "0");
+        return Number.isFinite(v) && v > 0 ? Math.round(Math.min(100, v) * 100) / 10000 : 0;
+      };
+      const candidate: ClipCrop = {
+        left: getPct("left"),
+        right: getPct("right"),
+        top: getPct("top"),
+        bottom: getPct("bottom"),
+      };
+      if (isNonIdentityCrop(candidate)) crop = candidate;
     } else if (effId === "basic") {
       const scaleP = params.find((p) => (childText(p, "parameterid") ?? "").toLowerCase() === "scale");
       const rotP = params.find((p) => (childText(p, "parameterid") ?? "").toLowerCase() === "rotation");
@@ -178,10 +260,42 @@ function parseClipEffects(item: XmlElement): {
         scaleY: Number.isFinite(scaleVal) ? scaleVal : 1,
         rotation: Number.isFinite(rotVal) ? rotVal : 0,
       };
+
+      const scaleKfs = parseScalarKfs(scaleP, (n) => Math.round((n / 100) * 10000) / 10000);
+      if (scaleKfs.length > 0) {
+        kf.scaleX = scaleKfs;
+        kf.scaleY = scaleKfs.map((pt) => ({ ...pt }));
+      }
+      const rotKfs = parseScalarKfs(rotP, (n) => n);
+      if (rotKfs.length > 0) kf.rotation = rotKfs;
+
+      if (centerP) {
+        const px: ClipKeyframe[] = [];
+        const py: ClipKeyframe[] = [];
+        for (const kEl of findChildren(centerP, "keyframe")) {
+          const whenF = Number(childText(kEl, "when") ?? "0");
+          const valEl = findChild(kEl, "value");
+          const h = Number(childText(valEl, "horiz") ?? "NaN");
+          const v = Number(childText(valEl, "vert") ?? "NaN");
+          const off = fromFrames(Math.max(0, whenF - inFrames), fps);
+          if (Number.isFinite(h)) px.push({ offset: off, value: h, interpolation: "linear" });
+          if (Number.isFinite(v)) py.push({ offset: off, value: v, interpolation: "linear" });
+        }
+        if (px.length > 0) kf.positionX = px;
+        if (py.length > 0) kf.positionY = py;
+      }
     }
   }
 
-  return { speed, opacity, volumeDb, transform };
+  return {
+    speed,
+    opacity,
+    volumeDb,
+    transform,
+    crop,
+    keyframes: hasClipKeyframes(kf) ? kf : undefined,
+    audioFade,
+  };
 }
 
 /** Parse Adobe Premiere Pro / FCP7 `<xmeml>` XML into canonical `TimelineIR`. */
@@ -227,13 +341,19 @@ export function parseXmeml(xmlSource: string, opts?: { name?: string }): Timelin
     const name = childText(fileEl, "name") || (filePath ? basename(filePath) : fileId || "Untitled");
     const fileRate = findChild(fileEl, "rate") ? parseRate(findChild(fileEl, "rate")) : fps;
     const durFrames = Number(childText(fileEl, "duration") ?? "300") || 300;
+    const tcEl = findChild(fileEl, "timecode");
+    const reelName =
+      childText(findChild(tcEl, "reel"), "name") ||
+      synthesizeReelName(filePath || name, assets.length + 1);
     const id = fileId || `file-${assets.length + 1}`;
     const asset: MediaAsset = {
       id,
       name,
       path: filePath,
+      reelName,
       mediaType: defaultType,
       duration: fromFrames(durFrames, fileRate),
+      fps: fileRate,
       width: defaultType === "video" ? width : undefined,
       height: defaultType === "video" ? height : undefined,
       hasVideo: defaultType === "video",
@@ -301,12 +421,13 @@ export function parseXmeml(xmlSource: string, opts?: { name?: string }): Timelin
       const inF = Number(childText(item, "in") ?? "0");
       const outF = Number(childText(item, "out") ?? String(endF - startF));
       const asset = registerFile(findChild(item, "file"), "video");
-      const fx = parseClipEffects(item);
+      const fx = parseClipEffects(item, fps, Math.max(0, inF), endF - startF);
       clips.push({
         id: item.attrs.id || `v-${vIdx}-${clips.length + 1}`,
         name: childText(item, "name") || asset?.name || `Clip ${clips.length + 1}`,
         assetId: asset?.id,
         sourcePath: asset?.path,
+        reelName: asset?.reelName ?? synthesizeReelName(asset?.path || childText(item, "name") || `v-${clips.length + 1}`),
         sourceIn: fromFrames(Math.max(0, inF), fps),
         sourceOut: fromFrames(Math.max(inF + 1, outF), fps),
         timelineIn: fromFrames(startF, fps),
@@ -316,6 +437,9 @@ export function parseXmeml(xmlSource: string, opts?: { name?: string }): Timelin
         opacity: fx.opacity,
         enabled: (childText(item, "enabled") ?? "TRUE").toUpperCase() !== "FALSE",
         transform: fx.transform,
+        ...(fx.crop ? { crop: fx.crop } : {}),
+        ...(fx.keyframes ? { keyframes: fx.keyframes } : {}),
+        ...(fx.audioFade ? { audioFade: fx.audioFade } : {}),
       });
     }
 
@@ -343,12 +467,13 @@ export function parseXmeml(xmlSource: string, opts?: { name?: string }): Timelin
       const inF = Number(childText(item, "in") ?? "0");
       const outF = Number(childText(item, "out") ?? String(endF - startF));
       const asset = registerFile(findChild(item, "file"), "audio");
-      const fx = parseClipEffects(item);
+      const fx = parseClipEffects(item, fps, Math.max(0, inF), endF - startF);
       clips.push({
         id: item.attrs.id || `a-${aIdx}-${clips.length + 1}`,
         name: childText(item, "name") || asset?.name || `Audio ${clips.length + 1}`,
         assetId: asset?.id,
         sourcePath: asset?.path,
+        reelName: asset?.reelName ?? synthesizeReelName(asset?.path || childText(item, "name") || `a-${clips.length + 1}`),
         sourceIn: fromFrames(Math.max(0, inF), fps),
         sourceOut: fromFrames(Math.max(inF + 1, outF), fps),
         timelineIn: fromFrames(startF, fps),
@@ -357,6 +482,8 @@ export function parseXmeml(xmlSource: string, opts?: { name?: string }): Timelin
         volumeDb: fx.volumeDb,
         opacity: 1,
         enabled: (childText(item, "enabled") ?? "TRUE").toUpperCase() !== "FALSE",
+        ...(fx.keyframes ? { keyframes: fx.keyframes } : {}),
+        ...(fx.audioFade ? { audioFade: fx.audioFade } : {}),
       });
     }
 
@@ -463,17 +590,28 @@ export function serializeXmeml(ir: TimelineIR): string {
       ])
     );
 
+    const reelName =
+      clip.reelName || asset?.reelName || synthesizeReelName(filePath || clip.name, nextFileNum);
+
     return el("file", { id: fileId }, [
       el("name", {}, asset?.name || clip.name),
       el("pathurl", {}, encodePathUrl(filePath)),
       buildRateEl(fps),
       el("duration", {}, String(durFrames)),
+      el("timecode", {}, [
+        buildRateEl(fps),
+        el("string", {}, fps.dropFrame ? "00:00:00;00" : "00:00:00:00"),
+        el("frame", {}, "0"),
+        el("displayformat", {}, fps.dropFrame ? "DF" : "NDF"),
+        el("reel", {}, [el("name", {}, reelName)]),
+      ]),
       el("media", {}, mediaChildren),
     ]);
   }
 
-  function buildClipFilters(clip: TimelineClip, isAudio: boolean): XmlElement[] {
+  function buildClipFilters(clip: TimelineClip, isAudio: boolean, inF: number): XmlElement[] {
     const filters: XmlElement[] = [];
+    const kf = clip.keyframes;
 
     if (clip.speed && Math.abs(clip.speed - 1) > 0.001) {
       filters.push(
@@ -493,7 +631,14 @@ export function serializeXmeml(ir: TimelineIR): string {
       );
     }
 
-    if (!isAudio && clip.opacity < 0.999) {
+    const hasOpacityKf = Boolean(kf?.opacity?.length);
+    if (!isAudio && (clip.opacity < 0.999 || hasOpacityKf)) {
+      const opKfEls = (kf?.opacity ?? []).map((pt) =>
+        el("keyframe", {}, [
+          el("when", {}, String(inF + toFrames(pt.offset, fps))),
+          el("value", {}, String(Math.round(pt.value * 10000) / 100)),
+        ])
+      );
       filters.push(
         el("filter", {}, [
           el("effect", {}, [
@@ -505,13 +650,84 @@ export function serializeXmeml(ir: TimelineIR): string {
               el("parameterid", {}, "opacity"),
               el("name", {}, "opacity"),
               el("value", {}, String(Math.round(clip.opacity * 10000) / 100)),
+              ...opKfEls,
             ]),
           ]),
         ])
       );
     }
 
-    if (!isAudio && isNonIdentityTransform(clip.transform) && clip.transform) {
+    if (!isAudio && isNonIdentityCrop(clip.crop) && clip.crop) {
+      filters.push(
+        el("filter", {}, [
+          el("effect", {}, [
+            el("name", {}, "Crop"),
+            el("effectid", {}, "crop"),
+            el("effectcategory", {}, "motion"),
+            el("effecttype", {}, "motion"),
+            el("parameter", {}, [
+              el("parameterid", {}, "left"),
+              el("name", {}, "Left"),
+              el("value", {}, String(Math.round(clip.crop.left * 10000) / 100)),
+            ]),
+            el("parameter", {}, [
+              el("parameterid", {}, "right"),
+              el("name", {}, "Right"),
+              el("value", {}, String(Math.round(clip.crop.right * 10000) / 100)),
+            ]),
+            el("parameter", {}, [
+              el("parameterid", {}, "top"),
+              el("name", {}, "Top"),
+              el("value", {}, String(Math.round(clip.crop.top * 10000) / 100)),
+            ]),
+            el("parameter", {}, [
+              el("parameterid", {}, "bottom"),
+              el("name", {}, "Bottom"),
+              el("value", {}, String(Math.round(clip.crop.bottom * 10000) / 100)),
+            ]),
+          ]),
+        ])
+      );
+    }
+
+    const hasMotionKf = Boolean(
+      kf?.positionX?.length || kf?.positionY?.length || kf?.scaleX?.length || kf?.rotation?.length
+    );
+    if (!isAudio && ((isNonIdentityTransform(clip.transform) && clip.transform) || hasMotionKf)) {
+      const tr = clip.transform ?? { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 };
+      const scaleKfs = (kf?.scaleX ?? []).map((pt) =>
+        el("keyframe", {}, [
+          el("when", {}, String(inF + toFrames(pt.offset, fps))),
+          el("value", {}, String(Math.round(pt.value * 10000) / 100)),
+        ])
+      );
+      const rotKfs = (kf?.rotation ?? []).map((pt) =>
+        el("keyframe", {}, [
+          el("when", {}, String(inF + toFrames(pt.offset, fps))),
+          el("value", {}, String(pt.value)),
+        ])
+      );
+      const centerKfs: XmlElement[] = [];
+      if (kf?.positionX?.length || kf?.positionY?.length) {
+        const px = kf?.positionX ?? [];
+        const py = kf?.positionY ?? [];
+        const len = Math.max(px.length, py.length);
+        for (let i = 0; i < len; i++) {
+          const ptX = px[i] ?? px[px.length - 1];
+          const ptY = py[i] ?? py[py.length - 1];
+          const off = ptX?.offset ?? ptY?.offset ?? zeroTime(fps.num);
+          centerKfs.push(
+            el("keyframe", {}, [
+              el("when", {}, String(inF + toFrames(off, fps))),
+              el("value", {}, [
+                el("horiz", {}, String(ptX?.value ?? tr.x)),
+                el("vert", {}, String(ptY?.value ?? tr.y)),
+              ]),
+            ])
+          );
+        }
+      }
+
       filters.push(
         el("filter", {}, [
           el("effect", {}, [
@@ -522,27 +738,54 @@ export function serializeXmeml(ir: TimelineIR): string {
             el("parameter", {}, [
               el("parameterid", {}, "scale"),
               el("name", {}, "Scale"),
-              el("value", {}, String(Math.round(clip.transform.scaleX * 10000) / 100)),
+              el("value", {}, String(Math.round(tr.scaleX * 10000) / 100)),
+              ...scaleKfs,
             ]),
             el("parameter", {}, [
               el("parameterid", {}, "rotation"),
               el("name", {}, "Rotation"),
-              el("value", {}, String(clip.transform.rotation)),
+              el("value", {}, String(tr.rotation)),
+              ...rotKfs,
             ]),
             el("parameter", {}, [
               el("parameterid", {}, "center"),
               el("name", {}, "Center"),
               el("value", {}, [
-                el("horiz", {}, String(clip.transform.x)),
-                el("vert", {}, String(clip.transform.y)),
+                el("horiz", {}, String(tr.x)),
+                el("vert", {}, String(tr.y)),
               ]),
+              ...centerKfs,
             ]),
           ]),
         ])
       );
     }
 
-    if (Math.abs(clip.volumeDb) > 0.01) {
+    const hasVolKf = Boolean(kf?.volumeDb?.length);
+    const hasFade = hasAudioFade(clip.audioFade);
+    if (Math.abs(clip.volumeDb) > 0.01 || hasVolKf || hasFade) {
+      let volPoints: ClipKeyframe[] = kf?.volumeDb ? [...kf.volumeDb] : [];
+      if (volPoints.length === 0 && hasFade && clip.audioFade) {
+        const clipDur = clipTimelineDuration(clip);
+        const targetDb = clip.volumeDb;
+        if (clip.audioFade.fadeIn && toSeconds(clip.audioFade.fadeIn) > 0) {
+          volPoints.push({ offset: zeroTime(fps.num), value: -96 });
+          volPoints.push({ offset: clip.audioFade.fadeIn, value: targetDb });
+        }
+        if (clip.audioFade.fadeOut && toSeconds(clip.audioFade.fadeOut) > 0) {
+          const outStart = subRational(clipDur, clip.audioFade.fadeOut);
+          if (compareRational(outStart, zeroTime(fps.num)) >= 0) {
+            volPoints.push({ offset: outStart, value: targetDb });
+            volPoints.push({ offset: clipDur, value: -96 });
+          }
+        }
+      }
+      const volKfEls = volPoints.map((pt) =>
+        el("keyframe", {}, [
+          el("when", {}, String(inF + toFrames(pt.offset, fps))),
+          el("value", {}, String(dbToGain(pt.value))),
+        ])
+      );
       filters.push(
         el("filter", {}, [
           el("effect", {}, [
@@ -554,6 +797,7 @@ export function serializeXmeml(ir: TimelineIR): string {
               el("parameterid", {}, "level"),
               el("name", {}, "Level"),
               el("value", {}, String(dbToGain(clip.volumeDb))),
+              ...volKfEls,
             ]),
           ]),
         ])
@@ -584,7 +828,7 @@ export function serializeXmeml(ir: TimelineIR): string {
           el("in", {}, String(inF)),
           el("out", {}, String(outF)),
           buildFileEl(clip, false),
-          ...buildClipFilters(clip, false),
+          ...buildClipFilters(clip, false, inF),
         ]);
       });
       videoTrackEls.push(el("track", {}, items));
@@ -637,7 +881,7 @@ export function serializeXmeml(ir: TimelineIR): string {
           el("out", {}, String(outF)),
           buildFileEl(clip, true),
           el("sourcetrack", {}, [el("mediatype", {}, "audio"), el("trackindex", {}, "1")]),
-          ...buildClipFilters(clip, true),
+          ...buildClipFilters(clip, true, inF),
         ]);
       });
       audioTrackEls.push(el("track", {}, items));

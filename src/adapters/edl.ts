@@ -16,6 +16,7 @@ import {
   type TimelineIR,
   type TimelineMarker,
   type TimelineTrack,
+  synthesizeEdlReelName,
 } from "../core/ir.js";
 import {
   type FrameRate,
@@ -129,6 +130,7 @@ export function parseEdl(
       const clip: TimelineClip = {
         id: `edl-${eventNum}`,
         name: reel === "AX" || reel === "BL" ? `Event ${eventNum}` : reel,
+        ...(reel !== "AX" && reel !== "BL" ? { reelName: reel } : {}),
         sourceIn: srcIn,
         sourceOut: srcOut,
         timelineIn: recIn,
@@ -181,6 +183,7 @@ export function parseEdl(
             id: `asset-${assets.length + 1}`,
             name: basename(srcPath) || lastClip.name,
             path: srcPath,
+            reelName: lastClip.reelName ?? synthesizeEdlReelName(srcPath, assets.length + 1),
             mediaType: lastTrackIsAudio ? "audio" : "video",
             duration: lastClip.sourceOut,
             hasVideo: !lastTrackIsAudio,
@@ -295,8 +298,9 @@ export function serializeEdl(ir: TimelineIR): string {
   const emittedMarkers = new Set<string>();
 
   for (const { channel, clip } of events) {
-    const numStr = String(eventIdx++).padStart(3, "0");
-    const reel = "AX";
+    const idx = eventIdx++;
+    const numStr = String(idx).padStart(3, "0");
+    const reel = synthesizeEdlReelName(clip.reelName || clip.sourcePath || clip.name, idx);
     const trans = clip.transitionIn ? "D" : "C";
     const transDur = clip.transitionIn
       ? String(Math.max(1, toFrames(clip.transitionIn.duration, fps))).padStart(3, "0")

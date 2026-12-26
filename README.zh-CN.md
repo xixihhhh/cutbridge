@@ -1,15 +1,15 @@
 <!-- Open AI Video Suite · CutBridge -->
 <div align="center">
 
-**Open AI Video Suite 开源 AI 视频套件**：[总览 Hub](https://xixihhhh.github.io/) · **CutBridge（时间轴互转与 Diff）** · [HotClip（AI 直播/播客切片）](https://github.com/xixihhhh/hotclip) · [ClipForge（AI 带货短视频工厂）](https://github.com/xixihhhh/clipforge) · [Dramake（AI 短剧导演 Skill）](https://github.com/xixihhhh/ai-short-drama-skill)
+**Open AI Video Suite 开源 AI 视频套件**：[总览 Hub](https://xixihhhh.github.io/) · **CutBridge（时间轴互转、交付体检与 Diff）** · [HotClip（AI 直播/播客切片）](https://github.com/xixihhhh/hotclip) · [ClipForge（AI 带货短视频工厂）](https://github.com/xixihhhh/clipforge) · [Dramake（AI 短剧导演 Skill）](https://github.com/xixihhhh/ai-short-drama-skill)
 
 <a href="https://xixihhhh.github.io/cutbridge/">
-  <img src="docs/assets/social-preview.png" alt="CutBridge — 视频时间轴界的 Pandoc + git diff" width="100%" />
+  <img src="docs/assets/social-preview.png" alt="CutBridge v0.2.0 — 视频时间轴界的 Pandoc + git diff + 交付体检器" width="100%" />
 </a>
 
 # CutBridge
 
-**视频时间轴界的 Pandoc + `git diff` — 3 秒逃离剪映 / CapCut Pro 会员墙，打通 AI 视频 Agent 与所有专业剪辑软件。**
+**视频时间轴界的 Pandoc + `git diff` + 交付体检器 — 3 秒逃离剪映 / CapCut Pro 会员墙，打通 AI 视频 Agent 与所有专业剪辑软件。**
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -17,30 +17,33 @@
 
 <p>
   <a href="https://github.com/xixihhhh/cutbridge/actions/workflows/ci.yml"><img src="https://github.com/xixihhhh/cutbridge/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/xixihhhh/cutbridge/releases/latest"><img src="https://img.shields.io/github/v/release/xixihhhh/cutbridge?color=38bdf8" alt="Release" /></a>
-  <img src="https://img.shields.io/badge/node-%3E%3D20-10b981" alt="Node 20+" />
-  <img src="https://img.shields.io/badge/%E5%8E%9F%E7%94%9F%E4%BE%9D%E8%B5%96-0-6366f1" alt="零原生依赖" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-a855f7" alt="MIT 协议" /></a>
+  <a href="https://github.com/xixihhhh/cutbridge/releases/latest"><img src="https://img.shields.io/github/v/release/xixihhhh/cutbridge?color=F97316&labelColor=16161A" alt="Release" /></a>
+  <img src="https://img.shields.io/badge/node-%3E%3D20-3A9E78?labelColor=16161A" alt="Node 20+" />
+  <img src="https://img.shields.io/badge/%E5%8E%9F%E7%94%9F%E4%BE%9D%E8%B5%96-0-27272A?labelColor=16161A" alt="零原生依赖" />
+  <img src="https://img.shields.io/badge/MCP%20%E5%B7%A5%E5%85%B7-9-F97316?labelColor=16161A" alt="9 个 MCP 工具" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3F3F46?labelColor=16161A" alt="MIT 协议" /></a>
 </p>
 
 </div>
 
 ---
 
-## 为什么做 CutBridge？
+## `v0.2.0` 重磅更新
 
-1. **免费本地逃离剪映 / CapCut Pro 收费墙**：把剪映 / CapCut 里的多轨道粗剪、画中画 B-roll、变速曲线、配乐音量和双语字幕迁移到 **DaVinci Resolve 达芬奇**、**Final Cut Pro** 或 **Adobe Premiere Pro**，不必再花 300–700 元买闭源转换工具。
-2. **行业首个跨格式视频时间轴 `git diff`**：AI 视频 Agent（`HotClip`、`ClipForge`、`Dramake`、Claude Code 脚本）或人工精修每改一版工程，过去只能靠肉眼重看全片；现在一条 `cutbridge diff` 命令即可跨格式精准对比**增删镜头、出入点毫秒级修剪、变速变化、音量变化与字幕文本差异**，还能生成离线可视化 HTML 对比页！
-3. **绝不静默丢特效（保真体检医生 + 自动降级标记）**：遇到剪映专属美颜滤镜、贴纸、特效等目标软件无法原生导入的效果时，CutBridge 不会静默丢弃，而是自动在目标时间轴对应帧位置生成带名称和说明的黄色 NLE 标记（`[CutBridge] Downgraded capcut filter: Soft Glow Pro`），打开达芬奇/PR 一眼就能定位补齐。
-4. **纯有理数帧数学（`BigInt num/den` 零漂移）**：完整支持 `23.976`（`24000/1001`）、`29.97`（`30000/1001` 丢帧/非丢帧）、`59.94`、`24/25/30/50/60` fps，纯 TypeScript 实现、**零原生 C++ 插件**，Win/macOS/Linux 装完即跑。
+- **关键帧 / 裁剪 / 音频淡入淡出保留 + 达芬奇 Reel Name 自动合成**：完整跨格式保留位置/缩放/旋转关键帧、裁剪矩形、不透明度曲线、音频淡入淡出包络，并为每个素材确定性生成达芬奇 `com.apple.proapps.studio.reel` / Premiere `<reel>` / CMX 3600 8 字符卷号，彻底告别达芬奇 `"Clip Not Found"` 套底报错。
+- **确定性 NLE 交付前体检器（`cutbridge lint`）**：一键查出 1–3 帧黑场闪帧间隙、同轨素材重叠、源素材越界裁剪、混合帧率漂移、主轨道误静音、离线断链素材，以及语速过快（`>25 字/秒`）或一闪而过（`<0.6s`）的字幕缺陷。
+- **程序化时间轴变换、拼接与批量管线（`transform` / `concat` / `batch`）**：帧率统一（`29.97 → 30`、`24 → 30`）、横竖屏重构图（`16:9 → 9:16` 填充/黑边）、自动波纹删空隙、轨道筛选（`--only video,subtitle`）、多工程端到端拼接与目录批量转换。
+- **全能字幕与标记闭环**：支持 `SRT` / `VTT` / `ASS`（含基础样式）提取与**反向注入**任意剪辑工程（`cutbridge inject-subs`），并支持 **DaVinci Resolve 标记 CSV** 导出与导入（`cutbridge markers`）。
+- **2026 Cinema Grading Suite 调色室风格工作台（`cutbridge ui`）**：25%–400% 时间轴缩放标尺、可拖拽 `#F97316` 播放头与实时 SMPTE 时码读数、每轨 `M`/`S`/`V` 静音独奏显隐开关、实时 Lint 缺陷高亮叠加、带 CPS 语速监测的可编辑字幕表，以及 10 种格式一键导出。
+- **9 工具原生 Stdio MCP Server（`cutbridge mcp`）**：新增 `lint_timeline`、`transform_timeline`、`concat_timelines`、`inject_subtitles`。
 
 ---
 
-## 实拍界面：本地时间轴工作台 & 跨格式可视化 Diff
+## 实拍界面：调色室风格本地工作台 & 跨格式可视化 Diff
 
-### 一条命令启动本地可视化时间轴检查与转换工作台（`cutbridge ui`）
+### Cinema Grading Suite 本地可视化工作台（`cutbridge ui`）
 <p align="center">
-  <img src="docs/assets/timeline-inspector.png" alt="CutBridge 本地时间轴可视化检查器、保真体检报告与一键多格式导出" width="100%" />
+  <img src="docs/assets/timeline-inspector.png" alt="CutBridge v0.2.0 本地时间轴工作台：缩放标尺、可拖拽播放头、轨道 M/S/V、交付体检叠加与一键导出" width="100%" />
 </p>
 
 ### 跨格式可视化时间轴 `git diff`（剪映草稿 vs 达芬奇 FCPXML 精修版）
@@ -49,29 +52,36 @@
     <img src="docs/assets/timeline-diff.png" alt="CutBridge 跨格式可视化 Diff：剪映草稿对比达芬奇精修 FCPXML" width="100%" />
   </a>
 </p>
-<p align="center"><sub>▶ <a href="https://xixihhhh.github.io/cutbridge/demo-diff.html">点击在线体验真实交互式 Diff 演示页</a>（零外部 CDN，单文件离线可打开）</sub></p>
+<p align="center"><sub>▶ <a href="https://xixihhhh.github.io/cutbridge/demo-diff.html">点击在线体验真实交互式 Diff 演示页</a>（支持石墨暗色 / 浅灰白主题切换，零外部 CDN，单文件离线可打开）</sub></p>
 
 ---
 
 ## 3 秒快速上手
 
 ```bash
-# 1. 自动扫描本机 macOS / Windows 剪映与 CapCut 草稿目录（自动识别明文/加密状态）
+# 1. 自动扫描本机 macOS / Windows 剪映与 CapCut 草稿目录
 npx cutbridge scan
 
-# 2. 剪映 / CapCut 草稿一键无损转 DaVinci Resolve / Final Cut Pro（FCPXML v1.10）
+# 2. 剪映 / CapCut 草稿一键无损转 DaVinci Resolve FCPXML v1.10（自动合成 Reel Name）
 npx cutbridge convert ./examples/sample-capcut-draft --to fcpxml -o ./resolve.fcpxml
 
-# 3. 转 Adobe Premiere Pro（FCP7 xmeml v4），并自动扫描素材目录修复断链
-npx cutbridge convert ./examples/sample-capcut-draft --to premiere -o ./premiere.xml --relink ./footage
+# 3. 交付前确定性体检（查闪黑帧、重叠、越界、断链、超速字幕）
+npx cutbridge lint ./resolve.fcpxml --check-media --strict
 
-# 4. 跨格式时间轴 git diff（生成终端彩色 Diff + 离线可视化 HTML 对比页）
+# 4. 帧率统一 + 16:9 转 9:16 竖屏重构图 + 自动波纹删空隙 + 轨道过滤
+npx cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps --only video,subtitle -o ./vertical.fcpxml
+
+# 5. 多工程首尾拼接 & 整目录批量转换
+npx cutbridge concat ./part1.fcpxml ./part2.fcpxml --gap 0.5 -o ./merged.fcpxml
+npx cutbridge batch ./my-drafts --to fcpxml --out-dir ./resolve-exports --lint
+
+# 6. 提取 / 注入 SRT·VTT·ASS 字幕 & 达芬奇标记 CSV 互导
+npx cutbridge subtitles ./examples/sample-capcut-draft --format ass -o ./captions.ass
+npx cutbridge inject-subs ./resolve.fcpxml ./captions.ass -o ./subtitled.fcpxml
+npx cutbridge markers export ./resolve.fcpxml -o ./markers.csv
+
+# 7. 跨格式可视化 git diff & 启动本地工作台
 npx cutbridge diff ./examples/sample-capcut-draft ./examples/sample-edited.fcpxml --html ./diff.html
-
-# 5. 从任意时间轴工程一键提取 SRT / WebVTT 字幕
-npx cutbridge subtitles ./examples/sample-capcut-draft -o ./captions.srt
-
-# 6. 启动本地可视化时间轴工作台（http://127.0.0.1:7878）
 npx cutbridge ui
 ```
 
@@ -79,36 +89,28 @@ npx cutbridge ui
 
 ## 全格式双向支持矩阵
 
-| 格式 | CLI 参数 | 解析 | 生成 | 多轨视/音频 | 变速 | 字幕 | 标记与降级提示 |
-|---|---|:---:|:---:|:---:|:---:|:---:|:---:|
-| **剪映 / CapCut 桌面版**（`draft_content.json` + `draft_meta_info.json`） | `capcut` / `jianying` | ✅（含加密检测） | ✅（5.9+ 明文可直开） | ✅ | ✅ | ✅（富文本 JSON） | ✅ |
-| **DaVinci Resolve / Final Cut Pro**（`FCPXML v1.10`） | `fcpxml` / `resolve` | ✅ | ✅ | ✅（多轨连接通道） | ✅（`<timeMap>`） | ✅（`<title>`） | ✅（`<marker>`） |
-| **Adobe Premiere Pro**（`FCP7 xmeml v4`） | `xmeml` / `premiere` | ✅ | ✅ | ✅ | ✅（`timeremap`） | ✅（`generatoritem`） | ✅（`<marker>`） |
-| **OpenTimelineIO**（`.otio` JSON） | `otio` | ✅ | ✅ | ✅ | ✅（`LinearTimeWarp.1`） | ✅ | ✅（`Marker.1`） |
-| **CMX 3600 EDL**（`.edl`） | `edl` | ✅ | ✅ | 主视频+主音频 | ✅（`M2`） | 伴随 SRT | ✅（达芬奇标记） |
-| **`shot-manifest.json` v1.0**（AI 视频开放规范） | `manifest` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **SRT / WebVTT 字幕** | `srt` / `vtt` | ✅ | ✅ | 字幕轨 | — | ✅ | — |
+| 格式 | CLI 参数 | 解析 | 生成 | 多轨 | 关键帧/裁剪/淡入淡出 | Reel Name | 字幕 | 标记 |
+|---|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **剪映 / CapCut 桌面版** | `capcut` / `jianying` | ✅（含加密识别） | ✅（5.9+ 明文可直开） | ✅ | ✅ | ✅ | ✅（富文本 JSON） | ✅ |
+| **DaVinci Resolve / FCP**（`FCPXML v1.10`） | `fcpxml` / `resolve` | ✅ | ✅ | ✅ | ✅ | ✅（`studio.reel`） | ✅（`<title>`） | ✅ |
+| **Adobe Premiere Pro**（`FCP7 xmeml v4`） | `xmeml` / `premiere` | ✅ | ✅ | ✅ | ✅ | ✅（`<reel>`） | ✅ | ✅ |
+| **OpenTimelineIO**（`.otio` JSON） | `otio` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **CMX 3600 EDL**（`.edl`） | `edl` | ✅ | ✅ | V1 + A1 | 降级标记 | ✅（8 位确定性） | 伴随 SRT | ✅ |
+| **`shot-manifest.json` v1.0** | `manifest` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **SRT / WebVTT / ASS 字幕** | `srt` / `vtt` / `ass` | ✅ | ✅（含反向注入） | 字幕轨 | ASS 基础样式 | — | ✅ | — |
+| **达芬奇标记 CSV** | `cutbridge markers` | ✅（`import`） | ✅（`export`） | 标记轨 | — | — | — | ✅ |
 
 ---
 
-## 内置 5 工具 MCP Server（`cutbridge mcp`）
+## 内置 9 工具 MCP Server（`cutbridge mcp`）
 
 直接接入 **Claude Code**、**Codex CLI**、**Cursor** 或 **Claude Desktop**：
 
 ```bash
-claude mcp add cutbridge -- npx -y https://github.com/xixihhhh/cutbridge/releases/download/v0.1.0/cutbridge-0.1.0.tgz mcp
+claude mcp add cutbridge -- npx -y https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz mcp
 ```
 
-提供 5 个强类型本地工具：`inspect_timeline`、`convert_timeline`、`diff_timelines`、`extract_subtitles`、`scan_local_drafts`。
-
----
-
-## 关于剪映 / CapCut 6.x+ 草稿加密说明
-
-新版剪映 / CapCut 桌面端对本地 `draft_content.json` 启用了加密。CutBridge 在读取时会自动识别加密文件并：
-1. 自动尝试读取同目录内的明文回退文件（`template.json`、`draft_content.json.bak`、`draft_info.json`）；
-2. 在 `cutbridge scan` 中明确标出每条草稿为 `READY`、`ENCRYPTED (template.json fallback)` 或 `ENCRYPTED` 并给出处理指引；
-3. CutBridge **生成**的草稿始终是完整规范的明文 5.9 结构，**剪映 / CapCut 6/7+ 新版可直接打开**！
+提供 9 个强类型本地工具：`inspect_timeline`、`convert_timeline`、`diff_timelines`、`extract_subtitles`、`scan_local_drafts`、`lint_timeline`、`transform_timeline`、`concat_timelines`、`inject_subtitles`。
 
 ---
 

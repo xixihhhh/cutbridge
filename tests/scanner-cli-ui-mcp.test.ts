@@ -11,7 +11,7 @@ import { startUiServer } from "../src/ui/server.js";
 const SAMPLE_CAPCUT_DIR = resolve("examples/sample-capcut-draft");
 const SAMPLE_FCPXML = resolve("examples/sample-edited.fcpxml");
 
-describe("Local Draft Scanner, CLI, Web UI Server & MCP Protocol", () => {
+describe("Local Draft Scanner, CLI v0.2.0, Cinema Studio Web UI & 9-Tool MCP Server", () => {
   it("scans plaintext, encrypted, and template.json-fallback CapCut draft folders", () => {
     const root = mkdtempSync(join(tmpdir(), "cutbridge-scan-"));
     try {
@@ -38,12 +38,13 @@ describe("Local Draft Scanner, CLI, Web UI Server & MCP Protocol", () => {
     }
   });
 
-  it("runs CLI commands (inspect, convert, diff --html, subtitles, scan) end-to-end", async () => {
+  it("runs core CLI commands (inspect, convert, diff --html, subtitles srt/ass, scan) end-to-end", async () => {
     const outDir = mkdtempSync(join(tmpdir(), "cutbridge-cli-"));
     try {
       const fcpOut = join(outDir, "out.fcpxml");
       const diffHtmlOut = join(outDir, "diff.html");
       const srtOut = join(outDir, "captions.srt");
+      const assOut = join(outDir, "captions.ass");
       const capOut = join(outDir, "new-capcut-draft");
 
       expect(await runCli(["inspect", SAMPLE_CAPCUT_DIR, "--json"])).toBe(0);
@@ -56,11 +57,18 @@ describe("Local Draft Scanner, CLI, Web UI Server & MCP Protocol", () => {
       expect(existsSync(join(capOut, "draft_meta_info.json"))).toBe(true);
 
       expect(await runCli(["diff", SAMPLE_CAPCUT_DIR, SAMPLE_FCPXML, "--html", diffHtmlOut])).toBe(0);
-      expect(existsSync(diffHtmlOut)).toBe(true);
-      expect(readFileSync(diffHtmlOut, "utf8")).toContain("CutBridge Visual Timeline Diff");
+      const diffHtml = readFileSync(diffHtmlOut, "utf8");
+      expect(diffHtml).toContain("CutBridge Visual Timeline Diff");
+      expect(diffHtml).toContain("#09090B");
+      expect(diffHtml).toContain("#F7F6F2");
+      expect(diffHtml).not.toContain("#a855f7");
+      expect(diffHtml).not.toContain("#ec4899");
 
       expect(await runCli(["subtitles", SAMPLE_CAPCUT_DIR, "-o", srtOut])).toBe(0);
       expect(readFileSync(srtOut, "utf8")).toContain("00:00:00,300 --> 00:00:04,500");
+
+      expect(await runCli(["subtitles", SAMPLE_CAPCUT_DIR, "--format", "ass", "-o", assOut])).toBe(0);
+      expect(readFileSync(assOut, "utf8")).toContain("[V4+ Styles]");
 
       expect(await runCli(["scan", resolve("examples"), "--json"])).toBe(0);
     } finally {
@@ -68,20 +76,126 @@ describe("Local Draft Scanner, CLI, Web UI Server & MCP Protocol", () => {
     }
   });
 
-  it("serves local Web Inspector UI and JSON endpoints cleanly", async () => {
+  it("runs v0.2.0 CLI commands (lint, transform, concat, batch, inject-subs, markers) end-to-end", async () => {
+    const outDir = mkdtempSync(join(tmpdir(), "cutbridge-cli-v020-"));
+    try {
+      expect(await runCli(["lint", SAMPLE_CAPCUT_DIR, "--json"])).toBe(0);
+
+      const transformedOut = join(outDir, "vertical.fcpxml");
+      expect(
+        await runCli([
+          "transform",
+          SAMPLE_CAPCUT_DIR,
+          "--fps",
+          "24",
+          "--aspect",
+          "9:16",
+          "--reframe",
+          "fill",
+          "--only",
+          "video,subtitle",
+          "--to",
+          "fcpxml",
+          "-o",
+          transformedOut,
+        ])
+      ).toBe(0);
+      expect(readFileSync(transformedOut, "utf8")).toContain('width="1080" height="1920"');
+
+      const concatOut = join(outDir, "concat.fcpxml");
+      expect(
+        await runCli(["concat", SAMPLE_CAPCUT_DIR, SAMPLE_FCPXML, "--to", "fcpxml", "-o", concatOut])
+      ).toBe(0);
+      expect(readFileSync(concatOut, "utf8")).toContain("[Chapter 2]");
+
+      const subsPath = join(outDir, "custom.srt");
+      writeFileSync(subsPath, "1\n00:00:01,000 --> 00:00:03,500\nInjected via CLI!\n");
+      const subbedOut = join(outDir, "subbed.fcpxml");
+      expect(
+        await runCli(["inject-subs", SAMPLE_FCPXML, subsPath, "--to", "fcpxml", "-o", subbedOut])
+      ).toBe(0);
+      expect(readFileSync(subbedOut, "utf8")).toContain("Injected via CLI!");
+
+      const markersCsv = join(outDir, "markers.csv");
+      expect(await runCli(["markers", "export", SAMPLE_FCPXML, "-o", markersCsv])).toBe(0);
+      expect(readFileSync(markersCsv, "utf8")).toContain("Client Approved Cut v2");
+
+      const markedOut = join(outDir, "marked.fcpxml");
+      expect(
+        await runCli(["markers", "import", SAMPLE_CAPCUT_DIR, markersCsv, "--to", "fcpxml", "-o", markedOut])
+      ).toBe(0);
+      expect(readFileSync(markedOut, "utf8")).toContain("Client Approved Cut v2");
+      expect(await runCli(["markers", "list", SAMPLE_FCPXML, "--json"])).toBe(0);
+
+      const batchIn = join(outDir, "batch-in");
+      const batchOut = join(outDir, "batch-out");
+      mkdirSync(batchIn);
+      writeFileSync(join(batchIn, "a.fcpxml"), readFileSync(SAMPLE_FCPXML, "utf8"));
+      expect(await runCli(["batch", batchIn, "--to", "otio", "--out-dir", batchOut])).toBe(0);
+      expect(existsSync(join(batchOut, "a.otio"))).toBe(true);
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  });
+
+  it("serves upgraded Cinema Grading Suite Studio UI & all v0.2.0 API endpoints cleanly", async () => {
     const server = await startUiServer({ port: 0, host: "127.0.0.1" });
     try {
-      const health = await fetch(`${server.url}/api/health`).then((r) => r.json() as Promise<{ ok: boolean }>);
+      const health = (await fetch(`${server.url}/api/health`).then((r) => r.json())) as {
+        ok: boolean;
+        version: string;
+      };
       expect(health.ok).toBe(true);
+      expect(health.version).toBe("0.2.0");
 
       const pageHtml = await fetch(`${server.url}/`).then((r) => r.text());
       expect(pageHtml).toContain("CutBridge Studio");
+      expect(pageHtml).toContain("zoom-slider");
+      expect(pageHtml).toContain("playhead-tc");
+      expect(pageHtml).toContain("btn-lint-overlay");
+      expect(pageHtml).toContain("subtitle-table-body");
+      // Strict Cinema Grading Suite visual checks: ZERO navy/purple/pink
+      expect(pageHtml).not.toContain("#0b1020");
+      expect(pageHtml).not.toContain("#a855f7");
+      expect(pageHtml).not.toContain("#ec4899");
 
       const sample = (await fetch(`${server.url}/api/sample`).then((r) => r.json())) as {
         rawContent: string;
-        inspected: { summary: { sourceFormat: string } };
+        inspected: {
+          summary: { sourceFormat: string };
+          lintReport: { passed: boolean };
+        };
       };
       expect(sample.inspected.summary.sourceFormat).toBe("capcut");
+      expect(sample.inspected.lintReport.passed).toBe(true);
+
+      const lintRes = (await fetch(`${server.url}/api/lint`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: sample.rawContent, fileName: "draft_content.json" }),
+      }).then((r) => r.json())) as { passed: boolean; errorCount: number };
+      expect(lintRes.passed).toBe(true);
+      expect(lintRes.errorCount).toBe(0);
+
+      const subEdit = (await fetch(`${server.url}/api/update-subtitles`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          content: sample.rawContent,
+          fileName: "draft_content.json",
+          targetFormat: "fcpxml",
+          subtitles: [{ id: "s1", startSec: 1, endSec: 4, text: "Edited live in CutBridge Studio!" }],
+        }),
+      }).then((r) => r.json())) as { inspected: { summary: { subtitleCount: number } } };
+      expect(subEdit.inspected.summary.subtitleCount).toBe(1);
+
+      const markersRes = (await fetch(`${server.url}/api/markers-csv`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: sample.rawContent, fileName: "draft_content.json" }),
+      }).then((r) => r.json())) as { csv: string; count: number };
+      expect(markersRes.count).toBeGreaterThanOrEqual(1);
+      expect(markersRes.csv).toContain("Hook Beat Drop");
 
       const converted = (await fetch(`${server.url}/api/convert`, {
         method: "POST",
@@ -115,9 +229,11 @@ describe("Local Draft Scanner, CLI, Web UI Server & MCP Protocol", () => {
     }
   });
 
-  it("handles MCP JSON-RPC 2.0 handshake and all 5 agent tools", async () => {
+  it("handles MCP JSON-RPC 2.0 handshake and all 9 agent tools", async () => {
     const init = await handleMcpMessage({ jsonrpc: "2.0", id: 1, method: "initialize" });
-    expect((init?.result as { serverInfo: { name: string } }).serverInfo.name).toBe("cutbridge");
+    const info = (init?.result as { serverInfo: { name: string; version: string } }).serverInfo;
+    expect(info.name).toBe("cutbridge");
+    expect(info.version).toBe("0.2.0");
 
     const list = await handleMcpMessage({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     const tools = (list?.result as { tools: typeof CUTBRIDGE_MCP_TOOLS }).tools;
@@ -127,69 +243,89 @@ describe("Local Draft Scanner, CLI, Web UI Server & MCP Protocol", () => {
       "diff_timelines",
       "extract_subtitles",
       "scan_local_drafts",
+      "lint_timeline",
+      "transform_timeline",
+      "concat_timelines",
+      "inject_subtitles",
     ]);
 
-    const inspectCall = await handleMcpMessage({
-      jsonrpc: "2.0",
-      id: 3,
-      method: "tools/call",
-      params: { name: "inspect_timeline", arguments: { inputPath: SAMPLE_CAPCUT_DIR } },
-    });
-    const inspectText = ((inspectCall?.result as { content: Array<{ text: string }> }).content[0]!).text;
-    expect(JSON.parse(inspectText).sourceFormat).toBe("capcut");
+    const callTool = async (id: number, name: string, args: Record<string, unknown>) => {
+      const resp = await handleMcpMessage({
+        jsonrpc: "2.0",
+        id,
+        method: "tools/call",
+        params: { name, arguments: args },
+      });
+      const res = resp?.result as { content: Array<{ text: string }>; isError: boolean };
+      expect(res.isError).toBe(false);
+      return JSON.parse(res.content[0]!.text) as Record<string, unknown>;
+    };
 
-    const convertCall = await handleMcpMessage({
-      jsonrpc: "2.0",
-      id: 4,
-      method: "tools/call",
-      params: {
-        name: "convert_timeline",
-        arguments: { inputPath: SAMPLE_CAPCUT_DIR, targetFormat: "otio" },
-      },
-    });
-    const convertText = ((convertCall?.result as { content: Array<{ text: string }> }).content[0]!).text;
-    expect(JSON.parse(convertText).content).toContain("Timeline.1");
+    expect((await callTool(3, "inspect_timeline", { inputPath: SAMPLE_CAPCUT_DIR })).sourceFormat).toBe("capcut");
+    expect(
+      String((await callTool(4, "convert_timeline", { inputPath: SAMPLE_CAPCUT_DIR, targetFormat: "otio" })).content)
+    ).toContain("Timeline.1");
+    expect(
+      ((await callTool(5, "diff_timelines", { oldPath: SAMPLE_CAPCUT_DIR, newPath: SAMPLE_FCPXML })).stats as {
+        removed: number;
+      }).removed
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      (await callTool(6, "extract_subtitles", { inputPath: SAMPLE_CAPCUT_DIR, format: "ass" })).cueCount
+    ).toBe(5);
+    expect(
+      ((await callTool(7, "scan_local_drafts", { rootDir: resolve("examples") })).drafts as unknown[]).length
+    ).toBe(1);
+    expect((await callTool(8, "lint_timeline", { inputPath: SAMPLE_CAPCUT_DIR })).passed).toBe(true);
 
-    const diffCall = await handleMcpMessage({
-      jsonrpc: "2.0",
-      id: 5,
-      method: "tools/call",
-      params: {
-        name: "diff_timelines",
-        arguments: { oldPath: SAMPLE_CAPCUT_DIR, newPath: SAMPLE_FCPXML },
-      },
+    const tf = await callTool(9, "transform_timeline", {
+      inputPath: SAMPLE_CAPCUT_DIR,
+      targetFps: "24",
+      aspectRatio: "9:16",
+      reframeMode: "fill",
+      onlyTracks: ["video", "subtitle"],
+      targetFormat: "fcpxml",
     });
-    const diffText = ((diffCall?.result as { content: Array<{ text: string }> }).content[0]!).text;
-    expect(JSON.parse(diffText).stats.removed).toBeGreaterThanOrEqual(1);
+    expect(String(tf.content)).toContain('width="1080" height="1920"');
 
-    const subCall = await handleMcpMessage({
-      jsonrpc: "2.0",
-      id: 6,
-      method: "tools/call",
-      params: {
-        name: "extract_subtitles",
-        arguments: { inputPath: SAMPLE_CAPCUT_DIR, format: "vtt" },
-      },
+    const cc = await callTool(10, "concat_timelines", {
+      inputPaths: [SAMPLE_CAPCUT_DIR, SAMPLE_FCPXML],
+      targetFormat: "fcpxml",
     });
-    const subText = ((subCall?.result as { content: Array<{ text: string }> }).content[0]!).text;
-    expect(JSON.parse(subText).cueCount).toBe(5);
+    expect(Number(cc.totalDurationSec)).toBeCloseTo(45, 1);
 
-    const scanCall = await handleMcpMessage({
-      jsonrpc: "2.0",
-      id: 7,
-      method: "tools/call",
-      params: {
-        name: "scan_local_drafts",
-        arguments: { rootDir: resolve("examples") },
-      },
+    const inj = await callTool(11, "inject_subtitles", {
+      timelinePath: SAMPLE_FCPXML,
+      subtitleContent: "1\n00:00:00,500 --> 00:00:02,500\nMCP injected caption\n",
+      targetFormat: "fcpxml",
     });
-    const scanText = ((scanCall?.result as { content: Array<{ text: string }> }).content[0]!).text;
-    expect(JSON.parse(scanText).drafts.length).toBe(1);
+    expect(inj.injectedCueCount).toBe(1);
+    expect(String(inj.content)).toContain("MCP injected caption");
   });
 
-  it("speaks real stdio JSON-RPC 2.0 via spawned `node dist/cli.js mcp`", async () => {
+  it("speaks real stdio JSON-RPC 2.0 via spawned `node dist/cli.js mcp` across all 9 tools", async () => {
     const cliDist = resolve("dist/cli.js");
     expect(existsSync(cliDist)).toBe(true);
+
+    const requests = [
+      { jsonrpc: "2.0", id: 1, method: "initialize" },
+      { jsonrpc: "2.0", id: 2, method: "tools/list" },
+      {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "lint_timeline", arguments: { inputPath: SAMPLE_CAPCUT_DIR } },
+      },
+      {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: {
+          name: "concat_timelines",
+          arguments: { inputPaths: [SAMPLE_CAPCUT_DIR, SAMPLE_FCPXML], targetFormat: "otio" },
+        },
+      },
+    ];
 
     const responses = await new Promise<Array<Record<string, unknown>>>((resolvePromise, reject) => {
       const child = spawn(process.execPath, [cliDist, "mcp"], { stdio: ["pipe", "pipe", "pipe"] });
@@ -203,20 +339,25 @@ describe("Local Draft Scanner, CLI, Web UI Server & MCP Protocol", () => {
         for (const line of lines) {
           if (line.trim()) out.push(JSON.parse(line) as Record<string, unknown>);
         }
-        if (out.length >= 2) {
+        if (out.length >= requests.length) {
           child.kill();
           resolvePromise(out);
         }
       });
 
       child.on("error", reject);
-      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" })}\n`);
-      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" })}\n`);
+      for (const req of requests) {
+        child.stdin.write(`${JSON.stringify(req)}\n`);
+      }
       child.stdin.end();
     });
 
-    expect(responses.length).toBe(2);
-    expect((responses[0]!.result as { serverInfo: { name: string } }).serverInfo.name).toBe("cutbridge");
-    expect((responses[1]!.result as { tools: unknown[] }).tools.length).toBe(5);
+    expect(responses.length).toBe(4);
+    expect((responses[0]!.result as { serverInfo: { name: string; version: string } }).serverInfo.version).toBe("0.2.0");
+    expect((responses[1]!.result as { tools: unknown[] }).tools.length).toBe(9);
+    const lintText = ((responses[2]!.result as { content: Array<{ text: string }> }).content[0]!).text;
+    expect(JSON.parse(lintText).passed).toBe(true);
+    const concatText = ((responses[3]!.result as { content: Array<{ text: string }> }).content[0]!).text;
+    expect(JSON.parse(concatText).totalDurationSec).toBe(45);
   });
 });

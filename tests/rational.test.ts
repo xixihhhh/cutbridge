@@ -4,6 +4,7 @@ import {
   addRational,
   compareRational,
   dbToGain,
+  formatAssTime,
   formatFcpxmlFrameDuration,
   formatFcpxmlTime,
   formatSubtitleTime,
@@ -14,7 +15,9 @@ import {
   fromMicroseconds,
   fromSeconds,
   gainToDb,
+  parseAssTime,
   parseFcpxmlTime,
+  parseFrameRateString,
   parseSubtitleTime,
   parseTimecode,
   rational,
@@ -97,5 +100,21 @@ describe("RationalTime & FrameRate math", () => {
     expect(gainToDb(1)).toBe(0);
     expect(Math.abs(gainToDb(0.2512) - -12)).toBeLessThan(0.05);
     expect(Math.abs(dbToGain(-12) - 0.2512)).toBeLessThan(0.001);
+  });
+
+  it("parses frame rate strings (presets, rational fractions, numeric) and rejects invalid specs", () => {
+    expect(parseFrameRateString("23.976")).toEqual({ num: 24000, den: 1001, dropFrame: false });
+    expect(parseFrameRateString("29.97")).toEqual({ num: 30000, den: 1001, dropFrame: true });
+    expect(parseFrameRateString("29.97ndf")).toEqual({ num: 30000, den: 1001, dropFrame: false });
+    expect(parseFrameRateString("60000/1001")).toEqual({ num: 60000, den: 1001, dropFrame: true });
+    expect(parseFrameRateString("25fps")).toEqual({ num: 25, den: 1, dropFrame: false });
+    expect(() => parseFrameRateString("not-a-rate")).toThrow(/Invalid frame rate/);
+  });
+
+  it("round-trips ASS centisecond timestamps across 0s to multi-hour boundaries", () => {
+    for (const ts of ["0:00:00.00", "0:00:04.50", "0:59:59.99", "2:15:30.05"]) {
+      expect(formatAssTime(parseAssTime(ts))).toBe(ts);
+    }
+    expect(() => parseAssTime("bad-ass-time")).toThrow(/Invalid ASS timestamp/);
   });
 });

@@ -23,7 +23,8 @@ export type TimelineFormat =
   | "edl"
   | "manifest"
   | "srt"
-  | "vtt";
+  | "vtt"
+  | "ass";
 
 export const ALL_FORMATS: TimelineFormat[] = [
   "capcut",
@@ -34,6 +35,7 @@ export const ALL_FORMATS: TimelineFormat[] = [
   "manifest",
   "srt",
   "vtt",
+  "ass",
 ];
 
 export type TrackKind = "video" | "audio" | "voiceover" | "bgm" | "subtitle" | "overlay";
@@ -56,6 +58,10 @@ export interface MediaAsset {
   duration: RationalTime;
   width?: number;
   height?: number;
+  /** Optional native source frame rate for mixed-fps lint checks. */
+  fps?: FrameRate;
+  /** Deterministic Reel Name for DaVinci Resolve / Premiere / EDL conform. */
+  reelName?: string;
   hasVideo?: boolean;
   hasAudio?: boolean;
   missing?: boolean;
@@ -69,6 +75,40 @@ export interface ClipTransform {
   rotation: number;
   flipH?: boolean;
   flipV?: boolean;
+}
+
+/** Normalized crop insets in [0, 1] from each edge (0 = uncropped). */
+export interface ClipCrop {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+export type KeyframeInterpolation = "linear" | "ease" | "hold" | "bezier";
+
+export type KeyframeChannel =
+  | "positionX"
+  | "positionY"
+  | "scaleX"
+  | "scaleY"
+  | "rotation"
+  | "opacity"
+  | "volumeDb";
+
+export interface ClipKeyframe {
+  /** Time offset relative to clip timeline start. */
+  offset: RationalTime;
+  value: number;
+  interpolation?: KeyframeInterpolation;
+}
+
+export type ClipKeyframes = Partial<Record<KeyframeChannel, ClipKeyframe[]>>;
+
+/** Audio fade-in / fade-out durations on a clip. */
+export interface AudioFade {
+  fadeIn?: RationalTime;
+  fadeOut?: RationalTime;
 }
 
 export interface ClipTransition {
@@ -123,6 +163,8 @@ export interface TimelineClip {
   name: string;
   assetId?: string;
   sourcePath?: string;
+  /** Deterministic Reel Name for DaVinci Resolve / Premiere / EDL conform. */
+  reelName?: string;
   sourceIn: RationalTime;
   sourceOut: RationalTime;
   timelineIn: RationalTime;
@@ -136,6 +178,9 @@ export interface TimelineClip {
   opacity: number;
   enabled: boolean;
   transform?: ClipTransform;
+  crop?: ClipCrop;
+  keyframes?: ClipKeyframes;
+  audioFade?: AudioFade;
   transitionIn?: ClipTransition;
   transitionOut?: ClipTransition;
   /** Caption/title text content for subtitle/title clips. */
@@ -262,6 +307,126 @@ export function isNonIdentityTransform(t?: ClipTransform): boolean {
     Boolean(t.flipH) ||
     Boolean(t.flipV)
   );
+}
+
+/** Determine whether a clip crop has any non-zero inset. */
+export function isNonIdentityCrop(c?: ClipCrop): boolean {
+  if (!c) return false;
+  return (
+    Math.abs(c.left) > 0.0001 ||
+    Math.abs(c.right) > 0.0001 ||
+    Math.abs(c.top) > 0.0001 ||
+    Math.abs(c.bottom) > 0.0001
+  );
+}
+
+/** Determine whether a clip defines any animation keyframes. */
+export function hasClipKeyframes(kf?: ClipKeyframes): boolean {
+  if (!kf) return false;
+  return Object.values(kf).some((arr) => Array.isArray(arr) && arr.length > 0);
+}
+
+/** Count total keyframes across all channels on a clip. */
+export function countClipKeyframes(kf?: ClipKeyframes): number {
+  if (!kf) return 0;
+  let total = 0;
+  for (const arr of Object.values(kf)) {
+    if (Array.isArray(arr)) total += arr.length;
+  }
+  return total;
+}
+
+/** Determine whether a clip defines non-zero audio fade-in or fade-out. */
+export function hasAudioFade(fade?: AudioFade): boolean {
+  if (!fade) return false;
+  const zero = zeroTime(1);
+  return Boolean(
+    (fade.fadeIn && compareRational(fade.fadeIn, zero) > 0) ||
+      (fade.fadeOut && compareRational(fade.fadeOut, zero) > 0)
+  );
+}
+
+/** Deterministic 32-bit FNV-1a hash rendered as 4-char uppercase base36. */
+function fnv1aHash4(input: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return ((h >>> 0) % 1679616).toString(36).toUpperCase().padStart(4, "0");
+}
+
+function extractStem(pathOrName: string): string {
+  const normalized = pathOrName.replace(/\\/g, "/").trim();
+  const base = normalized.split("/").pop() ?? normalized;
+  const dot = base.lastIndexOf(".");
+  return dot > 0 ? base.slice(0, dot) : base;
+}
+
+/**
+ * Deterministically synthesize a DaVinci Resolve / Premiere compatible Reel Name
+ * from a media path or clip name so Resolve never fails with "Clip Not Found".
+ */
+export function synthesizeReelName(pathOrName: string, fallbackIndex = 1): string {
+  const raw = pathOrName.trim();
+  if (!raw) return `REEL_${String(fallbackIndex).padStart(3, "0")}`;
+  const stem = extractStem(raw);
+  const clean = stem
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  if (clean.length >= 2 && clean.length <= 20) {
+    return clean;
+  }
+  const hash = fnv1aHash4(raw);
+  if (clean.length > 20) {
+    return `${clean.slice(0, 15)}_${hash}`;
+  }
+  return `REEL_${hash}`;
+}
+
+/**
+ * Deterministically synthesize a strict CMX 3600 8-character uppercase alphanumeric Reel Name.
+ */
+export function synthesizeEdlReelName(pathOrName: string, fallbackIndex = 1): string {
+  const raw = pathOrName.trim();
+  if (!raw) return `R${String(fallbackIndex).padStart(7, "0")}`;
+  const stem = extractStem(raw);
+  const alnum = stem.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (alnum.length >= 2 && alnum.length <= 8) {
+    return alnum;
+  }
+  const hash = fnv1aHash4(raw);
+  if (alnum.length > 8) {
+    return `${alnum.slice(0, 4)}${hash}`;
+  }
+  return `RL${hash}${String(fallbackIndex % 100).padStart(2, "0")}`;
+}
+
+/** Populate deterministic Reel Names on all assets and non-subtitle clips missing one. */
+export function ensureTimelineReelNames(ir: TimelineIR): TimelineIR {
+  const out = cloneTimelineIR(ir);
+  const assetReelById = new Map<string, string>();
+  for (let i = 0; i < out.assets.length; i++) {
+    const a = out.assets[i]!;
+    if (!a.reelName || !a.reelName.trim()) {
+      a.reelName = synthesizeReelName(a.path || a.name, i + 1);
+    }
+    assetReelById.set(a.id, a.reelName);
+  }
+  let idx = 1;
+  for (const track of out.tracks) {
+    if (track.kind === "subtitle") continue;
+    for (const clip of track.clips) {
+      if (!clip.reelName || !clip.reelName.trim()) {
+        clip.reelName =
+          (clip.assetId ? assetReelById.get(clip.assetId) : undefined) ||
+          synthesizeReelName(clip.sourcePath || clip.name, idx);
+      }
+      idx++;
+    }
+  }
+  return out;
 }
 
 /** Resolve all unique clips across all tracks, paired with their track metadata. */

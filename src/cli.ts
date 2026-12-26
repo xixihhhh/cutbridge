@@ -5,14 +5,29 @@
  *   cutbridge inspect <input> [--to <fmt>] [--check-media] [--json]
  *   cutbridge convert <input> --to <fmt> -o <output> [--relink <dir>] [--tc-offset <tc>] [--no-markers] [--json]
  *   cutbridge diff <old> <new> [--html <out.html>] [--json] [--no-color]
- *   cutbridge subtitles <input> [--format srt|vtt] [-o <out.srt>]
+ *   cutbridge lint <input> [--check-media] [--max-cps 25] [--min-sub-dur 0.6] [--strict] [--json]
+ *   cutbridge transform <input> [--fps 30] [--aspect 9:16] [--reframe fill|letterbox] [--ripple-gaps] [--only video,subtitle] [--exclude bgm] [--to <fmt>] -o <out>
+ *   cutbridge concat <t1> <t2> [...] [--gap 0] [--fps 30] [--no-chapters] [--to <fmt>] -o <out>
+ *   cutbridge batch <inputDir> --to <fmt> --out-dir <dir> [--relink <dir>] [--fps 30] [--aspect 9:16] [--ripple-gaps] [--lint] [--json]
+ *   cutbridge subtitles <input> [--format srt|vtt|ass] [-o <out>]
+ *   cutbridge inject-subs <timeline> <subs-file> [--mode replace|append] [--to <fmt>] [-o <out>]
+ *   cutbridge markers export|import|list <input> [markers.csv] [-o <out>] [--to <fmt>] [--mode merge|replace]
  *   cutbridge scan [rootDir] [--json]
  *   cutbridge ui [--port 7878] [--host 127.0.0.1] [--load <path>]
  *   cutbridge mcp
  */
+import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { basename, extname, resolve } from "node:path";
-import { serializeSrt, serializeVtt } from "./adapters/subtitles.js";
+import { importMarkersCsv, serializeMarkersCsv } from "./adapters/markers-csv.js";
+import {
+  type SubtitleFormat,
+  detectSubtitleFormat,
+  injectSubtitles,
+  serializeAss,
+  serializeSrt,
+  serializeVtt,
+} from "./adapters/subtitles.js";
 import { diffTimelines, formatDiffTerminal, renderDiffHtml } from "./core/diff.js";
 import { auditConversionFidelity, type FidelityReport } from "./core/fidelity.js";
 import {
@@ -20,27 +35,41 @@ import {
   convertTimeline,
   normalizeFormat,
   readTimelineFile,
+  serializeTimeline,
   writeSerializedOutput,
 } from "./core/formats.js";
 import { computeTimelineDuration, getSubtitleClips } from "./core/ir.js";
+import { formatLintTerminal, lintTimeline } from "./core/linter.js";
 import { formatTimecode, frameRateToNumber, toSeconds } from "./core/rational.js";
 import { scanLocalDrafts } from "./core/scanner.js";
+import {
+  type ReframeMode,
+  batchConvertDirectory,
+  concatTimelines,
+  transformTimeline,
+} from "./core/transform.js";
 import { startMcpStdioServer } from "./mcp/server.js";
 import { startUiServer } from "./ui/server.js";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 
 const HELP_TEXT = `
-cutbridge v${VERSION} — Pandoc + git diff for Video Timelines
+cutbridge v${VERSION} — Pandoc + git diff + Pre-Delivery Linter for Video Timelines
 
 Usage:
-  cutbridge inspect <input> [options]          Inspect timeline tracks, clips & Fidelity Doctor report
-  cutbridge convert <input> --to <fmt> -o <out> Convert bidirectionally between NLE timeline formats
-  cutbridge diff <old> <new> [options]         Visual & terminal git diff across ANY two timelines
-  cutbridge subtitles <input> [options]        Extract SRT or WebVTT captions from any timeline
-  cutbridge scan [dir] [--json]                Auto-detect local CapCut / Jianying Desktop drafts
-  cutbridge ui [--port 7878] [--load <file>]   Launch local Visual Timeline Inspector & Converter UI
-  cutbridge mcp                                Start built-in stdio MCP server (5 agent tools)
+  cutbridge inspect <input> [options]            Inspect tracks, clips, Reel Names & Fidelity Doctor
+  cutbridge convert <input> --to <fmt> -o <out>  Convert bidirectionally between NLE timeline formats
+  cutbridge diff <old> <new> [options]           Visual & terminal git diff across ANY two timelines
+  cutbridge lint <input> [options]               Pre-delivery NLE linter (flash gaps, overlaps, CPS, offline media)
+  cutbridge transform <input> [options]          Conform FPS, reframe aspect (fill/letterbox), ripple gaps, filter tracks
+  cutbridge concat <a..> -o <out> [options]      Merge multiple timelines end-to-end with exact timecode math
+  cutbridge batch <dir> --to <fmt> --out-dir <d> Batch-convert a directory of drafts/timelines with report
+  cutbridge subtitles <input> [--format srt|vtt|ass] [-o <out>]
+  cutbridge inject-subs <timeline> <subs> [-o <out>] [--to <fmt>] [--mode replace|append]
+  cutbridge markers export|import|list <input> [csv] [-o <out>] [--mode merge|replace]
+  cutbridge scan [dir] [--json]                  Auto-detect local CapCut / Jianying Desktop drafts
+  cutbridge ui [--port 7878] [--load <file>]     Launch local Cinema Grading Suite Timeline Studio
+  cutbridge mcp                                  Start built-in stdio MCP server (9 agent tools)
 
 Supported Formats (--from / --to):
   capcut (jianying)   CapCut / Jianying Desktop draft folder (draft_content.json + draft_meta_info.json)
@@ -49,13 +78,15 @@ Supported Formats (--from / --to):
   otio                OpenTimelineIO JSON (.otio)
   edl                 CMX 3600 EDL (.edl)
   manifest            Cross-repo shot-manifest.json v1.0 (ClipForge / HotClip / Dramake)
-  srt / vtt           SubRip & WebVTT subtitle tracks
+  srt / vtt / ass     SubRip, WebVTT & Advanced SubStation Alpha subtitle tracks
 
 Examples:
   cutbridge convert ./my-capcut-draft --to fcpxml -o ./resolve.fcpxml
-  cutbridge convert ./my-capcut-draft --to premiere -o ./premiere.xml --relink ./footage
-  cutbridge diff ./draft-v1/draft_content.json ./edited-in-resolve.fcpxml --html ./diff.html
-  cutbridge subtitles ./my-capcut-draft -o ./captions.srt
+  cutbridge lint ./resolve.fcpxml --check-media --strict
+  cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps -o ./vertical.fcpxml
+  cutbridge concat ./part1.fcpxml ./part2.fcpxml -o ./merged.fcpxml
+  cutbridge inject-subs ./resolve.fcpxml ./captions.ass -o ./subtitled.fcpxml
+  cutbridge markers export ./resolve.fcpxml -o ./markers.csv
   cutbridge ui
 `;
 
@@ -74,8 +105,13 @@ function parseArgv(argv: string[]): ParsedArgs {
     "version",
     "v",
     "no-markers",
+    "no-chapters",
     "no-color",
     "check-media",
+    "strict",
+    "ripple-gaps",
+    "lint",
+    "no-recursive",
   ]);
 
   for (let i = 0; i < argv.length; i++) {
@@ -155,10 +191,10 @@ function formatFidelityTerminal(report: FidelityReport, useColor: boolean): stri
   return lines.join("\n");
 }
 
-function inferDefaultOutputPath(inputPath: string, targetFormat: FormatAlias): string {
+function inferDefaultOutputPath(inputPath: string, targetFormat: FormatAlias, suffix = ""): string {
   const fmt = normalizeFormat(targetFormat);
   const base = basename(inputPath, extname(inputPath)) || "timeline";
-  if (fmt === "capcut") return resolve(`${base}-capcut-draft`);
+  if (fmt === "capcut") return resolve(`${base}${suffix}-capcut-draft`);
   const extMap: Record<string, string> = {
     fcpxml: ".fcpxml",
     xmeml: ".xml",
@@ -167,8 +203,17 @@ function inferDefaultOutputPath(inputPath: string, targetFormat: FormatAlias): s
     manifest: ".shot-manifest.json",
     srt: ".srt",
     vtt: ".vtt",
+    ass: ".ass",
   };
-  return resolve(`${base}${extMap[fmt] ?? ".out"}`);
+  return resolve(`${base}${suffix}${extMap[fmt] ?? ".out"}`);
+}
+
+function splitCsvFlag(val: string | boolean | undefined): string[] | undefined {
+  if (typeof val !== "string" || !val.trim()) return undefined;
+  return val
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 export async function runCli(argv: string[]): Promise<number> {
@@ -198,6 +243,9 @@ export async function runCli(argv: string[]): Promise<number> {
         const report = auditConversionFidelity(ir, targetFmt, {
           checkMediaExists: Boolean(flags["check-media"]),
         });
+        const lintReport = lintTimeline(ir, {
+          checkMediaExists: Boolean(flags["check-media"]),
+        });
         const duration = computeTimelineDuration(ir);
 
         if (flags.json) {
@@ -224,6 +272,7 @@ export async function runCli(argv: string[]): Promise<number> {
                 })),
                 markers: ir.markers.length,
                 fidelityReport: report,
+                lintReport,
               },
               null,
               2
@@ -237,7 +286,7 @@ export async function runCli(argv: string[]): Promise<number> {
           `Source:   ${resolvedFilePath}`,
           `Specs:    ${ir.width}x${ir.height} · ${Math.round(frameRateToNumber(ir.fps) * 1000) / 1000} fps (${ir.fps.num}/${ir.fps.den}) · Duration ${formatTimecode(duration, ir.fps)} (${toSeconds(duration).toFixed(2)}s)`,
           `Tracks:   ${ir.tracks.map((t) => `${t.name}[${t.kind}:${t.clips.length}]`).join(", ")}`,
-          `Assets:   ${ir.assets.length} · Markers: ${ir.markers.length} · Subtitles: ${getSubtitleClips(ir).length}`,
+          `Assets:   ${ir.assets.length} · Markers: ${ir.markers.length} · Subtitles: ${getSubtitleClips(ir).length} · Lint: ${lintReport.errorCount} err / ${lintReport.warningCount} warn`,
           "",
           formatFidelityTerminal(report, useColor),
         ];
@@ -250,7 +299,7 @@ export async function runCli(argv: string[]): Promise<number> {
         const toFlag = typeof flags.to === "string" ? flags.to : undefined;
         if (!input || !toFlag) {
           throw new Error(
-            "Usage: cutbridge convert <input> --to <capcut|fcpxml|xmeml|otio|edl|manifest|srt|vtt> [-o <output>]"
+            "Usage: cutbridge convert <input> --to <capcut|fcpxml|xmeml|otio|edl|manifest|srt|vtt|ass> [-o <output>]"
           );
         }
         const { ir: sourceIr } = readTimelineFile(input, {
@@ -335,19 +384,217 @@ export async function runCli(argv: string[]): Promise<number> {
         return 0;
       }
 
+      case "lint": {
+        const input = positional[1];
+        if (!input) {
+          throw new Error(
+            "Usage: cutbridge lint <input> [--check-media] [--max-cps 25] [--min-sub-dur 0.6] [--strict] [--json]"
+          );
+        }
+        const { ir } = readTimelineFile(input, {
+          format: typeof flags.from === "string" ? (flags.from as FormatAlias) : undefined,
+        });
+        const report = lintTimeline(ir, {
+          checkMediaExists: Boolean(flags["check-media"]),
+          maxSubtitleCps: typeof flags["max-cps"] === "string" ? Number(flags["max-cps"]) : undefined,
+          minSubtitleDurationSec:
+            typeof flags["min-sub-dur"] === "string" ? Number(flags["min-sub-dur"]) : undefined,
+          maxFlashGapFrames:
+            typeof flags["max-flash-gap"] === "string" ? Number(flags["max-flash-gap"]) : undefined,
+        });
+
+        if (flags.json) {
+          process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+        } else {
+          process.stdout.write(`${formatLintTerminal(report, useColor)}\n`);
+        }
+
+        const failed = report.errorCount > 0 || (Boolean(flags.strict) && report.warningCount > 0);
+        return failed ? 1 : 0;
+      }
+
+      case "transform": {
+        const input = positional[1];
+        if (!input) {
+          throw new Error(
+            "Usage: cutbridge transform <input> [--fps 30] [--aspect 9:16] [--reframe fill|letterbox] [--ripple-gaps] [--only video,subtitle] [--exclude bgm] [--to <fmt>] -o <out>"
+          );
+        }
+        const { ir: sourceIr } = readTimelineFile(input, {
+          format: typeof flags.from === "string" ? (flags.from as FormatAlias) : undefined,
+        });
+        const res = transformTimeline(sourceIr, {
+          targetFps: typeof flags.fps === "string" ? flags.fps : undefined,
+          aspectRatio: typeof flags.aspect === "string" ? flags.aspect : undefined,
+          reframeMode: flags.reframe === "letterbox" ? "letterbox" : ("fill" as ReframeMode),
+          rippleGaps: Boolean(flags["ripple-gaps"]),
+          onlyTracks: splitCsvFlag(flags.only),
+          excludeTracks: splitCsvFlag(flags.exclude),
+        });
+
+        const targetFmt = normalizeFormat(
+          typeof flags.to === "string" ? flags.to : sourceIr.sourceFormat
+        );
+        const output = serializeTimeline(res.ir, targetFmt);
+        const outPath =
+          typeof flags.out === "string"
+            ? flags.out
+            : inferDefaultOutputPath(input, targetFmt, "-transformed");
+        const written = await writeSerializedOutput(output, outPath);
+
+        if (flags.json) {
+          process.stdout.write(
+            `${JSON.stringify(
+              {
+                targetFormat: targetFmt,
+                writtenFiles: written,
+                changes: res.changes,
+                stats: res.stats,
+              },
+              null,
+              2
+            )}\n`
+          );
+          return 0;
+        }
+
+        process.stdout.write(
+          [
+            `✓ Transformed timeline → ${targetFmt}`,
+            ...written.map((f) => `  Output: ${f}`),
+            ...(res.changes.length > 0 ? res.changes.map((c) => `  • ${c}`) : ["  • No changes required"]),
+          ].join("\n") + "\n"
+        );
+        return 0;
+      }
+
+      case "concat": {
+        const inputs = positional.slice(1);
+        if (inputs.length < 2) {
+          throw new Error(
+            "Usage: cutbridge concat <timeline1> <timeline2> [...] [--gap 0] [--fps 30] [--no-chapters] [--to <fmt>] -o <out>"
+          );
+        }
+        const timelines = inputs.map((p) => readTimelineFile(p).ir);
+        const merged = concatTimelines(timelines, {
+          name: typeof flags.name === "string" ? flags.name : undefined,
+          targetFps: typeof flags.fps === "string" ? flags.fps : undefined,
+          gapSec: typeof flags.gap === "string" ? Number(flags.gap) || 0 : 0,
+          addChapterMarkers: !flags["no-chapters"],
+        });
+
+        const targetFmt = normalizeFormat(
+          typeof flags.to === "string" ? flags.to : timelines[0]!.sourceFormat
+        );
+        const output = serializeTimeline(merged.ir, targetFmt);
+        const outPath =
+          typeof flags.out === "string"
+            ? flags.out
+            : inferDefaultOutputPath(inputs[0]!, targetFmt, "-concat");
+        const written = await writeSerializedOutput(output, outPath);
+        const dur = computeTimelineDuration(merged.ir);
+
+        if (flags.json) {
+          process.stdout.write(
+            `${JSON.stringify(
+              {
+                name: merged.ir.name,
+                targetFormat: targetFmt,
+                totalDurationSec: Math.round(toSeconds(dur) * 1000) / 1000,
+                totalTimecode: formatTimecode(dur, merged.ir.fps),
+                segmentOffsets: merged.segmentOffsets,
+                writtenFiles: written,
+              },
+              null,
+              2
+            )}\n`
+          );
+          return 0;
+        }
+
+        process.stdout.write(
+          [
+            `✓ Concatenated ${timelines.length} timelines (${formatTimecode(dur, merged.ir.fps)} · ${toSeconds(dur).toFixed(2)}s)`,
+            ...merged.segmentOffsets.map((s, i) => `  ${i + 1}. ${s.timecode}  ${s.name} (${s.startSec.toFixed(2)}s–${s.endSec.toFixed(2)}s)`),
+            ...written.map((f) => `  Output: ${f}`),
+          ].join("\n") + "\n"
+        );
+        return 0;
+      }
+
+      case "batch": {
+        const inputDir = positional[1];
+        const toFlag = typeof flags.to === "string" ? flags.to : undefined;
+        const outDir =
+          typeof flags["out-dir"] === "string"
+            ? flags["out-dir"]
+            : typeof flags.out === "string"
+              ? flags.out
+              : undefined;
+        if (!inputDir || !toFlag || !outDir) {
+          throw new Error(
+            "Usage: cutbridge batch <inputDir> --to <fmt> --out-dir <outputDir> [--relink <dir>] [--fps 30] [--aspect 9:16] [--ripple-gaps] [--lint] [--json]"
+          );
+        }
+
+        const report = await batchConvertDirectory(inputDir, {
+          to: toFlag,
+          outDir,
+          recursive: !flags["no-recursive"],
+          relinkDir: typeof flags.relink === "string" ? flags.relink : undefined,
+          tcOffset: typeof flags["tc-offset"] === "string" ? flags["tc-offset"] : undefined,
+          runLint: Boolean(flags.lint),
+          transform: {
+            targetFps: typeof flags.fps === "string" ? flags.fps : undefined,
+            aspectRatio: typeof flags.aspect === "string" ? flags.aspect : undefined,
+            reframeMode: flags.reframe === "letterbox" ? "letterbox" : "fill",
+            rippleGaps: Boolean(flags["ripple-gaps"]),
+            onlyTracks: splitCsvFlag(flags.only),
+            excludeTracks: splitCsvFlag(flags.exclude),
+          },
+        });
+
+        if (flags.json) {
+          process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+          return report.failed > 0 ? 1 : 0;
+        }
+
+        const lines = [
+          `Batch Convert (${report.targetFormat}): ${report.succeeded}/${report.total} succeeded, ${report.failed} failed (${report.durationMs}ms)`,
+        ];
+        for (const item of report.items) {
+          if (item.status === "ok") {
+            const lintPart =
+              item.lintErrors !== undefined
+                ? ` · lint ${item.lintErrors}e/${item.lintWarnings}w`
+                : "";
+            lines.push(
+              `  ✓ ${item.relativeInput} (${item.sourceFormat} → ${item.targetFormat}, score ${item.fidelityScore}/100${lintPart})`
+            );
+          } else {
+            lines.push(`  ✖ ${item.relativeInput}: ${item.error}`);
+          }
+        }
+        process.stdout.write(`${lines.join("\n")}\n`);
+        return report.failed > 0 ? 1 : 0;
+      }
+
       case "subtitles": {
         const input = positional[1];
         if (!input) {
-          throw new Error("Usage: cutbridge subtitles <input> [--format srt|vtt] [-o <output>]");
+          throw new Error("Usage: cutbridge subtitles <input> [--format srt|vtt|ass] [-o <output>]");
         }
         const { ir } = readTimelineFile(input);
-        const fmt =
-          typeof flags.format === "string" && flags.format.toLowerCase() === "vtt"
-            ? "vtt"
-            : typeof flags.out === "string" && flags.out.toLowerCase().endsWith(".vtt")
+        const flagFmt = typeof flags.format === "string" ? flags.format.toLowerCase() : "";
+        const outLower = typeof flags.out === "string" ? flags.out.toLowerCase() : "";
+        const fmt: SubtitleFormat =
+          flagFmt === "ass" || outLower.endsWith(".ass")
+            ? "ass"
+            : flagFmt === "vtt" || outLower.endsWith(".vtt")
               ? "vtt"
               : "srt";
-        const content = fmt === "vtt" ? serializeVtt(ir) : serializeSrt(ir);
+        const content =
+          fmt === "ass" ? serializeAss(ir) : fmt === "vtt" ? serializeVtt(ir) : serializeSrt(ir);
 
         if (typeof flags.out === "string") {
           const outAbs = resolve(flags.out);
@@ -357,6 +604,177 @@ export async function runCli(argv: string[]): Promise<number> {
           );
         } else {
           process.stdout.write(content);
+        }
+        return 0;
+      }
+
+      case "inject-subs": {
+        const timelineInput = positional[1];
+        const subsInput = positional[2];
+        if (!timelineInput || !subsInput) {
+          throw new Error(
+            "Usage: cutbridge inject-subs <timeline> <subs.srt|vtt|ass> [--mode replace|append] [--to <fmt>] [-o <output>]"
+          );
+        }
+        const { ir: baseIr } = readTimelineFile(timelineInput);
+        const subsAbs = resolve(subsInput);
+        const subsText = readFileSync(subsAbs, "utf8");
+        const subFmt =
+          typeof flags.format === "string" &&
+          ["srt", "vtt", "ass"].includes(flags.format.toLowerCase())
+            ? (flags.format.toLowerCase() as SubtitleFormat)
+            : detectSubtitleFormat(subsText, subsAbs);
+        const mode = flags.mode === "append" ? "append" : "replace";
+        const updatedIr = injectSubtitles(baseIr, subsText, subFmt, mode);
+
+        const targetFmt = normalizeFormat(
+          typeof flags.to === "string" ? flags.to : baseIr.sourceFormat
+        );
+        const output = serializeTimeline(updatedIr, targetFmt);
+        const outPath =
+          typeof flags.out === "string"
+            ? flags.out
+            : inferDefaultOutputPath(timelineInput, targetFmt, "-subtitled");
+        const written = await writeSerializedOutput(output, outPath);
+
+        if (flags.json) {
+          process.stdout.write(
+            `${JSON.stringify(
+              {
+                subtitleFormat: subFmt,
+                mode,
+                cueCount: getSubtitleClips(updatedIr).length,
+                targetFormat: targetFmt,
+                writtenFiles: written,
+              },
+              null,
+              2
+            )}\n`
+          );
+          return 0;
+        }
+
+        process.stdout.write(
+          [
+            `✓ Injected ${getSubtitleClips(updatedIr).length} ${subFmt.toUpperCase()} cue(s) (${mode}) → ${targetFmt}`,
+            ...written.map((f) => `  Output: ${f}`),
+          ].join("\n") + "\n"
+        );
+        return 0;
+      }
+
+      case "markers": {
+        const subCmd = positional[1];
+        if (!subCmd) {
+          throw new Error(
+            "Usage:\n  cutbridge markers export <timeline> [-o <markers.csv>]\n  cutbridge markers import <timeline> <markers.csv> [--mode merge|replace] [--to <fmt>] [-o <out>]\n  cutbridge markers list <timeline> [--json]"
+          );
+        }
+
+        if (subCmd === "export") {
+          const input = positional[2];
+          if (!input) throw new Error("Usage: cutbridge markers export <timeline> [-o <markers.csv>]");
+          const { ir } = readTimelineFile(input);
+          const csv = serializeMarkersCsv(ir);
+          if (typeof flags.out === "string") {
+            const outAbs = resolve(flags.out);
+            await writeFile(outAbs, csv, "utf8");
+            process.stdout.write(`✓ Exported ${ir.markers.length} marker(s) → ${outAbs}\n`);
+          } else {
+            process.stdout.write(csv);
+          }
+          return 0;
+        }
+
+        if (subCmd === "import") {
+          const timelineInput = positional[2];
+          const csvInput = positional[3];
+          if (!timelineInput || !csvInput) {
+            throw new Error(
+              "Usage: cutbridge markers import <timeline> <markers.csv> [--mode merge|replace] [--to <fmt>] [-o <out>]"
+            );
+          }
+          const { ir: baseIr } = readTimelineFile(timelineInput);
+          const csvText = readFileSync(resolve(csvInput), "utf8");
+          const mode = flags.mode === "replace" ? "replace" : "merge";
+          const updatedIr = importMarkersCsv(baseIr, csvText, mode);
+          const targetFmt = normalizeFormat(
+            typeof flags.to === "string" ? flags.to : baseIr.sourceFormat
+          );
+          const output = serializeTimeline(updatedIr, targetFmt);
+          const outPath =
+            typeof flags.out === "string"
+              ? flags.out
+              : inferDefaultOutputPath(timelineInput, targetFmt, "-markers");
+          const written = await writeSerializedOutput(output, outPath);
+
+          if (flags.json) {
+            process.stdout.write(
+              `${JSON.stringify(
+                {
+                  mode,
+                  markerCount: updatedIr.markers.length,
+                  targetFormat: targetFmt,
+                  writtenFiles: written,
+                },
+                null,
+                2
+              )}\n`
+            );
+            return 0;
+          }
+
+          process.stdout.write(
+            [
+              `✓ Imported Resolve Marker CSV (${mode}, ${updatedIr.markers.length} total markers) → ${targetFmt}`,
+              ...written.map((f) => `  Output: ${f}`),
+            ].join("\n") + "\n"
+          );
+          return 0;
+        }
+
+        if (subCmd === "list") {
+          const input = positional[2];
+          if (!input) throw new Error("Usage: cutbridge markers list <timeline> [--json]");
+          const { ir } = readTimelineFile(input);
+          if (flags.json) {
+            process.stdout.write(
+              `${JSON.stringify(
+                ir.markers.map((m) => ({
+                  id: m.id,
+                  timecode: formatTimecode(m.time, ir.fps),
+                  timeSec: Math.round(toSeconds(m.time) * 1000) / 1000,
+                  color: m.color,
+                  name: m.name,
+                  note: m.note,
+                })),
+                null,
+                2
+              )}\n`
+            );
+            return 0;
+          }
+          if (ir.markers.length === 0) {
+            process.stdout.write("No markers found.\n");
+            return 0;
+          }
+          for (const m of ir.markers) {
+            process.stdout.write(
+              `  ${formatTimecode(m.time, ir.fps)}  [${m.color}]  ${m.name}${m.note ? ` — ${m.note}` : ""}\n`
+            );
+          }
+          return 0;
+        }
+
+        // Shorthand: `cutbridge markers <timeline> -o markers.csv` defaults to export
+        const { ir } = readTimelineFile(subCmd);
+        const csv = serializeMarkersCsv(ir);
+        if (typeof flags.out === "string") {
+          const outAbs = resolve(flags.out);
+          await writeFile(outAbs, csv, "utf8");
+          process.stdout.write(`✓ Exported ${ir.markers.length} marker(s) → ${outAbs}\n`);
+        } else {
+          process.stdout.write(csv);
         }
         return 0;
       }

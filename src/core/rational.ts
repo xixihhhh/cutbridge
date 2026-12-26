@@ -389,6 +389,54 @@ export function parseSubtitleTime(raw: string): RationalTime {
   throw new Error(`Invalid subtitle timestamp: "${raw}"`);
 }
 
+/** Format RationalTime as ASS timestamp (`H:MM:SS.cc`, centisecond precision). */
+export function formatAssTime(rt: RationalTime): string {
+  const totalCs = Math.max(0, Math.round(toMilliseconds(rt) / 10));
+  const cs = totalCs % 100;
+  const totalSec = Math.floor(totalCs / 100);
+  const ss = totalSec % 60;
+  const totalMin = Math.floor(totalSec / 60);
+  const mm = totalMin % 60;
+  const hh = Math.floor(totalMin / 60);
+  return `${hh}:${pad2(mm)}:${pad2(ss)}.${pad2(cs)}`;
+}
+
+/** Parse ASS timestamp (`H:MM:SS.cc`) into exact RationalTime (1/100s ticks). */
+export function parseAssTime(raw: string): RationalTime {
+  const m = raw.trim().match(/^(\d{1,2}):(\d{2}):(\d{2})\.(\d{1,3})$/);
+  if (!m) {
+    throw new Error(`Invalid ASS timestamp: "${raw}"`);
+  }
+  const frac = m[4]!;
+  const cs = frac.length === 3 ? Math.round(Number(frac) / 10) : Number(frac.padEnd(2, "0"));
+  const totalCs = (Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 100 + cs;
+  return simplifyRational({ value: totalCs, rate: 100 });
+}
+
+/** Parse a user-provided FPS string (e.g. "29.97", "24", "24000/1001", "29.97ndf") into FrameRate. */
+export function parseFrameRateString(input: string): FrameRate {
+  const clean = input.trim().toLowerCase();
+  const preset = FPS_PRESETS[clean];
+  if (preset) return { ...preset };
+  if (clean.includes("/")) {
+    const [nStr, dStr] = clean.split("/");
+    const num = Number(nStr);
+    const den = Number(dStr);
+    if (Number.isFinite(num) && Number.isFinite(den) && num > 0 && den > 0) {
+      return {
+        num: Math.round(num),
+        den: Math.round(den),
+        dropFrame: den === 1001 && (num === 30000 || num === 60000),
+      };
+    }
+  }
+  const val = Number(clean.replace(/fps$/i, "").trim());
+  if (!Number.isFinite(val) || val <= 0) {
+    throw new Error(`Invalid frame rate "${input}". Expected e.g. 23.976, 24, 25, 29.97, 30, 50, 59.94, 60.`);
+  }
+  return frameRateFromNumber(val);
+}
+
 /** Convert linear amplitude gain (e.g. 0.25, 1.0, 2.0) to decibels. */
 export function gainToDb(gain: number): number {
   if (!Number.isFinite(gain) || gain <= 0) return -96;

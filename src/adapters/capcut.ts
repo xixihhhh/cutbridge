@@ -17,7 +17,12 @@
 import { randomUUID } from "node:crypto";
 import { basename } from "node:path";
 import {
+  type AudioFade,
+  type ClipCrop,
+  type ClipKeyframe,
+  type ClipKeyframes,
   type ClipTransform,
+  type KeyframeChannel,
   type MediaAsset,
   type ProprietaryEffect,
   type TimelineClip,
@@ -26,6 +31,10 @@ import {
   type TimelineTrack,
   type TrackKind,
   computeTimelineDuration,
+  hasAudioFade,
+  hasClipKeyframes,
+  isNonIdentityCrop,
+  synthesizeReelName,
 } from "../core/ir.js";
 import {
   addRational,
@@ -168,6 +177,103 @@ function inferAudioTrackKind(
   return audioIndex === 0 ? "audio" : "bgm";
 }
 
+const CAPCUT_KF_TYPE_TO_CHANNEL: Record<string, KeyframeChannel> = {
+  KFTypePositionX: "positionX",
+  KFTypePositionY: "positionY",
+  KFTypeScaleX: "scaleX",
+  KFTypeScaleY: "scaleY",
+  KFTypeRotation: "rotation",
+  KFTypeAlpha: "opacity",
+  KFTypeVolume: "volumeDb",
+};
+
+const CHANNEL_TO_CAPCUT_KF_TYPE: Record<KeyframeChannel, string> = {
+  positionX: "KFTypePositionX",
+  positionY: "KFTypePositionY",
+  scaleX: "KFTypeScaleX",
+  scaleY: "KFTypeScaleY",
+  rotation: "KFTypeRotation",
+  opacity: "KFTypeAlpha",
+  volumeDb: "KFTypeVolume",
+};
+
+function parseCapCutKeyframes(rawList: unknown): ClipKeyframes | undefined {
+  const kfMap: ClipKeyframes = {};
+  for (const entry of asArray(rawList)) {
+    const rec = asRecord(entry);
+    if (!rec) continue;
+    const propType = str(rec.property_type);
+    const channel = CAPCUT_KF_TYPE_TO_CHANNEL[propType];
+    if (!channel) continue;
+    const points: ClipKeyframe[] = [];
+    for (const rawPt of asArray(rec.keyframe_list)) {
+      const pt = asRecord(rawPt);
+      if (!pt) continue;
+      const offsetUs = Math.max(0, Math.round(num(pt.time_offset, 0)));
+      const vals = asArray(pt.values);
+      const rawVal = typeof vals[0] === "number" ? vals[0] : num(pt.value, NaN);
+      if (!Number.isFinite(rawVal)) continue;
+      const value = channel === "volumeDb" ? gainToDb(rawVal) : rawVal;
+      const curveType = str(pt.curveType).toLowerCase();
+      const interpolation: ClipKeyframe["interpolation"] =
+        curveType.includes("bezier")
+          ? "bezier"
+          : curveType.includes("ease")
+            ? "ease"
+            : curveType.includes("hold")
+              ? "hold"
+              : "linear";
+      points.push({ offset: fromMicroseconds(offsetUs), value, interpolation });
+    }
+    if (points.length > 0) {
+      points.sort((a, b) => compareRational(a.offset, b.offset));
+      kfMap[channel] = points;
+    }
+  }
+  return hasClipKeyframes(kfMap) ? kfMap : undefined;
+}
+
+function serializeCapCutKeyframes(kf: ClipKeyframes | undefined, newId: () => string): Record<string, unknown>[] {
+  if (!kf) return [];
+  const out: Record<string, unknown>[] = [];
+  for (const [channel, points] of Object.entries(kf) as Array<[KeyframeChannel, ClipKeyframe[] | undefined]>) {
+    if (!points || points.length === 0) continue;
+    const propType = CHANNEL_TO_CAPCUT_KF_TYPE[channel];
+    if (!propType) continue;
+    out.push({
+      id: hexId(newId),
+      material_id: "",
+      property_type: propType,
+      keyframe_list: points.map((pt) => ({
+        id: hexId(newId),
+        time_offset: Math.max(0, toMicroseconds(pt.offset)),
+        values: [channel === "volumeDb" ? dbToGain(pt.value) : pt.value],
+        curveType: pt.interpolation === "bezier" ? "Bezier" : pt.interpolation === "ease" ? "Ease" : "Line",
+        graphID: "",
+        left_control: { x: 0, y: 0 },
+        right_control: { x: 0, y: 0 },
+      })),
+    });
+  }
+  return out;
+}
+
+function parseCapCutCrop(rawCrop: unknown): ClipCrop | undefined {
+  const c = asRecord(rawCrop);
+  if (!c) return undefined;
+  const left = Math.max(0, Math.min(1, num(c.upper_left_x, 0)));
+  const top = Math.max(0, Math.min(1, num(c.upper_left_y, 0)));
+  const right = Math.max(0, Math.min(1, 1 - num(c.upper_right_x, 1)));
+  const bottom = Math.max(0, Math.min(1, 1 - num(c.lower_left_y, 1)));
+  const crop: ClipCrop = {
+    left: Math.round(left * 10000) / 10000,
+    right: Math.round(right * 10000) / 10000,
+    top: Math.round(top * 10000) / 10000,
+    bottom: Math.round(bottom * 10000) / 10000,
+  };
+  return isNonIdentityCrop(crop) ? crop : undefined;
+}
+
 function parseTimerange(raw: unknown): { startUs: number; durationUs: number } | null {
   const r = asRecord(raw);
   if (!r) return null;
@@ -239,6 +345,8 @@ export function parseCapCutDraft(
   const textMatMap = new Map<string, Record<string, unknown>>();
   const speedMatMap = new Map<string, number>();
   const transitionMatMap = new Map<string, { name: string; durationUs: number }>();
+  const audioFadeMatMap = new Map<string, AudioFade>();
+  const videoCropByMatId = new Map<string, ClipCrop>();
   const proprietaryMatMap = new Map<string, ProprietaryEffect>();
 
   const assets: MediaAsset[] = [];
@@ -255,10 +363,14 @@ export function parseCapCutDraft(
     const rawType = str(m.type, "video").toLowerCase();
     const mediaType: MediaAsset["mediaType"] =
       rawType === "photo" || rawType === "image" ? "image" : "video";
+    const parsedCrop = parseCapCutCrop(m.crop);
+    if (parsedCrop) videoCropByMatId.set(id, parsedCrop);
+    const reelName = str(m.reel_name) || synthesizeReelName(path || name, assets.length + 1);
     const asset: MediaAsset = {
       id,
       name,
       path,
+      reelName,
       mediaType,
       duration: fromMicroseconds(Math.max(1_000_000, num(m.duration, 0))),
       width: num(m.width, width) || width,
@@ -278,10 +390,12 @@ export function parseCapCutDraft(
     audioMatMap.set(id, m);
     const path = str(m.path) || str(m.media_path);
     const name = str(m.name) || str(m.material_name) || (path ? basename(path) : id);
+    const reelName = str(m.reel_name) || synthesizeReelName(path || name, assets.length + 1);
     const asset: MediaAsset = {
       id,
       name,
       path,
+      reelName,
       mediaType: "audio",
       duration: fromMicroseconds(Math.max(1_000_000, num(m.duration, 0))),
       hasVideo: false,
@@ -289,6 +403,21 @@ export function parseCapCutDraft(
     };
     assets.push(asset);
     assetById.set(id, asset);
+  }
+
+  for (const item of asArray(materials.audio_fades)) {
+    const m = asRecord(item);
+    if (!m) continue;
+    const id = str(m.id);
+    if (!id) continue;
+    const fadeInUs = Math.max(0, Math.round(num(m.fade_in_duration, 0)));
+    const fadeOutUs = Math.max(0, Math.round(num(m.fade_out_duration, 0)));
+    if (fadeInUs > 0 || fadeOutUs > 0) {
+      audioFadeMatMap.set(id, {
+        ...(fadeInUs > 0 ? { fadeIn: fromMicroseconds(fadeInUs) } : {}),
+        ...(fadeOutUs > 0 ? { fadeOut: fromMicroseconds(fadeOutUs) } : {}),
+      });
+    }
   }
 
   for (const item of asArray(materials.texts)) {
@@ -449,6 +578,7 @@ export function parseCapCutDraft(
         let speed = num(seg.speed, 1);
         const effects: ProprietaryEffect[] = [];
         let transitionOut: TimelineClip["transitionOut"];
+        let audioFade: AudioFade | undefined;
 
         for (const refId of extraRefs) {
           const sp = speedMatMap.get(refId);
@@ -460,6 +590,8 @@ export function parseCapCutDraft(
               duration: fromMicroseconds(tr.durationUs),
             };
           }
+          const fade = audioFadeMatMap.get(refId);
+          if (fade) audioFade = fade;
           const prop = proprietaryMatMap.get(refId);
           if (prop) effects.push(prop);
         }
@@ -478,6 +610,9 @@ export function parseCapCutDraft(
           ...(flipObj?.vertical ? { flipV: true } : {}),
         };
 
+        const crop = parseCapCutCrop(clipObj?.crop) ?? videoCropByMatId.get(matId);
+        const keyframes = parseCapCutKeyframes(seg.common_keyframes);
+
         const opacity = clipObj ? Math.max(0, Math.min(1, num(clipObj.alpha, 1))) : 1;
         const volumeGain = num(seg.volume, 1);
         const volumeDb = gainToDb(volumeGain);
@@ -488,6 +623,7 @@ export function parseCapCutDraft(
           name: asset?.name ?? `Video Clip ${clips.length + 1}`,
           assetId: asset?.id,
           sourcePath: asset?.path,
+          reelName: asset?.reelName ?? synthesizeReelName(asset?.path || asset?.name || `v-${clips.length + 1}`),
           sourceIn: fromMicroseconds(source.startUs),
           sourceOut: fromMicroseconds(source.startUs + source.durationUs),
           timelineIn: fromMicroseconds(target.startUs),
@@ -497,6 +633,9 @@ export function parseCapCutDraft(
           opacity,
           enabled,
           transform,
+          ...(crop ? { crop } : {}),
+          ...(keyframes ? { keyframes } : {}),
+          ...(audioFade ? { audioFade } : {}),
           ...(transitionOut ? { transitionOut } : {}),
           ...(effects.length > 0 ? { effects } : {}),
         });
@@ -530,20 +669,25 @@ export function parseCapCutDraft(
         const asset = assetById.get(matId);
         const extraRefs = asArray(seg.extra_material_refs).map((x) => str(x));
         let speed = num(seg.speed, 1);
+        let audioFade: AudioFade | undefined;
         const effects: ProprietaryEffect[] = [];
         for (const refId of extraRefs) {
           const sp = speedMatMap.get(refId);
           if (sp !== undefined && sp > 0) speed = sp;
+          const fade = audioFadeMatMap.get(refId);
+          if (fade) audioFade = fade;
           const prop = proprietaryMatMap.get(refId);
           if (prop) effects.push(prop);
         }
 
+        const keyframes = parseCapCutKeyframes(seg.common_keyframes);
         const volumeGain = num(seg.volume, 1);
         clips.push({
           id: str(seg.id, `a-${audioIdx}-${clips.length + 1}`),
           name: asset?.name ?? `Audio Clip ${clips.length + 1}`,
           assetId: asset?.id,
           sourcePath: asset?.path,
+          reelName: asset?.reelName ?? synthesizeReelName(asset?.path || asset?.name || `a-${clips.length + 1}`),
           sourceIn: fromMicroseconds(source.startUs),
           sourceOut: fromMicroseconds(source.startUs + source.durationUs),
           timelineIn: fromMicroseconds(target.startUs),
@@ -552,6 +696,8 @@ export function parseCapCutDraft(
           volumeDb: gainToDb(volumeGain),
           opacity: 1,
           enabled: seg.visible !== false,
+          ...(keyframes ? { keyframes } : {}),
+          ...(audioFade ? { audioFade } : {}),
           ...(effects.length > 0 ? { effects } : {}),
         });
       }
@@ -709,9 +855,39 @@ export function serializeCapCutDraft(
 
   const videoMaterials: Record<string, unknown>[] = [];
   const audioMaterials: Record<string, unknown>[] = [];
+  const audioFadeMaterials: Record<string, unknown>[] = [];
   const textMaterials: Record<string, unknown>[] = [];
   const speedMaterials: Record<string, unknown>[] = [];
   const transitionMaterials: Record<string, unknown>[] = [];
+
+  function registerAudioFade(fade?: AudioFade): string | null {
+    if (!hasAudioFade(fade) || !fade) return null;
+    const fadeId = hexId(newId);
+    audioFadeMaterials.push({
+      id: fadeId,
+      type: "audio_fade",
+      fade_in_duration: fade.fadeIn ? Math.max(0, toMicroseconds(fade.fadeIn)) : 0,
+      fade_out_duration: fade.fadeOut ? Math.max(0, toMicroseconds(fade.fadeOut)) : 0,
+    });
+    return fadeId;
+  }
+
+  function buildCapCutCrop(crop?: ClipCrop): Record<string, number> {
+    const l = crop?.left ?? 0;
+    const r = crop?.right ?? 0;
+    const t = crop?.top ?? 0;
+    const b = crop?.bottom ?? 0;
+    return {
+      upper_left_x: l,
+      upper_left_y: t,
+      upper_right_x: Math.max(l, 1 - r),
+      upper_right_y: t,
+      lower_left_x: l,
+      lower_left_y: Math.max(t, 1 - b),
+      lower_right_x: Math.max(l, 1 - r),
+      lower_right_y: Math.max(t, 1 - b),
+    };
+  }
 
   const assetMatIdMap = new Map<string, string>();
   const pathMatIdMap = new Map<string, string>();
@@ -736,16 +912,7 @@ export function serializeCapCutDraft(
       category_id: "",
       category_name: "local",
       check_flag: 63487,
-      crop: {
-        upper_left_x: 0.0,
-        upper_left_y: 0.0,
-        upper_right_x: 1.0,
-        upper_right_y: 0.0,
-        lower_left_x: 0.0,
-        lower_left_y: 1.0,
-        lower_right_x: 1.0,
-        lower_right_y: 1.0,
-      },
+      crop: buildCapCutCrop(clip.crop),
       crop_ratio: "free",
       crop_scale: 1.0,
       duration: minDurUs,
@@ -756,6 +923,7 @@ export function serializeCapCutDraft(
       material_name: asset?.name ?? clip.name,
       media_path: "",
       path: clip.sourcePath ?? asset?.path ?? "",
+      reel_name: clip.reelName ?? asset?.reelName ?? synthesizeReelName(clip.sourcePath || clip.name),
       type: asset?.mediaType === "image" ? "photo" : "video",
       width: asset?.width ?? ir.width,
     });
@@ -827,6 +995,8 @@ export function serializeCapCutDraft(
           });
           extraRefs.push(transId);
         }
+        const fadeId = registerAudioFade(clip.audioFade);
+        if (fadeId) extraRefs.push(fadeId);
 
         const tStart = toMicroseconds(clip.timelineIn);
         const tDur = Math.max(1, toMicroseconds(clip.timelineOut) - tStart);
@@ -861,7 +1031,7 @@ export function serializeCapCutDraft(
           material_id: matId,
           target_timerange: { start: tStart, duration: tDur },
           source_timerange: { start: sStart, duration: sDur },
-          common_keyframes: [],
+          common_keyframes: serializeCapCutKeyframes(clip.keyframes, newId),
           keyframe_refs: [],
           speed,
           volume: dbToGain(clip.volumeDb),
@@ -869,6 +1039,7 @@ export function serializeCapCutDraft(
           is_tone_modify: false,
           clip: {
             alpha: clip.opacity,
+            ...(isNonIdentityCrop(clip.crop) ? { crop: buildCapCutCrop(clip.crop) } : {}),
             flip: {
               horizontal: Boolean(tr?.flipH),
               vertical: Boolean(tr?.flipV),
@@ -921,6 +1092,10 @@ export function serializeCapCutDraft(
           am.duration = sStart + sDur;
         }
 
+        const audioExtraRefs = [speedId];
+        const aFadeId = registerAudioFade(clip.audioFade);
+        if (aFadeId) audioExtraRefs.push(aFadeId);
+
         segs.push({
           id: hexId(newId),
           material_id: matId,
@@ -930,8 +1105,8 @@ export function serializeCapCutDraft(
           volume: dbToGain(clip.volumeDb),
           last_nonzero_volume: dbToGain(clip.volumeDb),
           visible: clip.enabled,
-          extra_material_refs: [speedId],
-          common_keyframes: [],
+          extra_material_refs: audioExtraRefs,
+          common_keyframes: serializeCapCutKeyframes(clip.keyframes, newId),
           keyframe_refs: [],
           render_index: 0,
         });
@@ -1101,7 +1276,7 @@ export function serializeCapCutDraft(
       ai_translates: [],
       audio_balances: [],
       audio_effects: [],
-      audio_fades: [],
+      audio_fades: audioFadeMaterials,
       audio_track_indexes: [],
       audios: audioMaterials,
       beats: [],

@@ -52,6 +52,20 @@ describe("Cross-format Visual Timeline git diff engine", () => {
     expect(html).toContain("Resolve_Color_Grade_Broll.mov");
   });
 
+  it("renders Cinema Grading Suite HTML diff with Graphite/Alabaster theme toggle and zero legacy purple/navy", () => {
+    const { ir: oldIr } = readTimelineFile(SAMPLE_CAPCUT_DIR);
+    const { ir: newIr } = readTimelineFile(SAMPLE_FCPXML);
+    const html = renderDiffHtml(diffTimelines(oldIr, newIr));
+    expect(html).toContain("#09090B");
+    expect(html).toContain("#F7F6F2");
+    expect(html).toContain("#F97316");
+    expect(html).toContain('id="theme-toggle"');
+    expect(html).not.toContain("#0b1020");
+    expect(html).not.toContain("#a855f7");
+    expect(html).not.toContain("#8b5cf6");
+    expect(html).not.toContain("#ec4899");
+  });
+
   it("reports zero changes when diffing a timeline against itself", () => {
     const { ir } = readTimelineFile(SAMPLE_FCPXML);
     const diff = diffTimelines(ir, ir);

@@ -15,7 +15,11 @@ import {
   type TimelineIR,
   type TimelineMarker,
   cloneTimelineIR,
+  countClipKeyframes,
   flattenTrackClips,
+  hasAudioFade,
+  hasClipKeyframes,
+  isNonIdentityCrop,
   isNonIdentityTransform,
 } from "./ir.js";
 import { type RationalTime, formatTimecode, toSeconds } from "./rational.js";
@@ -155,6 +159,16 @@ const FORMAT_CAPABILITIES: Record<
     markers: false,
     proprietaryCapCutEffects: false,
   },
+  ass: {
+    multiVideo: false,
+    multiAudio: false,
+    speed: false,
+    volume: false,
+    subtitles: true,
+    transforms: false,
+    markers: false,
+    proprietaryCapCutEffects: false,
+  },
 };
 
 function makeDowngradeMarker(
@@ -191,9 +205,11 @@ export function auditConversionFidelity(
   );
   const subtitleClips = allEntries.filter((e) => e.track.kind === "subtitle");
 
+  const isSubOnly = targetFormat === "srt" || targetFormat === "vtt" || targetFormat === "ass";
+
   // 1. Primary video cuts
   if (videoClips.length > 0) {
-    if (targetFormat === "srt" || targetFormat === "vtt") {
+    if (isSubOnly) {
       items.push({
         level: "yellow",
         category: "cuts",
@@ -252,7 +268,7 @@ export function auditConversionFidelity(
     }
   }
 
-  if (audioClips.length > 0 && targetFormat !== "srt" && targetFormat !== "vtt") {
+  if (audioClips.length > 0 && !isSubOnly) {
     if (caps.multiAudio || audioTracks.length <= 1) {
       items.push({
         level: "green",
@@ -275,7 +291,7 @@ export function auditConversionFidelity(
 
   // 3. Speed ramps / retiming
   const retimedClips = allEntries.filter(({ clip }) => Math.abs(clip.speed - 1) > 0.001);
-  if (retimedClips.length > 0 && targetFormat !== "srt" && targetFormat !== "vtt") {
+  if (retimedClips.length > 0 && !isSubOnly) {
     if (caps.speed) {
       items.push({
         level: "green",
@@ -309,18 +325,21 @@ export function auditConversionFidelity(
     }
   }
 
-  // 5. Transforms & opacity
+  // 5. Transforms, crops, keyframes & audio fades
   const transformedClips = videoClips.filter(
-    ({ clip }) => isNonIdentityTransform(clip.transform) || clip.opacity < 0.999
+    ({ clip }) =>
+      isNonIdentityTransform(clip.transform) ||
+      isNonIdentityCrop(clip.crop) ||
+      clip.opacity < 0.999
   );
-  if (transformedClips.length > 0 && targetFormat !== "srt" && targetFormat !== "vtt") {
+  if (transformedClips.length > 0 && !isSubOnly) {
     if (caps.transforms) {
       items.push({
         level: "green",
         category: "transforms",
-        feature: "Position / Scale / Rotation / Opacity",
+        feature: "Position / Scale / Rotation / Crop / Opacity",
         count: transformedClips.length,
-        message: `${transformedClips.length} clip transform(s) / blend adjustments preserved.`,
+        message: `${transformedClips.length} clip transform(s) / crop / blend adjustments preserved.`,
       });
     } else {
       items.push({
@@ -328,7 +347,7 @@ export function auditConversionFidelity(
         category: "transforms",
         feature: "Transforms downgraded to markers",
         count: transformedClips.length,
-        message: `${targetFormat.toUpperCase()} cannot represent clip scale/position/opacity; added markers.`,
+        message: `${targetFormat.toUpperCase()} cannot represent clip scale/position/crop/opacity; added markers.`,
       });
       for (const { clip } of transformedClips) {
         generatedMarkers.push(
@@ -341,6 +360,31 @@ export function auditConversionFidelity(
           )
         );
       }
+    }
+  }
+
+  const keyframedClips = allEntries.filter(
+    ({ clip }) => hasClipKeyframes(clip.keyframes) || hasAudioFade(clip.audioFade)
+  );
+  if (keyframedClips.length > 0 && !isSubOnly) {
+    const kfTotal = keyframedClips.reduce((sum, e) => sum + countClipKeyframes(e.clip.keyframes), 0);
+    const fadeCount = keyframedClips.filter((e) => hasAudioFade(e.clip.audioFade)).length;
+    if (caps.transforms) {
+      items.push({
+        level: "green",
+        category: "transforms",
+        feature: "Keyframes & audio fade ramps",
+        count: keyframedClips.length,
+        message: `${kfTotal} animation keyframe(s) and ${fadeCount} audio fade(s) preserved natively across ${targetFormat}.`,
+      });
+    } else {
+      items.push({
+        level: "yellow",
+        category: "transforms",
+        feature: "Keyframes & fades downgraded to markers",
+        count: keyframedClips.length,
+        message: `${targetFormat.toUpperCase()} does not support parameter keyframes/fades; added review markers.`,
+      });
     }
   }
 

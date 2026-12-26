@@ -12,6 +12,9 @@
  */
 import { basename } from "node:path";
 import {
+  type AudioFade,
+  type ClipCrop,
+  type ClipKeyframes,
   type MediaAsset,
   type TimelineClip,
   type TimelineIR,
@@ -21,6 +24,9 @@ import {
   computeAspectRatio,
   dimensionsFromAspectRatio,
   getSubtitleClips,
+  hasAudioFade,
+  hasClipKeyframes,
+  isNonIdentityCrop,
 } from "../core/ir.js";
 import {
   compareRational,
@@ -213,7 +219,11 @@ export function parseShotManifest(
       volumeDb: typeof extra?.volumeDb === "number" ? extra.volumeDb : 0,
       opacity: typeof extra?.opacity === "number" ? extra.opacity : 1,
       enabled: extra?.enabled !== false,
+      ...(typeof extra?.reelName === "string" ? { reelName: extra.reelName } : {}),
       ...(asRec(extra?.transform) ? { transform: extra!.transform as TimelineClip["transform"] } : {}),
+      ...(asRec(extra?.crop) ? { crop: extra!.crop as unknown as ClipCrop } : {}),
+      ...(asRec(extra?.keyframes) ? { keyframes: extra!.keyframes as unknown as ClipKeyframes } : {}),
+      ...(asRec(extra?.audioFade) ? { audioFade: extra!.audioFade as unknown as AudioFade } : {}),
       ...(Array.isArray(extra?.effects) ? { effects: extra!.effects as TimelineClip["effects"] } : {}),
       ...(transIn ? { transitionIn: transIn } : {}),
       ...(transOut ? { transitionOut: transOut } : {}),
@@ -298,7 +308,11 @@ export function parseShotManifest(
           volumeDb: typeof c.volumeDb === "number" ? c.volumeDb : 0,
           opacity: typeof c.opacity === "number" ? c.opacity : 1,
           enabled: c.enabled !== false,
+          ...(typeof c.reelName === "string" ? { reelName: c.reelName } : {}),
           ...(asRec(c.transform) ? { transform: c.transform as TimelineClip["transform"] } : {}),
+          ...(asRec(c.crop) ? { crop: c.crop as unknown as ClipCrop } : {}),
+          ...(asRec(c.keyframes) ? { keyframes: c.keyframes as unknown as ClipKeyframes } : {}),
+          ...(asRec(c.audioFade) ? { audioFade: c.audioFade as unknown as AudioFade } : {}),
           ...(typeof c.text === "string" ? { text: c.text } : {}),
         });
       }
@@ -465,7 +479,11 @@ export function serializeShotManifest(
       volumeDb: clip.volumeDb,
       opacity: clip.opacity,
       enabled: clip.enabled,
+      ...(clip.reelName ? { reelName: clip.reelName } : {}),
       ...(clip.transform ? { transform: clip.transform } : {}),
+      ...(isNonIdentityCrop(clip.crop) ? { crop: clip.crop } : {}),
+      ...(hasClipKeyframes(clip.keyframes) ? { keyframes: clip.keyframes } : {}),
+      ...(hasAudioFade(clip.audioFade) ? { audioFade: clip.audioFade } : {}),
       ...(clip.effects && clip.effects.length > 0 ? { effects: clip.effects } : {}),
     };
 
@@ -539,7 +557,11 @@ export function serializeShotManifest(
           volumeDb: c.volumeDb,
           opacity: c.opacity,
           enabled: c.enabled,
+          ...(c.reelName ? { reelName: c.reelName } : {}),
           ...(c.transform ? { transform: c.transform } : {}),
+          ...(isNonIdentityCrop(c.crop) ? { crop: c.crop } : {}),
+          ...(hasClipKeyframes(c.keyframes) ? { keyframes: c.keyframes } : {}),
+          ...(hasAudioFade(c.audioFade) ? { audioFade: c.audioFade } : {}),
           ...(c.text !== undefined ? { text: c.text } : {}),
         })),
       });

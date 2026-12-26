@@ -7,6 +7,9 @@
  */
 import { basename } from "node:path";
 import {
+  type AudioFade,
+  type ClipCrop,
+  type ClipKeyframes,
   type MarkerColor,
   type MediaAsset,
   type TimelineClip,
@@ -16,6 +19,10 @@ import {
   type TrackKind,
   clipSourceDuration,
   clipTimelineDuration,
+  hasAudioFade,
+  hasClipKeyframes,
+  isNonIdentityCrop,
+  synthesizeReelName,
 } from "../core/ir.js";
 import {
   type FrameRate,
@@ -238,6 +245,12 @@ export function parseOtio(rawInput: string | Record<string, unknown>, opts?: { n
           asset = assetByUrl.get(sourcePath);
           if (!asset) {
             const avail = asRec(mediaRef.available_range);
+            const refMeta = asRec(mediaRef.metadata) ?? {};
+            const resolveMeta = asRec(refMeta.Resolve);
+            const reelName =
+              (typeof refMeta.reel_name === "string" && refMeta.reel_name) ||
+              (typeof resolveMeta?.ReelName === "string" && resolveMeta.ReelName) ||
+              synthesizeReelName(sourcePath, assets.length + 1);
             const isAudio = kind === "audio" || kind === "voiceover" || kind === "bgm";
             asset = {
               id: `asset-${assets.length + 1}`,
@@ -246,6 +259,7 @@ export function parseOtio(rawInput: string | Record<string, unknown>, opts?: { n
                 basename(sourcePath) ||
                 `Asset ${assets.length + 1}`,
               path: sourcePath,
+              reelName,
               mediaType: isAudio ? "audio" : "video",
               duration: avail?.duration ? otioTimeToRational(avail.duration, fps) : itemDur,
               width: isAudio ? undefined : width,
@@ -292,11 +306,20 @@ export function parseOtio(rawInput: string | Record<string, unknown>, opts?: { n
             ? item.name
             : text?.slice(0, 40) || asset?.name || `Clip ${clips.length + 1}`;
 
+        const restoredCrop = asRec(itemCb.crop) ? (itemCb.crop as unknown as ClipCrop) : undefined;
+        const restoredKf = asRec(itemCb.keyframes) ? (itemCb.keyframes as unknown as ClipKeyframes) : undefined;
+        const restoredFade = asRec(itemCb.audioFade) ? (itemCb.audioFade as unknown as AudioFade) : undefined;
+        const reelName =
+          (typeof itemCb.reelName === "string" && itemCb.reelName) ||
+          asset?.reelName ||
+          (sourcePath ? synthesizeReelName(sourcePath) : undefined);
+
         clips.push({
           id: typeof itemCb.id === "string" ? itemCb.id : `otio-c-${tracks.length + 1}-${clips.length + 1}`,
           name: clipName,
           assetId: asset?.id,
           sourcePath,
+          ...(reelName ? { reelName } : {}),
           sourceIn: itemStart,
           sourceOut: addRational(itemStart, itemDur),
           timelineIn,
@@ -306,6 +329,9 @@ export function parseOtio(rawInput: string | Record<string, unknown>, opts?: { n
           opacity: typeof itemCb.opacity === "number" ? itemCb.opacity : 1,
           enabled: item.enabled !== false,
           ...(asRec(itemCb.transform) ? { transform: itemCb.transform as TimelineClip["transform"] } : {}),
+          ...(restoredCrop && isNonIdentityCrop(restoredCrop) ? { crop: restoredCrop } : {}),
+          ...(restoredKf && hasClipKeyframes(restoredKf) ? { keyframes: restoredKf } : {}),
+          ...(restoredFade && hasAudioFade(restoredFade) ? { audioFade: restoredFade } : {}),
           ...(text ? { text } : {}),
           ...(pendingTransitionIn ? { transitionIn: pendingTransitionIn } : {}),
         });
@@ -396,6 +422,7 @@ export function serializeOtio(ir: TimelineIR): string {
       }
 
       const filePath = clip.sourcePath || asset?.path || "";
+      const reelName = clip.reelName || asset?.reelName || (filePath ? synthesizeReelName(filePath) : undefined);
       const mediaRef = filePath
         ? {
             OTIO_SCHEMA: "ExternalReference.1",
@@ -411,7 +438,7 @@ export function serializeOtio(ir: TimelineIR): string {
                 fps
               ),
             },
-            metadata: {},
+            metadata: reelName ? { reel_name: reelName, Resolve: { ReelName: reelName } } : {},
           }
         : {
             OTIO_SCHEMA: "MissingReference.1",
@@ -436,7 +463,11 @@ export function serializeOtio(ir: TimelineIR): string {
             id: clip.id,
             volumeDb: clip.volumeDb,
             opacity: clip.opacity,
+            ...(reelName ? { reelName } : {}),
             ...(clip.transform ? { transform: clip.transform } : {}),
+            ...(isNonIdentityCrop(clip.crop) ? { crop: clip.crop } : {}),
+            ...(hasClipKeyframes(clip.keyframes) ? { keyframes: clip.keyframes } : {}),
+            ...(hasAudioFade(clip.audioFade) ? { audioFade: clip.audioFade } : {}),
             ...(clip.text !== undefined ? { text: clip.text } : {}),
           },
         },

@@ -1,17 +1,29 @@
 /**
  * Zero-dependency stdio MCP JSON-RPC 2.0 protocol layer (`cutbridge mcp`).
  *
- * Exposes 5 composable NLE timeline tools for AI video agents (Claude Code, Codex,
+ * Exposes 9 composable NLE timeline tools for AI video agents (Claude Code, Codex,
  * Cursor, OpenClaw, HotClip/ClipForge/Dramake pipelines):
  * 1. `inspect_timeline`
  * 2. `convert_timeline`
  * 3. `diff_timelines`
  * 4. `extract_subtitles`
  * 5. `scan_local_drafts`
+ * 6. `lint_timeline`
+ * 7. `transform_timeline`
+ * 8. `concat_timelines`
+ * 9. `inject_subtitles`
  */
+import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { serializeSrt, serializeVtt } from "../adapters/subtitles.js";
+import {
+  type SubtitleFormat,
+  detectSubtitleFormat,
+  injectSubtitles,
+  serializeAss,
+  serializeSrt,
+  serializeVtt,
+} from "../adapters/subtitles.js";
 import { diffTimelines, renderDiffHtml } from "../core/diff.js";
 import { auditConversionFidelity } from "../core/fidelity.js";
 import {
@@ -20,14 +32,17 @@ import {
   normalizeFormat,
   parseTimelineString,
   readTimelineFile,
+  serializeTimeline,
   writeSerializedOutput,
 } from "../core/formats.js";
 import { computeTimelineDuration, getSubtitleClips } from "../core/ir.js";
+import { lintTimeline } from "../core/linter.js";
 import { formatTimecode, frameRateToNumber, toSeconds } from "../core/rational.js";
 import { scanLocalDrafts } from "../core/scanner.js";
+import { type ReframeMode, concatTimelines, transformTimeline } from "../core/transform.js";
 
 export const MCP_PROTOCOL_VERSION = "2024-11-05";
-export const MCP_SERVER_VERSION = "0.1.0";
+export const MCP_SERVER_VERSION = "0.2.0";
 
 export interface JsonRpcRequest {
   jsonrpc?: string;
@@ -53,7 +68,7 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "inspect_timeline",
     description:
-      "Inspect any NLE timeline file or CapCut/Jianying draft folder (CapCut, FCPXML v1.10, Premiere xmeml, OTIO, CMX3600 EDL, shot-manifest.json v1.0, SRT/VTT). Returns tracks, clips, exact rational fps, markers, and optional Conversion Fidelity Health Report.",
+      "Inspect any NLE timeline file or CapCut/Jianying draft folder (CapCut, FCPXML v1.10, Premiere xmeml, OTIO, CMX3600 EDL, shot-manifest.json v1.0, SRT/VTT/ASS). Returns tracks, clips, exact rational fps, markers, Reel Names, and Conversion Fidelity Health Report.",
     inputSchema: {
       type: "object",
       properties: {
@@ -67,7 +82,7 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
         },
         format: {
           type: "string",
-          description: "Optional explicit input format (capcut, fcpxml, xmeml, otio, edl, manifest, srt, vtt).",
+          description: "Optional explicit input format (capcut, fcpxml, xmeml, otio, edl, manifest, srt, vtt, ass).",
         },
         targetFormat: {
           type: "string",
@@ -83,7 +98,7 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "convert_timeline",
     description:
-      "Convert a timeline bidirectionally between CapCut/Jianying, DaVinci Resolve/FCP FCPXML v1.10, Premiere Pro xmeml v4, OpenTimelineIO (.otio), CMX 3600 EDL, shot-manifest.json v1.0, and SRT/VTT. Runs Fidelity Doctor, injects [CutBridge] downgrade markers for proprietary effects, and supports media relinking & timecode offset fixes.",
+      "Convert a timeline bidirectionally between CapCut/Jianying, DaVinci Resolve/FCP FCPXML v1.10, Premiere Pro xmeml v4, OpenTimelineIO (.otio), CMX 3600 EDL, shot-manifest.json v1.0, and SRT/VTT/ASS. Preserves keyframes, crops, audio fades, and synthesized DaVinci Resolve Reel Names.",
     inputSchema: {
       type: "object",
       required: ["targetFormat"],
@@ -102,7 +117,7 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
         },
         targetFormat: {
           type: "string",
-          enum: ["capcut", "jianying", "fcpxml", "xmeml", "premiere", "otio", "edl", "manifest", "srt", "vtt"],
+          enum: ["capcut", "jianying", "fcpxml", "xmeml", "premiere", "otio", "edl", "manifest", "srt", "vtt", "ass"],
           description: "Target NLE format.",
         },
         outputPath: {
@@ -127,7 +142,7 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "diff_timelines",
     description:
-      "Run a semantic git-style diff between ANY two timelines (even across different formats, e.g. CapCut draft vs edited DaVinci Resolve FCPXML, or Agent v1 vs v2 shot-manifest.json). Detects clip additions, removals, trim shifts, speed changes, track moves, and subtitle text edits.",
+      "Run a semantic git-style diff between ANY two timelines (even across different formats, e.g. CapCut draft vs edited DaVinci Resolve FCPXML, or Agent v1 vs v2 shot-manifest.json). Detects clip additions, removals, trim shifts, speed changes, keyframes, audio fades, track moves, and subtitle text edits.",
     inputSchema: {
       type: "object",
       required: ["oldPath", "newPath"],
@@ -150,7 +165,7 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "extract_subtitles",
     description:
-      "Extract subtitle/caption tracks from any timeline (CapCut draft, FCPXML, Premiere XML, OTIO, shot-manifest.json) into clean SRT or WebVTT format.",
+      "Extract subtitle/caption tracks from any timeline (CapCut draft, FCPXML, Premiere XML, OTIO, shot-manifest.json) into clean SRT, WebVTT, or ASS (with basic styles).",
     inputSchema: {
       type: "object",
       required: ["inputPath"],
@@ -161,7 +176,7 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
         },
         format: {
           type: "string",
-          enum: ["srt", "vtt"],
+          enum: ["srt", "vtt", "ass"],
           description: "Subtitle output format (default: srt).",
         },
         outputPath: {
@@ -181,6 +196,178 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
         rootDir: {
           type: "string",
           description: "Optional custom directory to scan instead of default OS CapCut/Jianying draft locations.",
+        },
+      },
+    },
+  },
+  {
+    name: "lint_timeline",
+    description:
+      "Run the deterministic NLE pre-delivery linter on any timeline: detects 1–3 frame flash gaps/black frames, same-track clip overlaps, out-of-bounds source trims, mixed frame-rate mismatches, muted master tracks, offline media paths, and subtitle CPS (>25 chars/sec) or flash captions (<0.6s).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        inputPath: {
+          type: "string",
+          description: "Path to input timeline file or CapCut draft folder.",
+        },
+        content: {
+          type: "string",
+          description: "Optional raw timeline content string (alternative to inputPath).",
+        },
+        format: {
+          type: "string",
+          description: "Optional explicit input format.",
+        },
+        checkMediaExists: {
+          type: "boolean",
+          description: "Verify referenced local media paths exist on disk (default: false).",
+        },
+        maxSubtitleCps: {
+          type: "number",
+          description: "Maximum subtitle characters per second threshold (default: 25).",
+        },
+        minSubtitleDurationSec: {
+          type: "number",
+          description: "Minimum subtitle duration in seconds before flagging flash caption (default: 0.6).",
+        },
+        maxFlashGapFrames: {
+          type: "number",
+          description: "Maximum video gap length in frames considered a flash black frame (default: 3).",
+        },
+      },
+    },
+  },
+  {
+    name: "transform_timeline",
+    description:
+      "Programmatically transform any timeline: conform frame rate (e.g. 29.97 -> 30, 24 -> 30), reframe aspect ratio (e.g. 16:9 -> 9:16 fill or letterbox), auto-ripple-delete gaps, and isolate/strip tracks (onlyTracks / excludeTracks).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        inputPath: {
+          type: "string",
+          description: "Path to input timeline file or CapCut draft folder.",
+        },
+        content: {
+          type: "string",
+          description: "Optional raw timeline content string (alternative to inputPath).",
+        },
+        targetFps: {
+          type: "string",
+          description: "Target frame rate to conform to (e.g. '30', '29.97', '24', '23.976', '60').",
+        },
+        aspectRatio: {
+          type: "string",
+          description: "Target aspect ratio or WxH (e.g. '9:16', '16:9', '1:1', '4:5', '1080x1920').",
+        },
+        reframeMode: {
+          type: "string",
+          enum: ["fill", "letterbox"],
+          description: "Reframe scaling mode when aspectRatio changes (default: fill).",
+        },
+        rippleGaps: {
+          type: "boolean",
+          description: "Auto-ripple-delete gaps on the primary video spine and shift downstream tracks/markers.",
+        },
+        onlyTracks: {
+          type: "array",
+          items: { type: "string" },
+          description: "Keep only matching track kinds (e.g. ['video', 'subtitle']).",
+        },
+        excludeTracks: {
+          type: "array",
+          items: { type: "string" },
+          description: "Remove matching track kinds (e.g. ['bgm', 'overlay']).",
+        },
+        targetFormat: {
+          type: "string",
+          description: "Optional output format (defaults to input timeline's source format).",
+        },
+        outputPath: {
+          type: "string",
+          description: "Optional path to write transformed timeline. When omitted, returns serialized content inline.",
+        },
+      },
+    },
+  },
+  {
+    name: "concat_timelines",
+    description:
+      "Merge two or more NLE timelines end-to-end with exact rational timecode recalculation, automatic frame-rate conforming, track alignment, and optional chapter markers.",
+    inputSchema: {
+      type: "object",
+      required: ["inputPaths"],
+      properties: {
+        inputPaths: {
+          type: "array",
+          items: { type: "string" },
+          description: "Ordered array of timeline file paths or CapCut draft directories to concatenate.",
+        },
+        name: {
+          type: "string",
+          description: "Optional name for the concatenated timeline.",
+        },
+        targetFps: {
+          type: "string",
+          description: "Optional master frame rate to conform all segments to.",
+        },
+        gapSec: {
+          type: "number",
+          description: "Optional gap duration in seconds between concatenated segments (default: 0).",
+        },
+        addChapterMarkers: {
+          type: "boolean",
+          description: "Insert chapter markers at each segment boundary (default: true).",
+        },
+        targetFormat: {
+          type: "string",
+          description: "Optional output format (defaults to first input's source format).",
+        },
+        outputPath: {
+          type: "string",
+          description: "Optional output path. When omitted, returns serialized content inline.",
+        },
+      },
+    },
+  },
+  {
+    name: "inject_subtitles",
+    description:
+      "Inject or append SRT, WebVTT, or ASS subtitles directly into any NLE timeline (CapCut/Jianying, FCPXML v1.10, Premiere xmeml, OTIO, shot-manifest.json).",
+    inputSchema: {
+      type: "object",
+      required: ["timelinePath"],
+      properties: {
+        timelinePath: {
+          type: "string",
+          description: "Path to the base timeline file or CapCut draft folder.",
+        },
+        subtitlePath: {
+          type: "string",
+          description: "Path to an .srt, .vtt, or .ass subtitle file.",
+        },
+        subtitleContent: {
+          type: "string",
+          description: "Optional raw subtitle text (alternative to subtitlePath).",
+        },
+        subtitleFormat: {
+          type: "string",
+          enum: ["srt", "vtt", "ass"],
+          description: "Optional explicit subtitle format (auto-detected if omitted).",
+        },
+        mode: {
+          type: "string",
+          enum: ["replace", "append"],
+          description: "Whether to replace existing subtitle tracks or append a new track (default: replace).",
+        },
+        targetFormat: {
+          type: "string",
+          description: "Optional target NLE format (defaults to base timeline's source format).",
+        },
+        outputPath: {
+          type: "string",
+          description: "Optional output file/folder path. When omitted, returns serialized timeline inline.",
         },
       },
     },
@@ -324,9 +511,11 @@ export async function executeCutBridgeTool(
     case "extract_subtitles": {
       const inputPath = typeof args.inputPath === "string" ? args.inputPath : "";
       if (!inputPath) throw new Error("extract_subtitles requires inputPath");
-      const format = args.format === "vtt" ? "vtt" : "srt";
+      const rawFmt = typeof args.format === "string" ? args.format.toLowerCase() : "srt";
+      const format: SubtitleFormat = rawFmt === "vtt" ? "vtt" : rawFmt === "ass" ? "ass" : "srt";
       const ir = readTimelineFile(inputPath).ir;
-      const text = format === "vtt" ? serializeVtt(ir) : serializeSrt(ir);
+      const text =
+        format === "ass" ? serializeAss(ir) : format === "vtt" ? serializeVtt(ir) : serializeSrt(ir);
       const count = getSubtitleClips(ir).length;
 
       let writtenPath: string | undefined;
@@ -350,6 +539,164 @@ export async function executeCutBridgeTool(
       const rootDir = typeof args.rootDir === "string" && args.rootDir.trim() ? args.rootDir : undefined;
       const scan = scanLocalDrafts(rootDir);
       return JSON.stringify(scan, null, 2);
+    }
+
+    case "lint_timeline": {
+      const inputPath = typeof args.inputPath === "string" ? args.inputPath : undefined;
+      const content = typeof args.content === "string" ? args.content : undefined;
+      const format = typeof args.format === "string" ? (args.format as FormatAlias) : undefined;
+      const ir = inputPath
+        ? readTimelineFile(inputPath, { format }).ir
+        : content
+          ? parseTimelineString(content, { format })
+          : (() => {
+              throw new Error("lint_timeline requires either inputPath or content");
+            })();
+
+      const report = lintTimeline(ir, {
+        checkMediaExists: Boolean(args.checkMediaExists),
+        maxSubtitleCps: typeof args.maxSubtitleCps === "number" ? args.maxSubtitleCps : undefined,
+        minSubtitleDurationSec:
+          typeof args.minSubtitleDurationSec === "number" ? args.minSubtitleDurationSec : undefined,
+        maxFlashGapFrames:
+          typeof args.maxFlashGapFrames === "number" ? args.maxFlashGapFrames : undefined,
+      });
+
+      return JSON.stringify(report, null, 2);
+    }
+
+    case "transform_timeline": {
+      const inputPath = typeof args.inputPath === "string" ? args.inputPath : undefined;
+      const content = typeof args.content === "string" ? args.content : undefined;
+      const sourceIr = inputPath
+        ? readTimelineFile(inputPath).ir
+        : content
+          ? parseTimelineString(content)
+          : (() => {
+              throw new Error("transform_timeline requires either inputPath or content");
+            })();
+
+      const transformed = transformTimeline(sourceIr, {
+        targetFps: typeof args.targetFps === "string" ? args.targetFps : undefined,
+        aspectRatio: typeof args.aspectRatio === "string" ? args.aspectRatio : undefined,
+        reframeMode: args.reframeMode === "letterbox" ? "letterbox" : ("fill" as ReframeMode),
+        rippleGaps: Boolean(args.rippleGaps),
+        onlyTracks: Array.isArray(args.onlyTracks)
+          ? args.onlyTracks.filter((x): x is string => typeof x === "string")
+          : undefined,
+        excludeTracks: Array.isArray(args.excludeTracks)
+          ? args.excludeTracks.filter((x): x is string => typeof x === "string")
+          : undefined,
+      });
+
+      const targetFormat = normalizeFormat(
+        typeof args.targetFormat === "string" ? args.targetFormat : sourceIr.sourceFormat
+      );
+      const output = serializeTimeline(transformed.ir, targetFormat);
+
+      let writtenFiles: string[] | undefined;
+      if (typeof args.outputPath === "string" && args.outputPath.trim()) {
+        writtenFiles = await writeSerializedOutput(output, args.outputPath);
+      }
+
+      return JSON.stringify(
+        {
+          targetFormat,
+          changes: transformed.changes,
+          stats: transformed.stats,
+          writtenFiles,
+          ...(writtenFiles ? {} : { content: output.content }),
+        },
+        null,
+        2
+      );
+    }
+
+    case "concat_timelines": {
+      const inputPaths = Array.isArray(args.inputPaths)
+        ? args.inputPaths.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+        : [];
+      if (inputPaths.length < 2) {
+        throw new Error("concat_timelines requires inputPaths with at least 2 timeline paths");
+      }
+      const timelines = inputPaths.map((p) => readTimelineFile(p).ir);
+      const merged = concatTimelines(timelines, {
+        name: typeof args.name === "string" ? args.name : undefined,
+        targetFps: typeof args.targetFps === "string" ? args.targetFps : undefined,
+        gapSec: typeof args.gapSec === "number" ? args.gapSec : 0,
+        addChapterMarkers:
+          typeof args.addChapterMarkers === "boolean" ? args.addChapterMarkers : true,
+      });
+
+      const targetFormat = normalizeFormat(
+        typeof args.targetFormat === "string" ? args.targetFormat : timelines[0]!.sourceFormat
+      );
+      const output = serializeTimeline(merged.ir, targetFormat);
+
+      let writtenFiles: string[] | undefined;
+      if (typeof args.outputPath === "string" && args.outputPath.trim()) {
+        writtenFiles = await writeSerializedOutput(output, args.outputPath);
+      }
+
+      const dur = computeTimelineDuration(merged.ir);
+      return JSON.stringify(
+        {
+          name: merged.ir.name,
+          targetFormat,
+          totalDurationSec: Math.round(toSeconds(dur) * 1000) / 1000,
+          totalTimecode: formatTimecode(dur, merged.ir.fps),
+          segmentOffsets: merged.segmentOffsets,
+          writtenFiles,
+          ...(writtenFiles ? {} : { content: output.content }),
+        },
+        null,
+        2
+      );
+    }
+
+    case "inject_subtitles": {
+      const timelinePath = typeof args.timelinePath === "string" ? args.timelinePath : "";
+      if (!timelinePath) throw new Error("inject_subtitles requires timelinePath");
+      const subtitlePath = typeof args.subtitlePath === "string" ? args.subtitlePath : undefined;
+      const subtitleContent = subtitlePath
+        ? readFileSync(resolve(subtitlePath), "utf8")
+        : typeof args.subtitleContent === "string"
+          ? args.subtitleContent
+          : "";
+      if (!subtitleContent.trim()) {
+        throw new Error("inject_subtitles requires either subtitlePath or subtitleContent");
+      }
+
+      const baseIr = readTimelineFile(timelinePath).ir;
+      const subFmt: SubtitleFormat =
+        args.subtitleFormat === "ass" || args.subtitleFormat === "vtt" || args.subtitleFormat === "srt"
+          ? args.subtitleFormat
+          : detectSubtitleFormat(subtitleContent, subtitlePath);
+      const mode = args.mode === "append" ? "append" : "replace";
+      const updatedIr = injectSubtitles(baseIr, subtitleContent, subFmt, mode);
+
+      const targetFormat = normalizeFormat(
+        typeof args.targetFormat === "string" ? args.targetFormat : baseIr.sourceFormat
+      );
+      const output = serializeTimeline(updatedIr, targetFormat);
+
+      let writtenFiles: string[] | undefined;
+      if (typeof args.outputPath === "string" && args.outputPath.trim()) {
+        writtenFiles = await writeSerializedOutput(output, args.outputPath);
+      }
+
+      return JSON.stringify(
+        {
+          subtitleFormat: subFmt,
+          mode,
+          injectedCueCount: getSubtitleClips(updatedIr).length,
+          targetFormat,
+          writtenFiles,
+          ...(writtenFiles ? {} : { content: output.content }),
+        },
+        null,
+        2
+      );
     }
 
     default:
