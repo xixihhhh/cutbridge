@@ -61,34 +61,34 @@
 
 ```bash
 # 1. Auto-discover local macOS / Windows CapCut & 剪映 Desktop drafts
-npx cutbridge scan
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge scan
 
 # 2. Convert a CapCut / 剪映 draft to DaVinci Resolve FCPXML v1.10 (with Reel Names & downgrade markers)
-npx cutbridge convert ./examples/sample-capcut-draft --to fcpxml -o ./resolve.fcpxml
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge convert ./examples/sample-capcut-draft --to fcpxml -o ./resolve.fcpxml
 
 # 3. Run the deterministic Pre-Delivery Linter before export
-npx cutbridge lint ./resolve.fcpxml --check-media --strict
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge lint ./resolve.fcpxml --check-media --strict
 
 # 4. Programmatically conform FPS, reframe 16:9 → 9:16, ripple-delete gaps & isolate tracks
-npx cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps --only video,subtitle -o ./vertical.fcpxml
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps --only video,subtitle -o ./vertical.fcpxml
 
 # 5. Merge multiple timelines end-to-end or batch-convert a folder
-npx cutbridge concat ./part1.fcpxml ./part2.fcpxml --gap 0.5 -o ./merged.fcpxml
-npx cutbridge batch ./my-drafts --to fcpxml --out-dir ./resolve-exports --lint
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge concat ./part1.fcpxml ./part2.fcpxml --gap 0.5 -o ./merged.fcpxml
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge batch ./my-drafts --to fcpxml --out-dir ./resolve-exports --lint
 
 # 6. Extract or inject SRT / WebVTT / ASS subtitles & round-trip Resolve Marker CSV
-npx cutbridge subtitles ./examples/sample-capcut-draft --format ass -o ./captions.ass
-npx cutbridge inject-subs ./resolve.fcpxml ./captions.ass -o ./subtitled.fcpxml
-npx cutbridge markers export ./resolve.fcpxml -o ./markers.csv
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge subtitles ./examples/sample-capcut-draft --format ass -o ./captions.ass
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge inject-subs ./resolve.fcpxml ./captions.ass -o ./subtitled.fcpxml
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge markers export ./resolve.fcpxml -o ./markers.csv
 
 # 7. Cross-format visual git diff & local Cinema Grading Suite Studio
-npx cutbridge diff ./examples/sample-capcut-draft ./examples/sample-edited.fcpxml --html ./diff.html
-npx cutbridge ui
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge diff ./examples/sample-capcut-draft ./examples/sample-edited.fcpxml --html ./diff.html
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge ui
 ```
 
 > Or run directly from the latest GitHub Release tarball without cloning:
 > ```bash
-> npx -y https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz --help
+> npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge --help
 > ```
 
 ---
@@ -114,10 +114,10 @@ Give **Claude Code**, **OpenAI Codex CLI**, **Cursor**, or **Claude Desktop** 9 
 
 ```bash
 # Claude Code
-claude mcp add cutbridge -- npx -y https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz mcp
+claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge mcp
 
 # Codex CLI
-codex mcp add cutbridge -- npx -y https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz mcp
+codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge mcp
 ```
 
 | MCP Tool | What It Does |

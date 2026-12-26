@@ -61,29 +61,29 @@
 
 ```bash
 # 1. 自动扫描本机 macOS / Windows 剪映与 CapCut 草稿目录
-npx cutbridge scan
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge scan
 
 # 2. 剪映 / CapCut 草稿一键无损转 DaVinci Resolve FCPXML v1.10（自动合成 Reel Name）
-npx cutbridge convert ./examples/sample-capcut-draft --to fcpxml -o ./resolve.fcpxml
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge convert ./examples/sample-capcut-draft --to fcpxml -o ./resolve.fcpxml
 
 # 3. 交付前确定性体检（查闪黑帧、重叠、越界、断链、超速字幕）
-npx cutbridge lint ./resolve.fcpxml --check-media --strict
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge lint ./resolve.fcpxml --check-media --strict
 
 # 4. 帧率统一 + 16:9 转 9:16 竖屏重构图 + 自动波纹删空隙 + 轨道过滤
-npx cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps --only video,subtitle -o ./vertical.fcpxml
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps --only video,subtitle -o ./vertical.fcpxml
 
 # 5. 多工程首尾拼接 & 整目录批量转换
-npx cutbridge concat ./part1.fcpxml ./part2.fcpxml --gap 0.5 -o ./merged.fcpxml
-npx cutbridge batch ./my-drafts --to fcpxml --out-dir ./resolve-exports --lint
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge concat ./part1.fcpxml ./part2.fcpxml --gap 0.5 -o ./merged.fcpxml
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge batch ./my-drafts --to fcpxml --out-dir ./resolve-exports --lint
 
 # 6. 提取 / 注入 SRT·VTT·ASS 字幕 & 达芬奇标记 CSV 互导
-npx cutbridge subtitles ./examples/sample-capcut-draft --format ass -o ./captions.ass
-npx cutbridge inject-subs ./resolve.fcpxml ./captions.ass -o ./subtitled.fcpxml
-npx cutbridge markers export ./resolve.fcpxml -o ./markers.csv
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge subtitles ./examples/sample-capcut-draft --format ass -o ./captions.ass
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge inject-subs ./resolve.fcpxml ./captions.ass -o ./subtitled.fcpxml
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge markers export ./resolve.fcpxml -o ./markers.csv
 
 # 7. 跨格式可视化 git diff & 启动本地工作台
-npx cutbridge diff ./examples/sample-capcut-draft ./examples/sample-edited.fcpxml --html ./diff.html
-npx cutbridge ui
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge diff ./examples/sample-capcut-draft ./examples/sample-edited.fcpxml --html ./diff.html
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge ui
 ```
 
 ---
@@ -108,7 +108,7 @@ npx cutbridge ui
 直接接入 **Claude Code**、**Codex CLI**、**Cursor** 或 **Claude Desktop**：
 
 ```bash
-claude mcp add cutbridge -- npx -y https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz mcp
+claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge mcp
 ```
 
 提供 9 个强类型本地工具：`inspect_timeline`、`convert_timeline`、`diff_timelines`、`extract_subtitles`、`scan_local_drafts`、`lint_timeline`、`transform_timeline`、`concat_timelines`、`inject_subtitles`。

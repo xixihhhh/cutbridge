@@ -74,6 +74,7 @@
     padding: 1px 5px;
     border-radius: 4px;
     color: var(--ink-2);
+    overflow-wrap: anywhere;
   }
 
   .wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
@@ -421,10 +422,10 @@
       </div>
       <div class="cmd-body">
         <div><span class="dim"># Convert CapCut / 剪映 draft → DaVinci Resolve FCPXML v1.10 (with Reel Names &amp; keyframes)</span></div>
-        <div><span class="prompt">$</span>npx cutbridge convert ./my-capcut-draft --to fcpxml -o ./resolve.fcpxml</div>
+        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge convert ./my-capcut-draft --to fcpxml -o ./resolve.fcpxml</div>
         <div style="margin-top:6px;"><span class="dim"># Pre-delivery NLE lint, 16:9→9:16 vertical reframe &amp; cross-format visual git diff</span></div>
-        <div><span class="prompt">$</span>npx cutbridge lint ./resolve.fcpxml --strict &amp;&amp; npx cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --ripple-gaps -o ./vertical.fcpxml</div>
-        <div><span class="prompt">$</span>npx cutbridge diff ./my-capcut-draft ./resolve-v2.fcpxml --html ./diff.html</div>
+        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge lint ./resolve.fcpxml --strict &amp;&amp; npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --ripple-gaps -o ./vertical.fcpxml</div>
+        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge diff ./my-capcut-draft ./resolve-v2.fcpxml --html ./diff.html</div>
       </div>
     </div>
 
@@ -442,7 +443,7 @@
   <section id="studio">
     <div class="sec-kicker">Cinema Grading Suite · cutbridge ui</div>
     <h2>Local Interactive Timeline Studio</h2>
-    <p class="sub">Run <code>npx cutbridge ui</code> for a 100% local workstation: zoomable ruler (25%–400%), draggable playhead with live SMPTE timecode readout, per-track M/S/V toggles, live Lint Warnings Overlay, editable Subtitle Table with CPS meter, and 1-click export to 10 formats.</p>
+    <p class="sub">Run <code>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge ui</code> for a 100% local workstation: zoomable ruler (25%–400%), draggable playhead with live SMPTE timecode readout, per-track M/S/V toggles, live Lint Warnings Overlay, editable Subtitle Table with CPS meter, and 1-click export to 10 formats.</p>
     <div class="shot-frame">
       <img src="assets/demo.gif" alt="CutBridge v0.2.0 Cinema Grading Suite Timeline Studio interactive walkthrough — playhead scrubbing, Lint Overlay, zoomable ruler, Subtitles table & Visual Diff" />
     </div>
