@@ -4,12 +4,12 @@
 **Open AI Video Suite**: [Hub](https://xixihhhh.github.io/) · **CutBridge (NLE Bridge, Linter & Diff)** · [HotClip (AI Clipper)](https://github.com/xixihhhh/hotclip) · [ClipForge (Commerce Video Factory)](https://github.com/xixihhhh/clipforge) · [Dramake (Short-Drama Director)](https://github.com/xixihhhh/ai-short-drama-skill)
 
 <a href="https://xixihhhh.github.io/cutbridge/">
-  <img src="docs/assets/social-preview.png" alt="CutBridge v0.2.0 — Pandoc + git diff + Pre-Delivery Linter for Video Timelines" width="100%" />
+  <img src="docs/assets/social-preview.png" alt="CutBridge v0.3.0 — Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines" width="100%" />
 </a>
 
 # CutBridge
 
-**Pandoc + `git diff` + Pre-Delivery Linter for Video Timelines — Escape CapCut / 剪映 Pro paywalls in 3 seconds & bridge AI video agents to every NLE.**
+**Pandoc + `git diff` + Conform/Ripple + Pre-Delivery Linter for Video Timelines — Escape CapCut / 剪映 Pro paywalls in 3 seconds & bridge AI video agents to every NLE.**
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -20,7 +20,7 @@
   <a href="https://github.com/xixihhhh/cutbridge/releases/latest"><img src="https://img.shields.io/github/v/release/xixihhhh/cutbridge?color=F97316&labelColor=16161A" alt="Release" /></a>
   <img src="https://img.shields.io/badge/node-%3E%3D20-3A9E78?labelColor=16161A" alt="Node 20+" />
   <img src="https://img.shields.io/badge/native%20addons-0-27272A?labelColor=16161A" alt="Zero Native Addons" />
-  <img src="https://img.shields.io/badge/MCP%20tools-9-F97316?labelColor=16161A" alt="9 MCP Tools" />
+  <img src="https://img.shields.io/badge/MCP%20tools-11-F97316?labelColor=16161A" alt="11 MCP Tools" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3F3F46?labelColor=16161A" alt="MIT License" /></a>
 </p>
 
@@ -28,14 +28,13 @@
 
 ---
 
-## What's New in `v0.2.0`
+## What's New in `v0.3.0`
 
-- **Keyframes, Crop, Audio Fades & DaVinci Resolve Reel Name Synthesis**: Round-trips position/scale/rotation keyframes, crop rects, opacity ramps, and audio fade-in/out curves across CapCut ↔ FCPXML v1.10 ↔ Premiere xmeml v4 ↔ OTIO ↔ `shot-manifest.json`, while deterministically synthesizing Resolve Reel Names (`com.apple.proapps.studio.reel`, Premiere `<reel>`, 8-char CMX 3600 reels) to eliminate `"Clip Not Found"`.
-- **Deterministic Pre-Delivery NLE Linter (`cutbridge lint`)**: Catches 1–3 frame flash gaps/black frames, same-track overlaps, out-of-bounds source trims, mixed frame-rate mismatches, muted master tracks, offline media paths, and unreadable subtitles (`>25 CPS` or `<0.6s` flash captions).
-- **Programmatic Transform, Concat & Batch Pipeline (`transform`, `concat`, `batch`)**: Conform FPS (`29.97 → 30`, `24 → 30`), reframe `16:9 → 9:16` (`fill` or `letterbox`), auto-ripple-delete gaps, isolate/strip tracks (`--only video,subtitle`), concatenate multiple timelines end-to-end, and batch-convert entire directories with summary reports.
-- **Subtitle & Marker Round-Trip Suite**: Full `SRT` / `VTT` / `ASS` (basic styles) extraction **and injection** (`cutbridge inject-subs`) into any NLE timeline, plus **DaVinci Resolve Marker CSV** export & import (`cutbridge markers`).
-- **2026 Cinema Grading Suite Studio (`cutbridge ui`)**: Zoomable ruler (`25%–400%`), draggable `#F97316` playhead scrubber with live SMPTE timecode readout, per-track `M`/`S`/`V` toggles, live Lint Warnings Overlay, editable Subtitle Table with real-time CPS meter, and 1-click export to 10 formats.
-- **Expanded 9-Tool Stdio MCP Server (`cutbridge mcp`)**: Added `lint_timeline`, `transform_timeline`, `concat_timelines`, and `inject_subtitles`.
+- **Exact Rational Frame-Rate Conform Engine (`cutbridge conform <in> --fps 24|25|29.97|30|50|60 -o <out>`)**: Precisely re-times every clip start/duration/in/out, keyframe timestamp, transition duration, audio fade, marker, subtitle cue, asset duration/fps, and sequence timecode across integer and NTSC rational timebases (`1001/24000s`, `1001/30000s`, `1001/60000s`, CapCut microseconds, Premiere frames) with exact frame-grid quantization, **0.00ms A/V drift**, auto-detected output format from `-o` extension, and structured `--json` drift diagnostics.
+- **Frame-Accurate Timeline Ripple Edit (`cutbridge ripple <in> --at <sec> --delta <+sec|-sec> -o <out>`)**: Inserts gaps (`+sec`) or performs ripple deletes (`-sec`) across video, overlay, audio, voiceover, BGM, subtitle, and marker tracks simultaneously — leaving earlier clips untouched, shifting downstream tracks in lockstep, cleanly splitting or trimming spanning clips (preserving source ranges, keyframes, fades & transitions), dropping fully-covered clips, and clamping `>= 0` with zero negative durations.
+- **Expanded 11-Tool Stdio MCP Server (`cutbridge mcp`)**: Added `conform_timeline` and `ripple_timeline` with full input validation and structured outputs alongside `inspect_timeline`, `convert_timeline`, `diff_timelines`, `lint_timeline`, `transform_timeline`, `concat_timelines`, `extract_subtitles`, `inject_subtitles`, and `scan_local_drafts`.
+- **Homebrew Distribution**: Install directly via `brew install xixihhhh/tap/cutbridge` (or run zero-clone via the `v0.3.0` GitHub Release tarball).
+- **Everything from `v0.2.0`**: Keyframes/crops/audio fades & deterministic DaVinci Resolve Reel Name synthesis, Pre-Delivery NLE Linter (`cutbridge lint`), programmatic `transform`/`concat`/`batch`, SRT/VTT/ASS subtitle injection, Resolve Marker CSV round-trip, and Cinema Grading Suite Web Studio (`cutbridge ui`).
 
 ---
 
@@ -43,7 +42,7 @@
 
 ### Local Visual Timeline Studio, Pre-Delivery Linter & 1-Click Converter (`cutbridge ui`)
 <p align="center">
-  <img src="docs/assets/demo.gif" alt="CutBridge v0.2.0 Cinema Grading Suite live walkthrough — scrubbing orange playhead across timeline, toggling Lint Overlay, zooming ruler, Subtitles table & Visual Diff" width="100%" />
+  <img src="docs/assets/demo.gif" alt="CutBridge v0.3.0 Cinema Grading Suite live walkthrough — scrubbing orange playhead across timeline, toggling Lint Overlay, zooming ruler, Subtitles table & Visual Diff" width="100%" />
 </p>
 <p align="center"><sub>Real interactive recording of <code>cutbridge ui</code> on <code>examples/sample-capcut-draft</code>: Playhead Scrubbing → Pre-Delivery Lint Overlay → Ruler Zoom → Editable Subtitles Table (CPS) → Cross-Format Visual Diff. (<a href="docs/assets/timeline-inspector.png">Static high-res capture</a>)</sub></p>
 
@@ -57,38 +56,53 @@
 
 ---
 
-## Quick Start
+## Install & Quick Start
+
+### Install via Homebrew (macOS / Linux)
+
+```bash
+brew install xixihhhh/tap/cutbridge
+cutbridge --version
+```
+
+### Or Run Zero-Clone from the `v0.3.0` Release Tarball
 
 ```bash
 # 1. Auto-discover local macOS / Windows CapCut & 剪映 Desktop drafts
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge scan
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge scan
 
 # 2. Convert a CapCut / 剪映 draft to DaVinci Resolve FCPXML v1.10 (with Reel Names & downgrade markers)
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge convert ./examples/sample-capcut-draft --to fcpxml -o ./resolve.fcpxml
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge convert ./examples/sample-capcut-draft --to fcpxml -o ./resolve.fcpxml
 
-# 3. Run the deterministic Pre-Delivery Linter before export
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge lint ./resolve.fcpxml --check-media --strict
+# 3. Exact rational frame-rate conform (24 / 25 / 29.97 / 30 / 50 / 60 / 1001/24000s) with zero A/V drift
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --json
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge conform ./resolve-24p.fcpxml --fps 29.97 -o ./premiere-2997.xml --json
 
-# 4. Programmatically conform FPS, reframe 16:9 → 9:16, ripple-delete gaps & isolate tracks
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps --only video,subtitle -o ./vertical.fcpxml
+# 4. Frame-accurate timeline ripple edit (insert +2.5s gap or ripple-delete -3.0s across all tracks)
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge ripple ./resolve.fcpxml --at 5.0 --delta +2.5 -o ./inserted.fcpxml
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge ripple ./resolve.fcpxml --at 4.5 --delta -3.0 -o ./trimmed.fcpxml --json
 
-# 5. Merge multiple timelines end-to-end or batch-convert a folder
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge concat ./part1.fcpxml ./part2.fcpxml --gap 0.5 -o ./merged.fcpxml
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge batch ./my-drafts --to fcpxml --out-dir ./resolve-exports --lint
+# 5. Run the deterministic Pre-Delivery Linter before export
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge lint ./resolve.fcpxml --check-media --strict
 
-# 6. Extract or inject SRT / WebVTT / ASS subtitles & round-trip Resolve Marker CSV
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge subtitles ./examples/sample-capcut-draft --format ass -o ./captions.ass
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge inject-subs ./resolve.fcpxml ./captions.ass -o ./subtitled.fcpxml
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge markers export ./resolve.fcpxml -o ./markers.csv
+# 6. Programmatically reframe 16:9 → 9:16, ripple-delete gaps, concat, or batch-convert
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps --only video,subtitle -o ./vertical.fcpxml
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge concat ./part1.fcpxml ./part2.fcpxml --gap 0.5 -o ./merged.fcpxml
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge batch ./my-drafts --to fcpxml --out-dir ./resolve-exports --lint
 
-# 7. Cross-format visual git diff & local Cinema Grading Suite Studio
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge diff ./examples/sample-capcut-draft ./examples/sample-edited.fcpxml --html ./diff.html
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge ui
+# 7. Extract or inject SRT / WebVTT / ASS subtitles & round-trip Resolve Marker CSV
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge subtitles ./examples/sample-capcut-draft --format ass -o ./captions.ass
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge inject-subs ./resolve.fcpxml ./captions.ass -o ./subtitled.fcpxml
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge markers export ./resolve.fcpxml -o ./markers.csv
+
+# 8. Cross-format visual git diff & local Cinema Grading Suite Studio
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge diff ./examples/sample-capcut-draft ./examples/sample-edited.fcpxml --html ./diff.html
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge ui
 ```
 
 > Or run directly from the latest GitHub Release tarball without cloning:
 > ```bash
-> npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge --help
+> npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge --help
 > ```
 
 ---
@@ -108,22 +122,24 @@ npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/
 
 ---
 
-## Built-in 9-Tool Stdio MCP Server (`cutbridge mcp`)
+## Built-in 11-Tool Stdio MCP Server (`cutbridge mcp`)
 
-Give **Claude Code**, **OpenAI Codex CLI**, **Cursor**, or **Claude Desktop** 9 deterministic NLE timeline tools — running 100% locally:
+Give **Claude Code**, **OpenAI Codex CLI**, **Cursor**, or **Claude Desktop** 11 deterministic NLE timeline tools — running 100% locally:
 
 ```bash
 # Claude Code
-claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge mcp
+claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge mcp
 
 # Codex CLI
-codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge mcp
+codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge mcp
 ```
 
 | MCP Tool | What It Does |
 |---|---|
 | `inspect_timeline` | Parse any NLE file or CapCut draft folder, returning tracks, clips, exact rational fps, synthesized Reel Names, markers, and Fidelity Doctor audit. |
 | `convert_timeline` | Bidirectional conversion across all formats with keyframes, crops, audio fades, Resolve Reel Names, `[CutBridge]` downgrade markers, media relinking, and TC offset repair. |
+| `conform_timeline` | Exact rational frame-rate conform (`24`, `25`, `29.97`, `30`, `50`, `60`, `23.976`, `59.94`, `1001/24000s`, etc.) across clips, keyframes, transitions, markers & subtitles with zero A/V drift and drift diagnostics. |
+| `ripple_timeline` | Frame-accurate ripple gap insert (`deltaSec > 0`) or ripple delete (`deltaSec < 0`) across video, audio, marker & subtitle tracks with clean spanning-clip splitting/trimming and `>= 0` clamping. |
 | `diff_timelines` | Cross-format semantic diff between any two timelines (+ optional self-contained HTML visual diff export). |
 | `extract_subtitles` | Extract SRT, WebVTT, or styled ASS captions from any timeline format. |
 | `scan_local_drafts` | Auto-discover local macOS/Windows CapCut & Jianying drafts and detect encrypted vs plaintext status. |
@@ -139,6 +155,8 @@ codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridg
 ```ts
 import {
   readTimelineFile,
+  conformTimeline,
+  rippleTimeline,
   lintTimeline,
   transformTimeline,
   convertTimeline,
@@ -152,19 +170,25 @@ import {
 
 const { ir } = readTimelineFile("./examples/sample-capcut-draft");
 
-// 1. Pre-delivery lint
-const lint = lintTimeline(ir);
+// 1. Exact rational frame-rate conform (30fps -> 23.976fps) with zero A/V drift diagnostics
+const conformed = conformTimeline(ir, { targetFps: "1001/24000s" });
+console.log(conformed.diagnostics); // { maxAvDriftMs: 0, offGridAfter: 0, ... }
+
+// 2. Ripple-delete 3 seconds at 4.5s across video, audio, subtitles & markers
+const rippled = rippleTimeline(conformed.ir, { atSec: 4.5, deltaSec: -3 });
+
+// 3. Pre-delivery lint
+const lint = lintTimeline(rippled.ir);
 if (!lint.passed) console.error(lint.issues);
 
-// 2. Transform (conform to 24fps + vertical 9:16 fill + ripple gaps)
-const vertical = transformTimeline(ir, {
-  targetFps: "24",
+// 4. Transform (vertical 9:16 fill + ripple gaps)
+const vertical = transformTimeline(rippled.ir, {
   aspectRatio: "9:16",
   reframeMode: "fill",
   rippleGaps: true,
 });
 
-// 3. Convert to DaVinci Resolve FCPXML v1.10 with auto-synthesized Reel Names
+// 5. Convert to DaVinci Resolve FCPXML v1.10 with auto-synthesized Reel Names
 const converted = convertTimeline(vertical.ir, {
   to: "fcpxml",
   relinkDir: "./footage",
@@ -172,7 +196,7 @@ const converted = convertTimeline(vertical.ir, {
 });
 await writeSerializedOutput(converted.output, "./resolve-vertical.fcpxml");
 
-// 4. Cross-format visual git diff
+// 6. Cross-format visual git diff
 const { ir: edited } = readTimelineFile("./examples/sample-edited.fcpxml");
 const html = renderDiffHtml(diffTimelines(ir, edited));
 ```

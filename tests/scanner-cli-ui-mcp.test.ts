@@ -11,7 +11,7 @@ import { startUiServer } from "../src/ui/server.js";
 const SAMPLE_CAPCUT_DIR = resolve("examples/sample-capcut-draft");
 const SAMPLE_FCPXML = resolve("examples/sample-edited.fcpxml");
 
-describe("Local Draft Scanner, CLI v0.2.0, Cinema Studio Web UI & 9-Tool MCP Server", () => {
+describe("Local Draft Scanner, CLI v0.3.0, Cinema Studio Web UI & 11-Tool MCP Server", () => {
   it("scans plaintext, encrypted, and template.json-fallback CapCut draft folders", () => {
     const root = mkdtempSync(join(tmpdir(), "cutbridge-scan-"));
     try {
@@ -146,7 +146,7 @@ describe("Local Draft Scanner, CLI v0.2.0, Cinema Studio Web UI & 9-Tool MCP Ser
         version: string;
       };
       expect(health.ok).toBe(true);
-      expect(health.version).toBe("0.2.0");
+      expect(health.version).toBe("0.3.0");
 
       const pageHtml = await fetch(`${server.url}/`).then((r) => r.text());
       expect(pageHtml).toContain("CutBridge Studio");
@@ -229,11 +229,11 @@ describe("Local Draft Scanner, CLI v0.2.0, Cinema Studio Web UI & 9-Tool MCP Ser
     }
   });
 
-  it("handles MCP JSON-RPC 2.0 handshake and all 9 agent tools", async () => {
+  it("handles MCP JSON-RPC 2.0 handshake and all 11 agent tools", async () => {
     const init = await handleMcpMessage({ jsonrpc: "2.0", id: 1, method: "initialize" });
     const info = (init?.result as { serverInfo: { name: string; version: string } }).serverInfo;
     expect(info.name).toBe("cutbridge");
-    expect(info.version).toBe("0.2.0");
+    expect(info.version).toBe("0.3.0");
 
     const list = await handleMcpMessage({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     const tools = (list?.result as { tools: typeof CUTBRIDGE_MCP_TOOLS }).tools;
@@ -247,6 +247,8 @@ describe("Local Draft Scanner, CLI v0.2.0, Cinema Studio Web UI & 9-Tool MCP Ser
       "transform_timeline",
       "concat_timelines",
       "inject_subtitles",
+      "conform_timeline",
+      "ripple_timeline",
     ]);
 
     const callTool = async (id: number, name: string, args: Record<string, unknown>) => {
@@ -301,9 +303,45 @@ describe("Local Draft Scanner, CLI v0.2.0, Cinema Studio Web UI & 9-Tool MCP Ser
     });
     expect(inj.injectedCueCount).toBe(1);
     expect(String(inj.content)).toContain("MCP injected caption");
+
+    const conf = await callTool(12, "conform_timeline", {
+      inputPath: SAMPLE_FCPXML,
+      targetFps: "24",
+      targetFormat: "fcpxml",
+    });
+    expect((conf.targetFps as { frameDuration: string }).frameDuration).toBe("1/24s");
+    expect((conf.diagnostics as { maxAvDriftMs: number }).maxAvDriftMs).toBe(0);
+    expect(String(conf.content)).toContain('frameDuration="1/24s"');
+
+    const rip = await callTool(13, "ripple_timeline", {
+      inputPath: SAMPLE_FCPXML,
+      atSec: 5,
+      deltaSec: 2,
+      targetFormat: "fcpxml",
+    });
+    expect((rip.stats as { operation: string }).operation).toBe("insert-gap");
+    expect((rip.stats as { durationAfterSec: number }).durationAfterSec).toBeCloseTo(23, 2);
   });
 
-  it("speaks real stdio JSON-RPC 2.0 via spawned `node dist/cli.js mcp` across all 9 tools", async () => {
+  it("prints exact version 0.3.0 via `node dist/cli.js --version`", async () => {
+    const cliDist = resolve("dist/cli.js");
+    expect(existsSync(cliDist)).toBe(true);
+    const out = await new Promise<string>((resolvePromise, reject) => {
+      const child = spawn(process.execPath, [cliDist, "--version"], { stdio: ["ignore", "pipe", "pipe"] });
+      let buf = "";
+      child.stdout.on("data", (d: Buffer) => {
+        buf += d.toString("utf8");
+      });
+      child.on("error", reject);
+      child.on("close", (code) => {
+        if (code !== 0) reject(new Error(`Exited with ${code}`));
+        else resolvePromise(buf.trim());
+      });
+    });
+    expect(out).toBe("0.3.0");
+  });
+
+  it("speaks real stdio JSON-RPC 2.0 via spawned `node dist/cli.js mcp` across all 11 tools", async () => {
     const cliDist = resolve("dist/cli.js");
     expect(existsSync(cliDist)).toBe(true);
 
@@ -323,6 +361,24 @@ describe("Local Draft Scanner, CLI v0.2.0, Cinema Studio Web UI & 9-Tool MCP Ser
         params: {
           name: "concat_timelines",
           arguments: { inputPaths: [SAMPLE_CAPCUT_DIR, SAMPLE_FCPXML], targetFormat: "otio" },
+        },
+      },
+      {
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: {
+          name: "conform_timeline",
+          arguments: { inputPath: SAMPLE_FCPXML, targetFps: "1001/24000s", targetFormat: "fcpxml" },
+        },
+      },
+      {
+        jsonrpc: "2.0",
+        id: 6,
+        method: "tools/call",
+        params: {
+          name: "ripple_timeline",
+          arguments: { inputPath: SAMPLE_FCPXML, atSec: 4.5, deltaSec: -2, targetFormat: "fcpxml" },
         },
       },
     ];
@@ -352,12 +408,17 @@ describe("Local Draft Scanner, CLI v0.2.0, Cinema Studio Web UI & 9-Tool MCP Ser
       child.stdin.end();
     });
 
-    expect(responses.length).toBe(4);
-    expect((responses[0]!.result as { serverInfo: { name: string; version: string } }).serverInfo.version).toBe("0.2.0");
-    expect((responses[1]!.result as { tools: unknown[] }).tools.length).toBe(9);
+    expect(responses.length).toBe(6);
+    expect((responses[0]!.result as { serverInfo: { name: string; version: string } }).serverInfo.version).toBe("0.3.0");
+    expect((responses[1]!.result as { tools: unknown[] }).tools.length).toBe(11);
     const lintText = ((responses[2]!.result as { content: Array<{ text: string }> }).content[0]!).text;
     expect(JSON.parse(lintText).passed).toBe(true);
     const concatText = ((responses[3]!.result as { content: Array<{ text: string }> }).content[0]!).text;
     expect(JSON.parse(concatText).totalDurationSec).toBe(45);
+    const conformText = ((responses[4]!.result as { content: Array<{ text: string }> }).content[0]!).text;
+    expect(JSON.parse(conformText).targetFps.frameDuration).toBe("1001/24000s");
+    expect(JSON.parse(conformText).diagnostics.maxAvDriftMs).toBe(0);
+    const rippleText = ((responses[5]!.result as { content: Array<{ text: string }> }).content[0]!).text;
+    expect(JSON.parse(rippleText).stats.durationAfterSec).toBeCloseTo(19, 1);
   });
 });

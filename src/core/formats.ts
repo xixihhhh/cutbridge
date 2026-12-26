@@ -76,6 +76,31 @@ export function normalizeFormat(input: string): TimelineFormat {
   }
 }
 
+/** Infer a target `TimelineFormat` from an output file path extension (returns undefined if ambiguous). */
+export function inferFormatFromOutputPath(outPath?: string): TimelineFormat | undefined {
+  if (!outPath || !outPath.trim()) return undefined;
+  const lower = outPath.trim().toLowerCase();
+  const base = basename(lower);
+  const ext = extname(lower);
+  if (ext === ".fcpxml") return "fcpxml";
+  if (ext === ".xml") return "xmeml";
+  if (ext === ".otio") return "otio";
+  if (ext === ".edl") return "edl";
+  if (ext === ".srt") return "srt";
+  if (ext === ".vtt") return "vtt";
+  if (ext === ".ass" || ext === ".ssa") return "ass";
+  if (base === "draft_content.json" || base === "template.json" || base === "draft_info.json") {
+    return "capcut";
+  }
+  if (lower.endsWith(".shot-manifest.json") || (ext === ".json" && base.includes("manifest"))) {
+    return "manifest";
+  }
+  if (ext === ".json" && base.includes("draft")) {
+    return "capcut";
+  }
+  return undefined;
+}
+
 /** Detect timeline format from raw content and optional file path. */
 export function detectFormat(content: string, filePath?: string): TimelineFormat {
   const trimmed = content.replace(/^\uFEFF/, "").trim();

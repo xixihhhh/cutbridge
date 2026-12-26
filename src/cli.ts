@@ -4,6 +4,8 @@
  * Commands:
  *   cutbridge inspect <input> [--to <fmt>] [--check-media] [--json]
  *   cutbridge convert <input> --to <fmt> -o <output> [--relink <dir>] [--tc-offset <tc>] [--no-markers] [--json]
+ *   cutbridge conform <input> --fps <rate> [-o <out>] [--to <fmt>] [--drop-frame|--ndf] [--json]
+ *   cutbridge ripple <input> --at <sec> --delta <+sec|-sec> [-o <out>] [--to <fmt>] [--spanning split|extend] [--json]
  *   cutbridge diff <old> <new> [--html <out.html>] [--json] [--no-color]
  *   cutbridge lint <input> [--check-media] [--max-cps 25] [--min-sub-dur 0.6] [--strict] [--json]
  *   cutbridge transform <input> [--fps 30] [--aspect 9:16] [--reframe fill|letterbox] [--ripple-gaps] [--only video,subtitle] [--exclude bgm] [--to <fmt>] -o <out>
@@ -28,19 +30,26 @@ import {
   serializeSrt,
   serializeVtt,
 } from "./adapters/subtitles.js";
+import { conformTimeline, formatConformTerminal } from "./core/conform.js";
 import { diffTimelines, formatDiffTerminal, renderDiffHtml } from "./core/diff.js";
 import { auditConversionFidelity, type FidelityReport } from "./core/fidelity.js";
 import {
   type FormatAlias,
   convertTimeline,
+  inferFormatFromOutputPath,
   normalizeFormat,
   readTimelineFile,
   serializeTimeline,
   writeSerializedOutput,
 } from "./core/formats.js";
-import { computeTimelineDuration, getSubtitleClips } from "./core/ir.js";
+import { type TrackKind, computeTimelineDuration, getSubtitleClips } from "./core/ir.js";
 import { formatLintTerminal, lintTimeline } from "./core/linter.js";
 import { formatTimecode, frameRateToNumber, toSeconds } from "./core/rational.js";
+import {
+  type RippleSpanningMode,
+  formatRippleTerminal,
+  rippleTimeline,
+} from "./core/ripple.js";
 import { scanLocalDrafts } from "./core/scanner.js";
 import {
   type ReframeMode,
@@ -51,25 +60,27 @@ import {
 import { startMcpStdioServer } from "./mcp/server.js";
 import { startUiServer } from "./ui/server.js";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 
 const HELP_TEXT = `
-cutbridge v${VERSION} — Pandoc + git diff + Pre-Delivery Linter for Video Timelines
+cutbridge v${VERSION} — Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines
 
 Usage:
-  cutbridge inspect <input> [options]            Inspect tracks, clips, Reel Names & Fidelity Doctor
-  cutbridge convert <input> --to <fmt> -o <out>  Convert bidirectionally between NLE timeline formats
-  cutbridge diff <old> <new> [options]           Visual & terminal git diff across ANY two timelines
-  cutbridge lint <input> [options]               Pre-delivery NLE linter (flash gaps, overlaps, CPS, offline media)
-  cutbridge transform <input> [options]          Conform FPS, reframe aspect (fill/letterbox), ripple gaps, filter tracks
-  cutbridge concat <a..> -o <out> [options]      Merge multiple timelines end-to-end with exact timecode math
-  cutbridge batch <dir> --to <fmt> --out-dir <d> Batch-convert a directory of drafts/timelines with report
+  cutbridge inspect <input> [options]                    Inspect tracks, clips, Reel Names & Fidelity Doctor
+  cutbridge convert <input> --to <fmt> -o <out>          Convert bidirectionally between NLE timeline formats
+  cutbridge conform <input> --fps <rate> -o <out>        Exact rational frame-rate conform (zero A/V drift)
+  cutbridge ripple <input> --at <s> --delta <±s> -o <o>  Frame-accurate ripple gap insert (+s) or delete (-s)
+  cutbridge diff <old> <new> [options]                   Visual & terminal git diff across ANY two timelines
+  cutbridge lint <input> [options]                       Pre-delivery NLE linter (flash gaps, overlaps, CPS, offline media)
+  cutbridge transform <input> [options]                  Conform FPS, reframe aspect (fill/letterbox), ripple gaps, filter tracks
+  cutbridge concat <a..> -o <out> [options]              Merge multiple timelines end-to-end with exact timecode math
+  cutbridge batch <dir> --to <fmt> --out-dir <d>         Batch-convert a directory of drafts/timelines with report
   cutbridge subtitles <input> [--format srt|vtt|ass] [-o <out>]
   cutbridge inject-subs <timeline> <subs> [-o <out>] [--to <fmt>] [--mode replace|append]
   cutbridge markers export|import|list <input> [csv] [-o <out>] [--mode merge|replace]
-  cutbridge scan [dir] [--json]                  Auto-detect local CapCut / Jianying Desktop drafts
-  cutbridge ui [--port 7878] [--load <file>]     Launch local Cinema Grading Suite Timeline Studio
-  cutbridge mcp                                  Start built-in stdio MCP server (9 agent tools)
+  cutbridge scan [dir] [--json]                          Auto-detect local CapCut / Jianying Desktop drafts
+  cutbridge ui [--port 7878] [--load <file>]             Launch local Cinema Grading Suite Timeline Studio
+  cutbridge mcp                                          Start built-in stdio MCP server (11 agent tools)
 
 Supported Formats (--from / --to):
   capcut (jianying)   CapCut / Jianying Desktop draft folder (draft_content.json + draft_meta_info.json)
@@ -82,6 +93,8 @@ Supported Formats (--from / --to):
 
 Examples:
   cutbridge convert ./my-capcut-draft --to fcpxml -o ./resolve.fcpxml
+  cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --json
+  cutbridge ripple ./resolve.fcpxml --at 5.0 --delta -2.5 -o ./trimmed.fcpxml
   cutbridge lint ./resolve.fcpxml --check-media --strict
   cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps -o ./vertical.fcpxml
   cutbridge concat ./part1.fcpxml ./part2.fcpxml -o ./merged.fcpxml
@@ -112,7 +125,11 @@ function parseArgv(argv: string[]): ParsedArgs {
     "ripple-gaps",
     "lint",
     "no-recursive",
+    "drop-frame",
+    "ndf",
   ]);
+  const isNegativeNumericValue = (tok: string | undefined): boolean =>
+    Boolean(tok && /^-(?:\d|\.\d)/.test(tok));
 
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i]!;
@@ -126,7 +143,7 @@ function parseArgv(argv: string[]): ParsedArgs {
           flags[key] = true;
         } else {
           const next = argv[i + 1];
-          if (next && !next.startsWith("-")) {
+          if (next && (!next.startsWith("-") || isNegativeNumericValue(next))) {
             flags[key] = next;
             i++;
           } else {
@@ -149,7 +166,7 @@ function parseArgv(argv: string[]): ParsedArgs {
         flags[key] = true;
       } else {
         const next = argv[i + 1];
-        if (next && !next.startsWith("-")) {
+        if (next && (!next.startsWith("-") || isNegativeNumericValue(next))) {
           flags[key] = next;
           i++;
         } else {
@@ -216,18 +233,53 @@ function splitCsvFlag(val: string | boolean | undefined): string[] | undefined {
     .filter(Boolean);
 }
 
+function parseSecondsFlag(raw: string | boolean | undefined, flagName: string): number {
+  if (typeof raw !== "string" || !raw.trim()) {
+    throw new Error(`Missing required numeric flag --${flagName}`);
+  }
+  const cleaned = raw.trim().replace(/s$/i, "");
+  const val = Number(cleaned);
+  if (!Number.isFinite(val)) {
+    throw new Error(`Invalid numeric value for --${flagName}: "${raw}"`);
+  }
+  return val;
+}
+
+function expandRippleTrackFilter(tokens: string[] | undefined): TrackKind[] | undefined {
+  if (!tokens || tokens.length === 0) return undefined;
+  const out = new Set<TrackKind>();
+  for (const raw of tokens) {
+    const t = raw.trim().toLowerCase();
+    if (t === "video") out.add("video");
+    else if (t === "overlay" || t === "overlays") out.add("overlay");
+    else if (t === "audio") {
+      out.add("audio");
+      out.add("voiceover");
+      out.add("bgm");
+    } else if (t === "voiceover" || t === "vo") out.add("voiceover");
+    else if (t === "bgm" || t === "music") out.add("bgm");
+    else if (t === "subtitle" || t === "subtitles" || t === "captions") out.add("subtitle");
+    else {
+      throw new Error(
+        `Unknown track kind "${raw}". Supported: video, overlay, audio, voiceover, bgm, subtitle.`
+      );
+    }
+  }
+  return Array.from(out);
+}
+
 export async function runCli(argv: string[]): Promise<number> {
   const { positional, flags } = parseArgv(argv);
   const cmd = positional[0];
   const useColor = !flags["no-color"] && process.stdout.isTTY !== false;
 
-  if (!cmd || flags.help || cmd === "help") {
-    process.stdout.write(`${HELP_TEXT.trimStart()}\n`);
+  if (flags.version || cmd === "version") {
+    process.stdout.write(`${VERSION}\n`);
     return 0;
   }
 
-  if (flags.version || cmd === "version") {
-    process.stdout.write(`${VERSION}\n`);
+  if (!cmd || flags.help || cmd === "help") {
+    process.stdout.write(`${HELP_TEXT.trimStart()}\n`);
     return 0;
   }
 
@@ -355,6 +407,131 @@ export async function runCli(argv: string[]): Promise<number> {
             formatFidelityTerminal(result.report, useColor),
           ].join("\n") + "\n"
         );
+        return 0;
+      }
+
+      case "conform": {
+        const input = positional[1];
+        const fpsFlag = typeof flags.fps === "string" ? flags.fps : undefined;
+        if (!input || !fpsFlag) {
+          throw new Error(
+            "Usage: cutbridge conform <input> --fps <24|25|29.97|30|50|60|23.976|59.94|1001/24000s> [-o <out>] [--to <fmt>] [--drop-frame|--ndf] [--json]"
+          );
+        }
+        const { ir: sourceIr } = readTimelineFile(input, {
+          format: typeof flags.from === "string" ? (flags.from as FormatAlias) : undefined,
+        });
+        const dropFrameOverride = flags["drop-frame"]
+          ? true
+          : flags.ndf
+            ? false
+            : undefined;
+        const conformed = conformTimeline(sourceIr, {
+          targetFps: fpsFlag,
+          dropFrame: dropFrameOverride,
+        });
+
+        const outFlag = typeof flags.out === "string" ? flags.out : undefined;
+        const targetFmt = normalizeFormat(
+          typeof flags.to === "string"
+            ? flags.to
+            : inferFormatFromOutputPath(outFlag) ?? sourceIr.sourceFormat
+        );
+        const output = serializeTimeline(conformed.ir, targetFmt);
+        const fpsSlug = fpsFlag.replace(/[^0-9a-zA-Z.]+/g, "-");
+        const outPath = outFlag ?? inferDefaultOutputPath(input, targetFmt, `-${fpsSlug}fps`);
+        const written = await writeSerializedOutput(output, outPath);
+
+        if (flags.json) {
+          process.stdout.write(
+            `${JSON.stringify(
+              {
+                sourceFormat: sourceIr.sourceFormat,
+                targetFormat: targetFmt,
+                sourceFps: {
+                  num: conformed.sourceFps.num,
+                  den: conformed.sourceFps.den,
+                  decimal: Math.round(frameRateToNumber(conformed.sourceFps) * 1000) / 1000,
+                  frameDuration: conformed.sourceFrameDuration,
+                  dropFrame: Boolean(conformed.sourceFps.dropFrame),
+                },
+                targetFps: {
+                  num: conformed.targetFps.num,
+                  den: conformed.targetFps.den,
+                  decimal: Math.round(frameRateToNumber(conformed.targetFps) * 1000) / 1000,
+                  frameDuration: conformed.targetFrameDuration,
+                  dropFrame: Boolean(conformed.targetFps.dropFrame),
+                },
+                diagnostics: conformed.diagnostics,
+                writtenFiles: written,
+              },
+              null,
+              2
+            )}\n`
+          );
+          return 0;
+        }
+
+        process.stdout.write(`${formatConformTerminal(conformed, targetFmt, written)}\n`);
+        return 0;
+      }
+
+      case "ripple": {
+        const input = positional[1];
+        if (!input || flags.at === undefined || flags.delta === undefined) {
+          throw new Error(
+            "Usage: cutbridge ripple <input> --at <sec> --delta <+sec|-sec> [-o <out>] [--to <fmt>] [--spanning split|extend] [--tracks video,audio,subtitle] [--json]"
+          );
+        }
+        const atSec = parseSecondsFlag(flags.at, "at");
+        const deltaSec = parseSecondsFlag(flags.delta, "delta");
+        const spanningMode: RippleSpanningMode =
+          flags.spanning === "extend"
+            ? "extend"
+            : flags.spanning === undefined || flags.spanning === "split"
+              ? "split"
+              : (() => {
+                  throw new Error(`Invalid --spanning value "${String(flags.spanning)}". Expected "split" or "extend".`);
+                })();
+        const tracks = expandRippleTrackFilter(splitCsvFlag(flags.tracks));
+
+        const { ir: sourceIr } = readTimelineFile(input, {
+          format: typeof flags.from === "string" ? (flags.from as FormatAlias) : undefined,
+        });
+        const rippled = rippleTimeline(sourceIr, {
+          atSec,
+          deltaSec,
+          spanningMode,
+          tracks,
+        });
+
+        const outFlag = typeof flags.out === "string" ? flags.out : undefined;
+        const targetFmt = normalizeFormat(
+          typeof flags.to === "string"
+            ? flags.to
+            : inferFormatFromOutputPath(outFlag) ?? sourceIr.sourceFormat
+        );
+        const output = serializeTimeline(rippled.ir, targetFmt);
+        const outPath = outFlag ?? inferDefaultOutputPath(input, targetFmt, "-rippled");
+        const written = await writeSerializedOutput(output, outPath);
+
+        if (flags.json) {
+          process.stdout.write(
+            `${JSON.stringify(
+              {
+                sourceFormat: sourceIr.sourceFormat,
+                targetFormat: targetFmt,
+                stats: rippled.stats,
+                writtenFiles: written,
+              },
+              null,
+              2
+            )}\n`
+          );
+          return 0;
+        }
+
+        process.stdout.write(`${formatRippleTerminal(rippled, targetFmt, written)}\n`);
         return 0;
       }
 

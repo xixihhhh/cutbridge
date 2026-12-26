@@ -42,10 +42,12 @@ jobs:
       - name: Run test suite
         run: npm test
 
-      - name: CLI v0.2.0 multi-format round-trip & pipeline smoke
+      - name: CLI v0.3.0 multi-format round-trip, conform, ripple & pipeline smoke
         shell: bash
         run: |
           SMOKE_DIR=$(node -e "const fs=require('fs'),os=require('os'),path=require('path');const d=path.join(os.tmpdir(),'cutbridge-smoke');fs.mkdirSync(d,{recursive:true});console.log(d.replace(/\\\\/g,'/'));")
+          VER=$(node dist/cli.js --version)
+          test "$VER" = "0.3.0"
           node dist/cli.js inspect examples/sample-capcut-draft --to fcpxml
           node dist/cli.js lint examples/sample-capcut-draft --no-color
           node dist/cli.js convert examples/sample-capcut-draft --to fcpxml -o "$SMOKE_DIR/step1.fcpxml"
@@ -54,6 +56,10 @@ jobs:
           node dist/cli.js convert "$SMOKE_DIR/step3.otio" --to manifest -o "$SMOKE_DIR/step4.shot-manifest.json"
           node dist/cli.js convert "$SMOKE_DIR/step4.shot-manifest.json" --to capcut -o "$SMOKE_DIR/step5-draft"
           node dist/cli.js convert "$SMOKE_DIR/step1.fcpxml" --to edl -o "$SMOKE_DIR/step6.edl"
+          node dist/cli.js conform "$SMOKE_DIR/step1.fcpxml" --fps 24 -o "$SMOKE_DIR/step6b-24p.fcpxml" --json
+          node dist/cli.js conform "$SMOKE_DIR/step6b-24p.fcpxml" --fps 29.97 -o "$SMOKE_DIR/step6c-2997.xml" --json
+          node dist/cli.js ripple "$SMOKE_DIR/step1.fcpxml" --at 5 --delta +2.5 -o "$SMOKE_DIR/step6d-gap.fcpxml" --json
+          node dist/cli.js ripple "$SMOKE_DIR/step6d-gap.fcpxml" --at 5 --delta -2.5 -o "$SMOKE_DIR/step6e-del.fcpxml" --json
           node dist/cli.js transform "$SMOKE_DIR/step1.fcpxml" --fps 24 --aspect 9:16 --reframe fill --ripple-gaps -o "$SMOKE_DIR/step7-vertical.fcpxml"
           node dist/cli.js concat examples/sample-capcut-draft examples/sample-edited.fcpxml --to fcpxml -o "$SMOKE_DIR/step8-concat.fcpxml"
           node dist/cli.js subtitles examples/sample-capcut-draft -o "$SMOKE_DIR/captions.srt"
@@ -61,4 +67,4 @@ jobs:
           node dist/cli.js inject-subs examples/sample-edited.fcpxml "$SMOKE_DIR/captions.ass" --to fcpxml -o "$SMOKE_DIR/step9-subbed.fcpxml"
           node dist/cli.js markers export examples/sample-edited.fcpxml -o "$SMOKE_DIR/markers.csv"
           node dist/cli.js diff examples/sample-capcut-draft examples/sample-edited.fcpxml --html "$SMOKE_DIR/diff.html" --no-color
-          node -e "const fs=require('fs'),p=require('path'),d=process.argv[1];for(const f of ['step5-draft/draft_content.json','step5-draft/draft_meta_info.json','step7-vertical.fcpxml','step8-concat.fcpxml','step9-subbed.fcpxml','diff.html','captions.srt','captions.ass','markers.csv']){const s=fs.statSync(p.join(d,f));if(s.size<=0)throw new Error('Empty '+f);}" "$SMOKE_DIR"
+          node -e "const fs=require('fs'),p=require('path'),d=process.argv[1];for(const f of ['step5-draft/draft_content.json','step5-draft/draft_meta_info.json','step6b-24p.fcpxml','step6c-2997.xml','step6d-gap.fcpxml','step6e-del.fcpxml','step7-vertical.fcpxml','step8-concat.fcpxml','step9-subbed.fcpxml','diff.html','captions.srt','captions.ass','markers.csv']){const s=fs.statSync(p.join(d,f));if(s.size<=0)throw new Error('Empty '+f);}" "$SMOKE_DIR"

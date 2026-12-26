@@ -7,6 +7,8 @@ export * from "./core/ir.js";
 export * from "./core/xml.js";
 export * from "./core/fidelity.js";
 export * from "./core/linter.js";
+export * from "./core/conform.js";
+export * from "./core/ripple.js";
 export * from "./core/transform.js";
 export * from "./core/relink.js";
 export * from "./core/diff.js";

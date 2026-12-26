@@ -443,6 +443,25 @@ export function parseXmeml(xmlSource: string, opts?: { name?: string }): Timelin
       });
     }
 
+    // Attach any <transitionitem> elements on this video track to adjacent clips
+    for (const trEl of findChildren(trackEl, "transitionitem")) {
+      const startF = Number(childText(trEl, "start") ?? "0");
+      const endF = Number(childText(trEl, "end") ?? "0");
+      if (endF <= startF) continue;
+      const effEl = findChild(trEl, "effect");
+      const transType = childText(effEl, "name") || childText(effEl, "effectid") || "Cross Dissolve";
+      const transObj = { type: transType, duration: fromFrames(endF - startF, fps) };
+      const cutFrame = Math.round((startF + endF) / 2);
+      for (const c of clips) {
+        if (Math.abs(toFrames(c.timelineOut, fps) - cutFrame) <= 1) {
+          c.transitionOut = transObj;
+        }
+        if (Math.abs(toFrames(c.timelineIn, fps) - cutFrame) <= 1) {
+          c.transitionIn = transObj;
+        }
+      }
+    }
+
     const kind: TrackKind = vIdx === 0 ? "video" : "overlay";
     tracks.push({
       id: `v${vIdx + 1}`,
@@ -813,24 +832,49 @@ export function serializeXmeml(ir: TimelineIR): string {
 
   for (const track of ir.tracks) {
     if (track.kind === "video" || track.kind === "overlay") {
-      const items = track.clips.map((clip) => {
+      const items: XmlElement[] = [];
+      for (const clip of track.clips) {
         const startF = toFrames(clip.timelineIn, fps);
         const endF = toFrames(clip.timelineOut, fps);
         const inF = toFrames(clip.sourceIn, fps);
         const outF = Math.max(inF + 1, toFrames(clip.sourceOut, fps));
-        return el("clipitem", { id: `clipitem-${clipIdSeq++}` }, [
-          el("name", {}, clip.name),
-          el("enabled", {}, clip.enabled ? "TRUE" : "FALSE"),
-          el("duration", {}, String(Math.max(1, outF - inF))),
-          buildRateEl(fps),
-          el("start", {}, String(startF)),
-          el("end", {}, String(endF)),
-          el("in", {}, String(inF)),
-          el("out", {}, String(outF)),
-          buildFileEl(clip, false),
-          ...buildClipFilters(clip, false, inF),
-        ]);
-      });
+        items.push(
+          el("clipitem", { id: `clipitem-${clipIdSeq++}` }, [
+            el("name", {}, clip.name),
+            el("enabled", {}, clip.enabled ? "TRUE" : "FALSE"),
+            el("duration", {}, String(Math.max(1, outF - inF))),
+            buildRateEl(fps),
+            el("start", {}, String(startF)),
+            el("end", {}, String(endF)),
+            el("in", {}, String(inF)),
+            el("out", {}, String(outF)),
+            buildFileEl(clip, false),
+            ...buildClipFilters(clip, false, inF),
+          ])
+        );
+        if (clip.transitionOut && compareRational(clip.transitionOut.duration, zeroTime(fps.num)) > 0) {
+          const durF = Math.max(1, toFrames(clip.transitionOut.duration, fps));
+          const halfLeft = Math.floor(durF / 2);
+          const tStart = Math.max(0, endF - halfLeft);
+          const tEnd = tStart + durF;
+          const trName = clip.transitionOut.type || "Cross Dissolve";
+          items.push(
+            el("transitionitem", {}, [
+              el("start", {}, String(tStart)),
+              el("end", {}, String(tEnd)),
+              el("alignment", {}, "center"),
+              buildRateEl(fps),
+              el("effect", {}, [
+                el("name", {}, trName),
+                el("effectid", {}, trName),
+                el("effectcategory", {}, "Dissolve"),
+                el("effecttype", {}, "transition"),
+                el("mediatype", {}, "video"),
+              ]),
+            ])
+          );
+        }
+      }
       videoTrackEls.push(el("track", {}, items));
     } else if (track.kind === "subtitle") {
       const items = track.clips

@@ -18,6 +18,7 @@ import {
   dimensionsFromAspectRatio,
   normalizeTimelineIR,
 } from "./ir.js";
+import { conformTimeline } from "./conform.js";
 import {
   type FrameRate,
   type RationalTime,
@@ -25,10 +26,8 @@ import {
   compareRational,
   formatTimecode,
   frameRateToNumber,
-  fromFrames,
   fromSeconds,
   parseFrameRateString,
-  snapToFrame,
   subRational,
   toSeconds,
   zeroTime,
@@ -135,74 +134,21 @@ export function transformTimeline(sourceIr: TimelineIR, opts: TransformOptions):
     }
   }
 
-  // 2. Frame rate conform
+  // 2. Frame rate conform (delegated to exact Conform Engine)
+  let working = out;
   if (opts.targetFps) {
-    const nextFps =
-      typeof opts.targetFps === "string" ? parseFrameRateString(opts.targetFps) : { ...opts.targetFps };
-    const oneFrame = fromFrames(1, nextFps);
-    const oldFpsNum = frameRateToNumber(out.fps);
-    const newFpsNum = frameRateToNumber(nextFps);
-
-    for (const track of out.tracks) {
-      track.clips.sort((a, b) => compareRational(a.timelineIn, b.timelineIn));
-      for (let i = 0; i < track.clips.length; i++) {
-        const clip = track.clips[i]!;
-        let nextIn = snapToFrame(clip.timelineIn, nextFps);
-        let nextOut = snapToFrame(clip.timelineOut, nextFps);
-
-        // Preserve seamless cuts between adjacent clips when snapping frame grids
-        if (i > 0) {
-          const prev = track.clips[i - 1]!;
-          const origGapSec = toSeconds(subRational(clip.timelineIn, prev.timelineOut));
-          if (Math.abs(origGapSec) < 0.002) {
-            nextIn = prev.timelineOut;
-          }
-        }
-        if (compareRational(nextOut, nextIn) <= 0) {
-          nextOut = addRational(nextIn, oneFrame);
-        }
-
-        clip.timelineIn = nextIn;
-        clip.timelineOut = nextOut;
-        clip.sourceIn = snapToFrame(clip.sourceIn, nextFps);
-        clip.sourceOut = snapToFrame(clip.sourceOut, nextFps);
-        if (compareRational(clip.sourceOut, clip.sourceIn) <= 0) {
-          clip.sourceOut = addRational(clip.sourceIn, oneFrame);
-        }
-
-        if (clip.keyframes) {
-          for (const kfs of Object.values(clip.keyframes)) {
-            if (!Array.isArray(kfs)) continue;
-            for (const kf of kfs) {
-              kf.offset = snapToFrame(kf.offset, nextFps);
-            }
-          }
-        }
-        if (clip.audioFade?.fadeIn) {
-          clip.audioFade.fadeIn = snapToFrame(clip.audioFade.fadeIn, nextFps);
-        }
-        if (clip.audioFade?.fadeOut) {
-          clip.audioFade.fadeOut = snapToFrame(clip.audioFade.fadeOut, nextFps);
-        }
-      }
-    }
-
-    for (const m of out.markers) {
-      m.time = snapToFrame(m.time, nextFps);
-      if (m.duration) m.duration = snapToFrame(m.duration, nextFps);
-    }
-
-    out.fps = nextFps;
+    const conformed = conformTimeline(working, { targetFps: opts.targetFps });
+    working = conformed.ir;
     changes.push(
-      `Conformed frame rate: ${round3(oldFpsNum)} fps → ${round3(newFpsNum)} fps (${nextFps.num}/${nextFps.den})`
+      `Conformed frame rate: ${round3(frameRateToNumber(conformed.sourceFps))} fps → ${round3(frameRateToNumber(conformed.targetFps))} fps (${conformed.targetFps.num}/${conformed.targetFps.den})`
     );
   }
 
   // 3. Aspect ratio reframe (16:9 -> 9:16 fill or letterbox)
   if (opts.aspectRatio) {
     const mode: ReframeMode = opts.reframeMode ?? "fill";
-    const oldW = out.width || 1920;
-    const oldH = out.height || 1080;
+    const oldW = working.width || 1920;
+    const oldH = working.height || 1080;
     const { width: newW, height: newH } = parseDimensions(opts.aspectRatio);
     const oldRatio = oldW / oldH;
     const newRatio = newW / newH;
@@ -213,7 +159,7 @@ export function transformTimeline(sourceIr: TimelineIR, opts: TransformOptions):
           ? 1
           : Math.max(oldRatio / newRatio, newRatio / oldRatio);
 
-      for (const track of out.tracks) {
+      for (const track of working.tracks) {
         if (track.kind === "video" || track.kind === "overlay") {
           for (const clip of track.clips) {
             const base = clip.transform ?? { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 };
@@ -236,10 +182,10 @@ export function transformTimeline(sourceIr: TimelineIR, opts: TransformOptions):
         }
       }
 
-      out.width = newW;
-      out.height = newH;
-      out.metadata = {
-        ...(out.metadata ?? {}),
+      working.width = newW;
+      working.height = newH;
+      working.metadata = {
+        ...(working.metadata ?? {}),
         reframeMode: mode,
         reframedFrom: computeAspectRatio(oldW, oldH),
       };
@@ -253,10 +199,10 @@ export function transformTimeline(sourceIr: TimelineIR, opts: TransformOptions):
   let gapsRemovedCount = 0;
   let gapsRemovedSec = 0;
   if (opts.rippleGaps) {
-    const zero = zeroTime(out.fps.num);
+    const zero = zeroTime(working.fps.num);
     const primaryVideo =
-      out.tracks.find((t) => t.kind === "video" && t.index === 0) ??
-      out.tracks.find((t) => t.kind === "video");
+      working.tracks.find((t) => t.kind === "video" && t.index === 0) ??
+      working.tracks.find((t) => t.kind === "video");
 
     if (primaryVideo && primaryVideo.clips.length > 0) {
       primaryVideo.clips.sort((a, b) => compareRational(a.timelineIn, b.timelineIn));
@@ -291,7 +237,7 @@ export function transformTimeline(sourceIr: TimelineIR, opts: TransformOptions):
           return compareRational(shifted, zero) < 0 ? zero : shifted;
         };
 
-        for (const track of out.tracks) {
+        for (const track of working.tracks) {
           for (const clip of track.clips) {
             const origDur = subRational(clip.timelineOut, clip.timelineIn);
             if (track === primaryVideo) {
@@ -307,7 +253,7 @@ export function transformTimeline(sourceIr: TimelineIR, opts: TransformOptions):
           }
         }
 
-        for (const m of out.markers) {
+        for (const m of working.markers) {
           m.time = shiftTime(m.time);
         }
 
@@ -317,7 +263,7 @@ export function transformTimeline(sourceIr: TimelineIR, opts: TransformOptions):
       }
     } else {
       // Fallback for non-video timelines: close gaps independently per track
-      for (const track of out.tracks) {
+      for (const track of working.tracks) {
         track.clips.sort((a, b) => compareRational(a.timelineIn, b.timelineIn));
         let cursor = zero;
         for (const clip of track.clips) {
@@ -340,7 +286,7 @@ export function transformTimeline(sourceIr: TimelineIR, opts: TransformOptions):
     }
   }
 
-  const normalized = normalizeTimelineIR(out);
+  const normalized = normalizeTimelineIR(working);
   return {
     ir: normalized,
     changes,

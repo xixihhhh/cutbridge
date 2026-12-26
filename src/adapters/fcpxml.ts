@@ -1091,6 +1091,22 @@ export function serializeFcpxml(ir: TimelineIR): string {
         anchorStart = srcIn;
         anchorTimelineIn = tlIn;
       }
+      if (clip.transitionOut && compareRational(clip.transitionOut.duration, zeroTime(fps.num)) > 0) {
+        const transDurRaw = snapToFrame(clip.transitionOut.duration, fps);
+        const transDur =
+          compareRational(transDurRaw, zeroTime(fps.num)) > 0 ? transDurRaw : fromFrames(1, fps);
+        const halfDur = snapToFrame(scaleRational(transDur, 0.5), fps);
+        const rawOffset = subRational(tlOut, halfDur);
+        const transOffset =
+          compareRational(rawOffset, zeroTime(fps.num)) >= 0 ? rawOffset : zeroTime(fps.num);
+        spineNodes.push(
+          el("transition", {
+            name: clip.transitionOut.type || "Cross Dissolve",
+            offset: formatFcpxmlTime(transOffset, fps),
+            duration: formatFcpxmlTime(transDur, fps),
+          })
+        );
+      }
       cursor = tlOut;
     }
   } else {

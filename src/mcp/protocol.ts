@@ -1,7 +1,7 @@
 /**
  * Zero-dependency stdio MCP JSON-RPC 2.0 protocol layer (`cutbridge mcp`).
  *
- * Exposes 9 composable NLE timeline tools for AI video agents (Claude Code, Codex,
+ * Exposes 11 composable NLE timeline tools for AI video agents (Claude Code, Codex,
  * Cursor, OpenClaw, HotClip/ClipForge/Dramake pipelines):
  * 1. `inspect_timeline`
  * 2. `convert_timeline`
@@ -12,6 +12,8 @@
  * 7. `transform_timeline`
  * 8. `concat_timelines`
  * 9. `inject_subtitles`
+ * 10. `conform_timeline`
+ * 11. `ripple_timeline`
  */
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
@@ -24,25 +26,28 @@ import {
   serializeSrt,
   serializeVtt,
 } from "../adapters/subtitles.js";
+import { conformTimeline } from "../core/conform.js";
 import { diffTimelines, renderDiffHtml } from "../core/diff.js";
 import { auditConversionFidelity } from "../core/fidelity.js";
 import {
   type FormatAlias,
   convertTimeline,
+  inferFormatFromOutputPath,
   normalizeFormat,
   parseTimelineString,
   readTimelineFile,
   serializeTimeline,
   writeSerializedOutput,
 } from "../core/formats.js";
-import { computeTimelineDuration, getSubtitleClips } from "../core/ir.js";
+import { type TrackKind, computeTimelineDuration, getSubtitleClips } from "../core/ir.js";
 import { lintTimeline } from "../core/linter.js";
 import { formatTimecode, frameRateToNumber, toSeconds } from "../core/rational.js";
+import { type RippleSpanningMode, rippleTimeline } from "../core/ripple.js";
 import { scanLocalDrafts } from "../core/scanner.js";
 import { type ReframeMode, concatTimelines, transformTimeline } from "../core/transform.js";
 
 export const MCP_PROTOCOL_VERSION = "2024-11-05";
-export const MCP_SERVER_VERSION = "0.2.0";
+export const MCP_SERVER_VERSION = "0.3.0";
 
 export interface JsonRpcRequest {
   jsonrpc?: string;
@@ -372,6 +377,98 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
       },
     },
   },
+  {
+    name: "conform_timeline",
+    description:
+      "Conform any NLE timeline's frame rate (23.976, 24, 25, 29.97, 30, 50, 59.94, 60, or rational FCPXML durations like '1001/24000s', '1001/30000s', '1001/60000s') with exact frame-grid quantization across clips, keyframes, transitions, markers, subtitles, and assets — guaranteeing zero A/V drift and returning structured drift diagnostics.",
+    inputSchema: {
+      type: "object",
+      required: ["targetFps"],
+      properties: {
+        inputPath: {
+          type: "string",
+          description: "Path to input timeline file or CapCut/Jianying draft folder.",
+        },
+        content: {
+          type: "string",
+          description: "Optional raw timeline content string (alternative to inputPath).",
+        },
+        sourceFormat: {
+          type: "string",
+          description: "Optional explicit input format.",
+        },
+        targetFps: {
+          type: "string",
+          description: "Target frame rate (e.g. '24', '25', '29.97', '30', '50', '60', '23.976', '59.94', '1001/24000s').",
+        },
+        dropFrame: {
+          type: "boolean",
+          description: "Optional SMPTE drop-frame override (valid for 29.97 and 59.94 fps).",
+        },
+        targetFormat: {
+          type: "string",
+          description: "Optional output format (auto-detected from outputPath extension if omitted, else source format).",
+        },
+        outputPath: {
+          type: "string",
+          description: "Optional path to write conformed timeline. When omitted, returns serialized content inline.",
+        },
+      },
+    },
+  },
+  {
+    name: "ripple_timeline",
+    description:
+      "Perform a frame-accurate timeline ripple edit across video, overlay, audio, voiceover, BGM, subtitle, and marker tracks. Positive deltaSec inserts a gap at atSec (cleanly splitting spanning clips by default); negative deltaSec ripple-deletes [atSec, atSec + |deltaSec|] (trimming/splitting spanning clips, dropping fully-covered clips, keeping tracks contiguous and >= 0).",
+    inputSchema: {
+      type: "object",
+      required: ["atSec", "deltaSec"],
+      properties: {
+        inputPath: {
+          type: "string",
+          description: "Path to input timeline file or CapCut/Jianying draft folder.",
+        },
+        content: {
+          type: "string",
+          description: "Optional raw timeline content string (alternative to inputPath).",
+        },
+        sourceFormat: {
+          type: "string",
+          description: "Optional explicit input format.",
+        },
+        atSec: {
+          type: "number",
+          minimum: 0,
+          description: "Ripple edit position in seconds (>= 0).",
+        },
+        deltaSec: {
+          type: "number",
+          description: "Signed ripple delta in seconds (> 0 inserts gap; < 0 ripple-deletes [atSec, atSec + |deltaSec|]).",
+        },
+        spanningMode: {
+          type: "string",
+          enum: ["split", "extend"],
+          description: "How to handle clips spanning atSec when deltaSec > 0 (default: 'split').",
+        },
+        tracks: {
+          type: "array",
+          items: {
+            type: "string",
+            enum: ["video", "overlay", "audio", "voiceover", "bgm", "subtitle"],
+          },
+          description: "Optional subset of track kinds to ripple (defaults to all tracks).",
+        },
+        targetFormat: {
+          type: "string",
+          description: "Optional output format (auto-detected from outputPath extension if omitted, else source format).",
+        },
+        outputPath: {
+          type: "string",
+          description: "Optional path to write rippled timeline. When omitted, returns serialized content inline.",
+        },
+      },
+    },
+  },
 ];
 
 export async function executeCutBridgeTool(
@@ -691,6 +788,153 @@ export async function executeCutBridgeTool(
           mode,
           injectedCueCount: getSubtitleClips(updatedIr).length,
           targetFormat,
+          writtenFiles,
+          ...(writtenFiles ? {} : { content: output.content }),
+        },
+        null,
+        2
+      );
+    }
+
+    case "conform_timeline": {
+      const inputPath = typeof args.inputPath === "string" ? args.inputPath : undefined;
+      const content = typeof args.content === "string" ? args.content : undefined;
+      const sourceFormat =
+        typeof args.sourceFormat === "string" ? (args.sourceFormat as FormatAlias) : undefined;
+      const rawTargetFps =
+        typeof args.targetFps === "string"
+          ? args.targetFps.trim()
+          : typeof args.targetFps === "number" && Number.isFinite(args.targetFps)
+            ? String(args.targetFps)
+            : "";
+      if (!rawTargetFps) {
+        throw new Error("conform_timeline requires targetFps (e.g. '24', '25', '29.97', '30', '50', '60', '1001/24000s')");
+      }
+
+      const sourceIr = inputPath
+        ? readTimelineFile(inputPath, { format: sourceFormat }).ir
+        : content
+          ? parseTimelineString(content, { format: sourceFormat })
+          : (() => {
+              throw new Error("conform_timeline requires either inputPath or content");
+            })();
+
+      const dropFrame = typeof args.dropFrame === "boolean" ? args.dropFrame : undefined;
+      const conformed = conformTimeline(sourceIr, { targetFps: rawTargetFps, dropFrame });
+
+      const outPath = typeof args.outputPath === "string" && args.outputPath.trim() ? args.outputPath : undefined;
+      const targetFormat = normalizeFormat(
+        typeof args.targetFormat === "string"
+          ? args.targetFormat
+          : inferFormatFromOutputPath(outPath) ?? sourceIr.sourceFormat
+      );
+      const output = serializeTimeline(conformed.ir, targetFormat);
+
+      let writtenFiles: string[] | undefined;
+      if (outPath) {
+        writtenFiles = await writeSerializedOutput(output, outPath);
+      }
+
+      return JSON.stringify(
+        {
+          sourceFormat: sourceIr.sourceFormat,
+          targetFormat,
+          sourceFps: {
+            num: conformed.sourceFps.num,
+            den: conformed.sourceFps.den,
+            decimal: Math.round(frameRateToNumber(conformed.sourceFps) * 1000) / 1000,
+            frameDuration: conformed.sourceFrameDuration,
+            dropFrame: Boolean(conformed.sourceFps.dropFrame),
+          },
+          targetFps: {
+            num: conformed.targetFps.num,
+            den: conformed.targetFps.den,
+            decimal: Math.round(frameRateToNumber(conformed.targetFps) * 1000) / 1000,
+            frameDuration: conformed.targetFrameDuration,
+            dropFrame: Boolean(conformed.targetFps.dropFrame),
+          },
+          diagnostics: conformed.diagnostics,
+          writtenFiles,
+          ...(writtenFiles ? {} : { content: output.content }),
+        },
+        null,
+        2
+      );
+    }
+
+    case "ripple_timeline": {
+      const inputPath = typeof args.inputPath === "string" ? args.inputPath : undefined;
+      const content = typeof args.content === "string" ? args.content : undefined;
+      const sourceFormat =
+        typeof args.sourceFormat === "string" ? (args.sourceFormat as FormatAlias) : undefined;
+
+      const atSec = typeof args.atSec === "number" ? args.atSec : Number.NaN;
+      const deltaSec = typeof args.deltaSec === "number" ? args.deltaSec : Number.NaN;
+      if (!Number.isFinite(atSec) || atSec < 0) {
+        throw new Error("ripple_timeline requires finite numeric atSec >= 0");
+      }
+      if (!Number.isFinite(deltaSec)) {
+        throw new Error("ripple_timeline requires finite numeric deltaSec");
+      }
+
+      const spanningMode: RippleSpanningMode =
+        args.spanningMode === undefined || args.spanningMode === "split"
+          ? "split"
+          : args.spanningMode === "extend"
+            ? "extend"
+            : (() => {
+                throw new Error(`Invalid spanningMode "${String(args.spanningMode)}". Expected "split" or "extend".`);
+              })();
+
+      const allowedKinds = new Set<TrackKind>(["video", "overlay", "audio", "voiceover", "bgm", "subtitle"]);
+      let tracks: TrackKind[] | undefined;
+      if (args.tracks !== undefined) {
+        if (!Array.isArray(args.tracks)) {
+          throw new Error("ripple_timeline tracks must be an array of track kinds");
+        }
+        const parsedTracks: TrackKind[] = [];
+        for (const item of args.tracks) {
+          if (typeof item !== "string" || !allowedKinds.has(item as TrackKind)) {
+            throw new Error(`Invalid track kind "${String(item)}". Expected one of: video, overlay, audio, voiceover, bgm, subtitle.`);
+          }
+          parsedTracks.push(item as TrackKind);
+        }
+        tracks = parsedTracks;
+      }
+
+      const sourceIr = inputPath
+        ? readTimelineFile(inputPath, { format: sourceFormat }).ir
+        : content
+          ? parseTimelineString(content, { format: sourceFormat })
+          : (() => {
+              throw new Error("ripple_timeline requires either inputPath or content");
+            })();
+
+      const rippled = rippleTimeline(sourceIr, {
+        atSec,
+        deltaSec,
+        spanningMode,
+        tracks,
+      });
+
+      const outPath = typeof args.outputPath === "string" && args.outputPath.trim() ? args.outputPath : undefined;
+      const targetFormat = normalizeFormat(
+        typeof args.targetFormat === "string"
+          ? args.targetFormat
+          : inferFormatFromOutputPath(outPath) ?? sourceIr.sourceFormat
+      );
+      const output = serializeTimeline(rippled.ir, targetFormat);
+
+      let writtenFiles: string[] | undefined;
+      if (outPath) {
+        writtenFiles = await writeSerializedOutput(output, outPath);
+      }
+
+      return JSON.stringify(
+        {
+          sourceFormat: sourceIr.sourceFormat,
+          targetFormat,
+          stats: rippled.stats,
           writtenFiles,
           ...(writtenFiles ? {} : { content: output.content }),
         },

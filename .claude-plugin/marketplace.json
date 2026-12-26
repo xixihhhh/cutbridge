@@ -5,8 +5,8 @@
     "url": "https://github.com/xixihhhh/cutbridge"
   },
   "metadata": {
-    "description": "Pandoc + git diff + Pre-Delivery Linter for Video Timelines — bidirectional NLE converter (CapCut/Jianying, DaVinci Resolve FCPXML v1.10, Premiere xmeml, OTIO, CMX3600 EDL, shot-manifest v1.0, SRT/VTT/ASS), keyframes/fades/Reel Names, programmatic transform/concat/batch, visual diff & 9-tool local MCP server.",
-    "version": "0.2.0",
+    "description": "Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines — bidirectional NLE converter (CapCut/Jianying, DaVinci Resolve FCPXML v1.10, Premiere xmeml, OTIO, CMX3600 EDL, shot-manifest v1.0, SRT/VTT/ASS), exact frame-rate conform, ripple edit, keyframes/fades/Reel Names, programmatic transform/concat/batch, visual diff & 11-tool local MCP server.",
+    "version": "0.3.0",
     "homepage": "https://xixihhhh.github.io/cutbridge/",
     "repository": "https://github.com/xixihhhh/cutbridge",
     "license": "MIT"
@@ -14,8 +14,8 @@
   "plugins": [
     {
       "name": "cutbridge",
-      "description": "Escape CapCut / Jianying Pro paywalls in 3 seconds & bridge AI video agents to every NLE. Bidirectional conversion with keyframes/fades/Resolve Reel Names, Pre-Delivery Linter, programmatic transform/concat/batch, ASS/SRT/VTT injection, Resolve Marker CSV, visual git diff, and 9 local MCP tools.",
-      "version": "0.2.0",
+      "description": "Escape CapCut / Jianying Pro paywalls in 3 seconds & bridge AI video agents to every NLE. Bidirectional conversion with keyframes/fades/Resolve Reel Names, exact Frame-Rate Conform, Timeline Ripple Edit, Pre-Delivery Linter, programmatic transform/concat/batch, ASS/SRT/VTT injection, Resolve Marker CSV, visual git diff, and 11 local MCP tools.",
+      "version": "0.3.0",
       "source": "./",
       "skills": ["./skills/cutbridge"],
       "mcpServers": {
@@ -23,7 +23,9 @@
           "command": "npx",
           "args": [
             "-y",
-            "https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz",
+            "--package",
+            "https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz",
+            "cutbridge",
             "mcp"
           ]
         }

@@ -413,11 +413,20 @@ export function parseAssTime(raw: string): RationalTime {
   return simplifyRational({ value: totalCs, rate: 100 });
 }
 
-/** Parse a user-provided FPS string (e.g. "29.97", "24", "24000/1001", "29.97ndf") into FrameRate. */
+/** Parse a user-provided FPS string (e.g. "29.97", "24", "24000/1001", "1001/24000s", "29.97ndf") into FrameRate. */
 export function parseFrameRateString(input: string): FrameRate {
   const clean = input.trim().toLowerCase();
+  if (clean === "23.98") return { ...FPS_PRESETS["23.976"]! };
   const preset = FPS_PRESETS[clean];
   if (preset) return { ...preset };
+  // Support FCPXML rational frameDuration strings such as "1001/24000s", "1001/30000s", "1001/60000s", "1/24s"
+  if (clean.endsWith("s") && clean.includes("/")) {
+    const dur = parseFcpxmlTime(clean);
+    if (dur.value > 0 && dur.rate > 0) {
+      return frameRateFromFcpxmlDuration(clean);
+    }
+    throw new Error(`Invalid frame duration "${input}". Expected e.g. 1001/24000s, 1001/30000s, 1/24s.`);
+  }
   if (clean.includes("/")) {
     const [nStr, dStr] = clean.split("/");
     const num = Number(nStr);
