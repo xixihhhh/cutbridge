@@ -1,0 +1,19 @@
+name: Feature Request
+description: Propose a new NLE format adapter, effect mapping, diff metric, or MCP capability
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Workflow Need
+      description: What NLE workflow or AI video agent pipeline would this unlock?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Share desired CLI flags, format mappings, or MCP tool behavior.
+    validations:
+      required: true

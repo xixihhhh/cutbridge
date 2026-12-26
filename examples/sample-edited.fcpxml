@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE fcpxml>
+<fcpxml version="1.10">
+  <resources>
+    <format id="r1" name="FFVideoFormat1080p30" frameDuration="1/30s" width="1920" height="1080" colorSpace="1-1-1 (Rec. 709)"/>
+    <asset id="r2" name="Hook_Open.mov" start="0s" duration="15s" hasVideo="1" hasAudio="1" format="r1" audioSources="1" audioChannels="2" audioRate="48000">
+      <media-rep kind="original-media" src="file:///Users/creator/Footage/ProductLaunch/A-Roll/Hook_Open.mov"/>
+    </asset>
+    <asset id="r3" name="Studio_Demo_A.mov" start="0s" duration="20s" hasVideo="1" hasAudio="1" format="r1" audioSources="1" audioChannels="2" audioRate="48000">
+      <media-rep kind="original-media" src="file:///Users/creator/Footage/ProductLaunch/A-Roll/Studio_Demo_A.mov"/>
+    </asset>
+    <asset id="r4" name="Product_SlowMo.mov" start="0s" duration="12s" hasVideo="1" hasAudio="1" format="r1" audioSources="1" audioChannels="2" audioRate="48000">
+      <media-rep kind="original-media" src="file:///Users/creator/Footage/ProductLaunch/A-Roll/Product_SlowMo.mov"/>
+    </asset>
+    <asset id="r5" name="Closing_CTA.mov" start="0s" duration="10s" hasVideo="1" hasAudio="1" format="r1" audioSources="1" audioChannels="2" audioRate="48000">
+      <media-rep kind="original-media" src="file:///Users/creator/Footage/ProductLaunch/A-Roll/Closing_CTA.mov"/>
+    </asset>
+    <asset id="r6" name="Terminal_CLI_Broll.mov" start="0s" duration="12s" hasVideo="1" hasAudio="1" format="r1" audioSources="1" audioChannels="2" audioRate="48000">
+      <media-rep kind="original-media" src="file:///Users/creator/Footage/ProductLaunch/B-Roll/Terminal_CLI_Broll.mov"/>
+    </asset>
+    <asset id="r7" name="Resolve_Color_Grade_Broll.mov" start="0s" duration="10s" hasVideo="1" hasAudio="1" format="r1" audioSources="1" audioChannels="2" audioRate="48000">
+      <media-rep kind="original-media" src="file:///Users/creator/Footage/ProductLaunch/B-Roll/Resolve_Color_Grade_Broll.mov"/>
+    </asset>
+    <asset id="r8" name="Voiceover_Master.wav" start="0s" duration="24s" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000">
+      <media-rep kind="original-media" src="file:///Users/creator/Footage/ProductLaunch/Audio/Voiceover_Master.wav"/>
+    </asset>
+    <asset id="r9" name="Midnight_Synth_BGM.wav" start="0s" duration="30s" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000">
+      <media-rep kind="original-media" src="file:///Users/creator/Footage/ProductLaunch/Audio/Midnight_Synth_BGM.wav"/>
+    </asset>
+    <effect id="r10" name="Basic Title" uid=".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti"/>
+  </resources>
+  <library>
+    <event name="ProductLaunch_Ep04_ResolveV2">
+      <project name="ProductLaunch_Ep04_ResolveV2">
+        <sequence format="r1" duration="21s" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">
+          <spine>
+            <asset-clip name="Hook_Open.mov" ref="r2" offset="0s" start="45/30s" duration="135/30s" format="r1" tcFormat="NDF">
+              <asset-clip name="Terminal_CLI_Broll.mov" ref="r6" lane="1" offset="195/30s" start="0s" duration="4s" format="r1">
+                <adjust-transform position="0.18 0.12" scale="0.72 0.72" rotation="0"/>
+                <adjust-blend amount="0.92"/>
+                <adjust-volume amount="-96dB"/>
+              </asset-clip>
+              <asset-clip name="Resolve_Color_Grade_Broll.mov" ref="r7" lane="1" offset="375/30s" start="0s" duration="4s" format="r1">
+                <adjust-transform position="0 0" scale="1 1" rotation="0"/>
+                <adjust-blend amount="1"/>
+              </asset-clip>
+              <asset-clip name="Voiceover_Master.wav" ref="r8" lane="-1" offset="45/30s" start="0s" duration="21s" audioRole="dialogue"/>
+              <asset-clip name="Midnight_Synth_BGM.wav" ref="r9" lane="-2" offset="45/30s" start="0s" duration="21s" audioRole="music">
+                <adjust-volume amount="-15dB"/>
+              </asset-clip>
+              <title name="Stop paying $99 to move CapCut drafts" ref="r10" lane="3" offset="54/30s" start="0s" duration="4s">
+                <text><text-style ref="ts1">Stop paying $99 to move CapCut drafts into DaVinci Resolve.</text-style></text>
+                <text-style-def id="ts1"><text-style font="Helvetica" fontSize="48" fontFace="Bold" fontColor="1 1 1 1" alignment="center"/></text-style-def>
+              </title>
+              <title name="One CLI command converts every NLE timeline" ref="r10" lane="3" offset="180/30s" start="0s" duration="5s">
+                <text><text-style ref="ts2">One command converts multi-track cuts, 1.25x speed ramps &amp; bilingual captions.</text-style></text>
+                <text-style-def id="ts2"><text-style font="Helvetica" fontSize="48" fontFace="Bold" fontColor="1 1 1 1" alignment="center"/></text-style-def>
+              </title>
+              <title name="Proprietary filters become yellow NLE" ref="r10" lane="3" offset="345/30s" start="0s" duration="4s">
+                <text><text-style ref="ts3">Proprietary filters become yellow NLE timeline markers — zero silent loss.</text-style></text>
+                <text-style-def id="ts3"><text-style font="Helvetica" fontSize="48" fontFace="Bold" fontColor="1 1 1 1" alignment="center"/></text-style-def>
+              </title>
+              <title name="剪映草稿 3 秒无损转达芬奇" ref="r10" lane="3" offset="474/30s" start="0s" duration="4s">
+                <text><text-style ref="ts4">剪映草稿 3 秒无损转达芬奇 / Premiere，还支持 git diff 可视化对比。</text-style></text>
+                <text-style-def id="ts4"><text-style font="Helvetica" fontSize="48" fontFace="Bold" fontColor="1 1 1 1" alignment="center"/></text-style-def>
+              </title>
+              <title name="MIT Open Source" ref="r10" lane="3" offset="600/30s" start="0s" duration="5/2s">
+                <text><text-style ref="ts5">MIT Open Source · Star xixihhhh/cutbridge on GitHub!</text-style></text>
+                <text-style-def id="ts5"><text-style font="Helvetica" fontSize="48" fontFace="Bold" fontColor="1 1 1 1" alignment="center"/></text-style-def>
+              </title>
+              <marker start="180/30s" duration="1/30s" value="Hook Beat Drop" note="Align B-roll punch-in with vocal emphasis"/>
+              <marker start="375/30s" duration="1/30s" value="Client Approved Cut v2" note="Removed blooper filler &amp; slowed demo ramp to 1.25x for readability"/>
+            </asset-clip>
+            <asset-clip name="Studio_Demo_A.mov" ref="r3" offset="135/30s" start="2s" duration="196/30s" format="r1" tcFormat="NDF">
+              <timeMap>
+                <timept time="0s" value="0s" interp="smooth2"/>
+                <timept time="196/30s" value="245/30s" interp="smooth2"/>
+              </timeMap>
+              <adjust-transform position="0 0" scale="1.05 1.05" rotation="0"/>
+            </asset-clip>
+            <asset-clip name="Product_SlowMo.mov" ref="r4" offset="331/30s" start="1s" duration="6s" format="r1" tcFormat="NDF">
+              <timeMap>
+                <timept time="0s" value="0s" interp="smooth2"/>
+                <timept time="6s" value="3s" interp="smooth2"/>
+              </timeMap>
+              <adjust-volume amount="-6.02dB"/>
+            </asset-clip>
+            <asset-clip name="Closing_CTA.mov" ref="r5" offset="511/30s" start="0s" duration="119/30s" format="r1" tcFormat="NDF"/>
+          </spine>
+        </sequence>
+      </project>
+    </event>
+  </library>
+</fcpxml>

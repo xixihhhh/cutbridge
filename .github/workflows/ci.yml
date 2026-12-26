@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: ${{ matrix.os }} · Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: [20, 22]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ matrix.node }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      - name: Run test suite
+        run: npm test
+
+      - name: CLI multi-format round-trip smoke
+        run: |
+          mkdir -p /tmp/cutbridge-smoke
+          node dist/cli.js inspect examples/sample-capcut-draft --to fcpxml
+          node dist/cli.js convert examples/sample-capcut-draft --to fcpxml -o /tmp/cutbridge-smoke/step1.fcpxml
+          node dist/cli.js convert /tmp/cutbridge-smoke/step1.fcpxml --to xmeml -o /tmp/cutbridge-smoke/step2.xml
+          node dist/cli.js convert /tmp/cutbridge-smoke/step2.xml --to otio -o /tmp/cutbridge-smoke/step3.otio
+          node dist/cli.js convert /tmp/cutbridge-smoke/step3.otio --to manifest -o /tmp/cutbridge-smoke/step4.shot-manifest.json
+          node dist/cli.js convert /tmp/cutbridge-smoke/step4.shot-manifest.json --to capcut -o /tmp/cutbridge-smoke/step5-draft
+          node dist/cli.js convert /tmp/cutbridge-smoke/step1.fcpxml --to edl -o /tmp/cutbridge-smoke/step6.edl
+          node dist/cli.js subtitles examples/sample-capcut-draft -o /tmp/cutbridge-smoke/captions.srt
+          node dist/cli.js diff examples/sample-capcut-draft examples/sample-edited.fcpxml --html /tmp/cutbridge-smoke/diff.html --no-color
+          test -s /tmp/cutbridge-smoke/step5-draft/draft_content.json
+          test -s /tmp/cutbridge-smoke/step5-draft/draft_meta_info.json
+          test -s /tmp/cutbridge-smoke/diff.html
+          test -s /tmp/cutbridge-smoke/captions.srt

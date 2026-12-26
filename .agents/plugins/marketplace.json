@@ -1,0 +1,58 @@
+{
+  "name": "cutbridge",
+  "interface": {
+    "displayName": "CutBridge"
+  },
+  "owner": {
+    "name": "xixihhhh",
+    "url": "https://github.com/xixihhhh/cutbridge"
+  },
+  "metadata": {
+    "description": "Pandoc + git diff for Video Timelines — bidirectional NLE timeline converter, Fidelity Doctor, Media Relinker, visual diff & 5-tool local MCP server.",
+    "version": "0.1.0",
+    "homepage": "https://xixihhhh.github.io/cutbridge/",
+    "repository": "https://github.com/xixihhhh/cutbridge",
+    "license": "MIT"
+  },
+  "plugins": [
+    {
+      "name": "cutbridge",
+      "description": "Escape CapCut / Jianying Pro paywalls in 3 seconds & bridge AI video agents to every NLE. Bidirectional conversion across CapCut, DaVinci Resolve FCPXML v1.10, Premiere xmeml, OTIO, CMX3600 EDL, shot-manifest v1.0 & SRT/VTT.",
+      "version": "0.1.0",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Media & Video",
+      "skills": ["./skills/cutbridge"],
+      "mcpServers": {
+        "cutbridge": {
+          "command": "npx",
+          "args": [
+            "-y",
+            "https://github.com/xixihhhh/cutbridge/releases/download/v0.1.0/cutbridge-0.1.0.tgz",
+            "mcp"
+          ]
+        }
+      },
+      "keywords": [
+        "capcut",
+        "jianying",
+        "davinci-resolve",
+        "fcpxml",
+        "premiere-pro",
+        "opentimelineio",
+        "edl",
+        "shot-manifest",
+        "timeline",
+        "git-diff",
+        "mcp",
+        "video-editing"
+      ]
+    }
+  ]
+}

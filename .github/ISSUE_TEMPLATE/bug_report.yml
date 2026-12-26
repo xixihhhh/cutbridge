@@ -1,0 +1,50 @@
+name: Bug Report
+description: Report a timeline parsing, conversion, timecode, or visual diff bug
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: source_format
+    attributes:
+      label: Source NLE Format
+      options:
+        - CapCut / Jianying Desktop
+        - DaVinci Resolve / FCP (FCPXML v1.10)
+        - Adobe Premiere Pro (FCP7 xmeml v4)
+        - OpenTimelineIO (.otio)
+        - CMX 3600 EDL (.edl)
+        - shot-manifest.json v1.0
+        - SRT / WebVTT
+    validations:
+      required: true
+  - type: dropdown
+    id: target_format
+    attributes:
+      label: Target NLE Format (or Diff)
+      options:
+        - CapCut / Jianying Desktop
+        - DaVinci Resolve / FCP (FCPXML v1.10)
+        - Adobe Premiere Pro (FCP7 xmeml v4)
+        - OpenTimelineIO (.otio)
+        - CMX 3600 EDL (.edl)
+        - shot-manifest.json v1.0
+        - SRT / WebVTT
+        - Cross-Format Diff / UI / MCP
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the expected vs actual result (frame rate, timecode drift, missing track, import warning in Resolve/Premiere/CapCut, etc.).
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction Steps / Minimal Fixture
+      description: Share the exact CLI command and a minimal anonymized timeline snippet if possible.
+      render: shell
+  - type: input
+    id: env
+    attributes:
+      label: OS, Node.js & NLE Version
+      placeholder: "macOS 15, Node 22, DaVinci Resolve 19.1"

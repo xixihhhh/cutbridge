@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CutBridge — Pandoc + git diff for Video Timelines</title>
+<meta name="description" content="Free MIT open-source bidirectional NLE timeline converter, Fidelity Doctor, Media Relinker, and Visual git diff for CapCut/Jianying, DaVinci Resolve FCPXML v1.10, Premiere Pro xmeml, OpenTimelineIO, CMX3600 EDL, and shot-manifest.json v1.0." />
+<meta property="og:title" content="CutBridge — Pandoc + git diff for Video Timelines" />
+<meta property="og:description" content="Escape CapCut / 剪映 Pro paywalls in 3 seconds & bridge AI video agents to every NLE. 100% local, zero native addons." />
+<meta property="og:image" content="https://xixihhhh.github.io/cutbridge/assets/social-preview.png" />
+<style>
+  :root {
+    --bg: #070a10;
+    --panel: #0e1421;
+    --panel-2: #151e31;
+    --border: #222e47;
+    --text: #edf3fc;
+    --muted: #8ea1bd;
+    --cyan: #38bdf8;
+    --indigo: #6366f1;
+    --green: #10b981;
+    --amber: #f59e0b;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(circle at 20% 0%, #13203d 0%, #070a10 46%);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.55;
+  }
+  a { color: var(--cyan); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+  nav {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 20px 0; border-bottom: 1px solid rgba(34, 46, 71, 0.7); gap: 16px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 11px; color: #fff; font-weight: 800; font-size: 18px; }
+  .logo {
+    width: 34px; height: 34px; border-radius: 9px;
+    background: linear-gradient(135deg, #38bdf8 0%, #6366f1 55%, #ec4899 100%);
+    display: grid; place-items: center; font-weight: 800; font-size: 15px; color: #fff;
+  }
+  .nav-links { display: flex; gap: 18px; align-items: center; font-size: 14px; font-weight: 600; flex-wrap: wrap; }
+  .nav-links a { color: #c7d5ec; }
+  .hero { padding: 64px 0 42px; text-align: center; }
+  .eyebrow {
+    display: inline-block; font-family: var(--mono); font-size: 12px; font-weight: 700;
+    padding: 5px 12px; border-radius: 999px; background: rgba(56,189,248,0.12);
+    border: 1px solid rgba(56,189,248,0.35); color: #7dd3fc; margin-bottom: 18px;
+  }
+  .hero h1 {
+    margin: 0 auto; max-width: 900px; font-size: clamp(36px, 5.6vw, 60px);
+    line-height: 1.07; letter-spacing: -0.035em; font-weight: 850;
+  }
+  .grad {
+    background: linear-gradient(95deg, #38bdf8 0%, #818cf8 48%, #f472b6 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .hero p {
+    margin: 18px auto 0; max-width: 740px; font-size: 18px; color: var(--muted);
+  }
+  .cta-row {
+    margin-top: 28px; display: flex; justify-content: center; gap: 12px; flex-wrap: wrap;
+  }
+  .btn {
+    padding: 12px 20px; border-radius: 10px; font-weight: 700; font-size: 14.5px;
+    border: 1px solid var(--border); background: var(--panel); color: #fff;
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .btn:hover { text-decoration: none; background: var(--panel-2); }
+  .btn.primary {
+    background: linear-gradient(135deg, #2563eb, #6366f1); border-color: rgba(129,140,248,0.6);
+    box-shadow: 0 8px 28px rgba(99,102,241,0.35);
+  }
+  .cmd-box {
+    margin: 30px auto 0; max-width: 760px; background: #0b101b; border: 1px solid var(--border);
+    border-radius: 12px; padding: 15px 18px; text-align: left; font-family: var(--mono); font-size: 13px;
+    color: #dbeafe; overflow-x: auto;
+  }
+  .cmd-box .dim { color: #64748b; }
+  .cmd-box .hl { color: #34d399; }
+  section { padding: 42px 0; }
+  h2 { font-size: 28px; letter-spacing: -0.025em; margin: 0 0 10px; }
+  .sub { color: var(--muted); margin: 0 0 24px; font-size: 15.5px; }
+  .shot-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+    padding: 12px; box-shadow: 0 24px 64px rgba(0,0,0,0.45);
+  }
+  .shot-card img { width: 100%; border-radius: 10px; display: block; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .feat {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 20px;
+  }
+  .feat h3 { margin: 0 0 8px; font-size: 16px; }
+  .feat p { margin: 0; font-size: 14px; color: var(--muted); }
+  .fmt-table {
+    width: 100%; border-collapse: collapse; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 14px; overflow: hidden; font-size: 14px;
+  }
+  .fmt-table th, .fmt-table td {
+    padding: 12px 14px; border-bottom: 1px solid var(--border); text-align: left;
+  }
+  .fmt-table th { background: var(--panel-2); font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: #cbd5e1; }
+  .ok { color: var(--green); font-weight: 700; }
+  footer {
+    border-top: 1px solid var(--border); padding: 30px 0 46px;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;
+    color: var(--muted); font-size: 13.5px;
+  }
+  @media (max-width: 860px) {
+    .grid-3 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="brand" href="./"><span class="logo">CB</span>CutBridge</a>
+    <div class="nav-links">
+      <a href="#formats">Format Matrix</a>
+      <a href="#inspector">Web Studio</a>
+      <a href="demo-diff.html">Live Diff Demo</a>
+      <a href="https://github.com/xixihhhh/cutbridge">GitHub</a>
+      <a href="https://xixihhhh.github.io/">Open AI Video Suite</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <span class="eyebrow">MIT OPEN SOURCE · ZERO NATIVE ADDONS · CLI + WEB UI + 5-TOOL MCP</span>
+    <h1><span class="grad">Pandoc + git diff</span> for Video Timelines</h1>
+    <p>Escape CapCut / 剪映 Pro paywalls in 3 seconds. Bidirectionally convert, audit fidelity, relink broken media, and visually diff timelines across DaVinci Resolve, Final Cut Pro, Premiere Pro, OpenTimelineIO, CMX 3600 EDL, and <code>shot-manifest.json</code> v1.0.</p>
+    <div class="cta-row">
+      <a class="btn primary" href="demo-diff.html">▶ Open Live Interactive Diff Demo</a>
+      <a class="btn" href="https://github.com/xixihhhh/cutbridge">View on GitHub</a>
+      <a class="btn" href="https://github.com/xixihhhh/cutbridge/releases/latest">Download v0.1.0</a>
+    </div>
+    <div class="cmd-box">
+      <div><span class="dim"># Convert a CapCut / 剪映 draft directly to DaVinci Resolve FCPXML v1.10</span></div>
+      <div><span class="hl">$</span> npx cutbridge convert ./my-capcut-draft --to fcpxml -o ./resolve.fcpxml</div>
+      <div style="margin-top:8px;"><span class="dim"># Visually diff a CapCut draft against an edited DaVinci Resolve timeline</span></div>
+      <div><span class="hl">$</span> npx cutbridge diff ./my-capcut-draft ./resolve-v2.fcpxml --html ./diff.html</div>
+    </div>
+  </header>
+
+  <section id="inspector">
+    <h2>Local Visual Timeline Studio &amp; Fidelity Doctor</h2>
+    <p class="sub">Run <code>npx cutbridge ui</code> to drop any timeline, inspect exact rational frames, preview auto-downgrade NLE markers, and export to all 8 formats in 1 click.</p>
+    <div class="shot-card">
+      <img src="assets/timeline-inspector.png" alt="CutBridge Visual Timeline Inspector & Fidelity Doctor" />
+    </div>
+  </section>
+
+  <section>
+    <h2>Cross-Format Visual Timeline <code>git diff</code></h2>
+    <p class="sub">Compare CapCut drafts against edited DaVinci Resolve FCPXML, or Agent v1 vs v2 <code>shot-manifest.json</code> — spotting every added clip, removed filler, trim shift, speed ramp change, volume tweak, and caption edit.</p>
+    <div class="shot-card">
+      <a href="demo-diff.html">
+        <img src="assets/timeline-diff.png" alt="CutBridge Visual Timeline Diff" />
+      </a>
+    </div>
+  </section>
+
+  <section>
+    <div class="grid-3">
+      <div class="feat">
+        <h3>Exact Rational Frame Math</h3>
+        <p>Built on <code>BigInt</code> rational fractions (<code>1001/30000s</code>, <code>1001/24000s</code>) and exact SMPTE Drop-Frame math so 23.976 / 29.97 / 59.94 fps edits never drift.</p>
+      </div>
+      <div class="feat">
+        <h3>Zero Silent Loss (Fidelity Doctor)</h3>
+        <p>Proprietary CapCut beauty filters, stickers, and format limitations are automatically turned into named, timecoded yellow NLE timeline markers.</p>
+      </div>
+      <div class="feat">
+        <h3>Media Relinker &amp; AI Agent MCP</h3>
+        <p>Recursively fix broken media paths with <code>--relink</code>, repair 01:00:00:00 offsets with <code>--tc-offset</code>, or plug <code>cutbridge mcp</code> into Claude Code &amp; Codex.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="formats">
+    <h2>100% Bidirectional NLE Format Matrix</h2>
+    <p class="sub">Lossless multi-hop round-trip verified in CI across Node 20 &amp; 22 on Ubuntu and macOS.</p>
+    <table class="fmt-table">
+      <thead>
+        <tr>
+          <th>Format</th>
+          <th>Read / Write</th>
+          <th>Multi-Track</th>
+          <th>Speed Ramps</th>
+          <th>Subtitles</th>
+          <th>Markers</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>CapCut / 剪映 Desktop</strong></td><td class="ok">Bidirectional + Encryption Detect</td><td class="ok">✓</td><td class="ok">✓</td><td class="ok">Rich-Text JSON</td><td class="ok">✓</td></tr>
+        <tr><td><strong>DaVinci Resolve / FCP (FCPXML v1.10)</strong></td><td class="ok">Bidirectional</td><td class="ok">Connected Lanes</td><td class="ok">&lt;timeMap&gt;</td><td class="ok">&lt;title&gt;</td><td class="ok">&lt;marker&gt;</td></tr>
+        <tr><td><strong>Adobe Premiere Pro (FCP7 xmeml v4)</strong></td><td class="ok">Bidirectional</td><td class="ok">✓</td><td class="ok">timeremap</td><td class="ok">generatoritem</td><td class="ok">&lt;marker&gt;</td></tr>
+        <tr><td><strong>OpenTimelineIO (.otio)</strong></td><td class="ok">Bidirectional</td><td class="ok">✓</td><td class="ok">LinearTimeWarp.1</td><td class="ok">✓</td><td class="ok">Marker.1</td></tr>
+        <tr><td><strong>CMX 3600 EDL (.edl)</strong></td><td class="ok">Bidirectional</td><td>V1 + A1</td><td class="ok">M2</td><td>Sidecar SRT</td><td class="ok">Resolve |C:|M:</td></tr>
+        <tr><td><strong>shot-manifest.json v1.0</strong></td><td class="ok">Bidirectional</td><td class="ok">✓</td><td class="ok">✓</td><td class="ok">✓</td><td class="ok">✓</td></tr>
+        <tr><td><strong>SRT / WebVTT</strong></td><td class="ok">Bidirectional</td><td>Captions</td><td>—</td><td class="ok">✓</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <footer>
+    <div>MIT License © 2026 <a href="https://github.com/xixihhhh">xixihhhh</a> · Part of the <a href="https://xixihhhh.github.io/">Open AI Video Suite</a></div>
+    <div>
+      <a href="https://github.com/xixihhhh/hotclip">HotClip</a> ·
+      <a href="https://github.com/xixihhhh/clipforge">ClipForge</a> ·
+      <a href="https://github.com/xixihhhh/ai-short-drama-skill">Dramake</a>
+    </div>
+  </footer>
+</div>
+</body>
+</html>
