@@ -12,10 +12,10 @@ CutBridge (MIT, pure TypeScript, zero native addons) converts video timelines bi
 
 ```bash
 # Claude Code
-claude mcp add cutbridge -- npx -y https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz mcp
+claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge mcp
 
 # OpenAI Codex CLI
-codex mcp add cutbridge -- npx -y https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz mcp
+codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.2.0/cutbridge-0.2.0.tgz cutbridge mcp
 ```
 
 ## 9 Composable MCP Tools
