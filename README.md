@@ -43,8 +43,9 @@
 
 ### Local Visual Timeline Studio, Pre-Delivery Linter & 1-Click Converter (`cutbridge ui`)
 <p align="center">
-  <img src="docs/assets/timeline-inspector.png" alt="CutBridge v0.2.0 Cinema Grading Suite — zoomable multi-track timeline, draggable playhead, M/S/V toggles, Lint overlay, Fidelity Doctor & 1-click export" width="100%" />
+  <img src="docs/assets/demo.gif" alt="CutBridge v0.2.0 Cinema Grading Suite live walkthrough — scrubbing orange playhead across timeline, toggling Lint Overlay, zooming ruler, Subtitles table & Visual Diff" width="100%" />
 </p>
+<p align="center"><sub>Real interactive recording of <code>cutbridge ui</code> on <code>examples/sample-capcut-draft</code>: Playhead Scrubbing → Pre-Delivery Lint Overlay → Ruler Zoom → Editable Subtitles Table (CPS) → Cross-Format Visual Diff. (<a href="docs/assets/timeline-inspector.png">Static high-res capture</a>)</sub></p>
 
 ### Cross-Format Visual Timeline `git diff` (`cutbridge diff capcut-draft/ resolve-v2.fcpxml --html diff.html`)
 <p align="center">

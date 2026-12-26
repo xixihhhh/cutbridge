@@ -43,8 +43,9 @@
 
 ### Cinema Grading Suite 本地可视化工作台（`cutbridge ui`）
 <p align="center">
-  <img src="docs/assets/timeline-inspector.png" alt="CutBridge v0.2.0 本地时间轴工作台：缩放标尺、可拖拽播放头、轨道 M/S/V、交付体检叠加与一键导出" width="100%" />
+  <img src="docs/assets/demo.gif" alt="CutBridge v0.2.0 本地时间轴工作台真实交互录屏：拖动橙色播放头、切换 Lint 叠加层、缩放标尺、字幕 CPS 编辑表与跨格式可视化 Diff" width="100%" />
 </p>
+<p align="center"><sub><code>cutbridge ui</code> 真实交互实录：拖动橙色播放头读时码 → Pre-Delivery Lint 开关 → 标尺缩放 → 字幕 CPS 编辑表 → 跨格式可视化 Diff。（<a href="docs/assets/timeline-inspector.png">静态高清截图</a>）</sub></p>
 
 ### 跨格式可视化时间轴 `git diff`（剪映草稿 vs 达芬奇 FCPXML 精修版）
 <p align="center">
