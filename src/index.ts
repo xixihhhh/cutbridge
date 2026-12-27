@@ -14,6 +14,8 @@ export * from "./core/relink.js";
 export * from "./core/diff.js";
 export * from "./core/scanner.js";
 export * from "./core/chapters.js";
+export * from "./core/verify-sync.js";
+export * from "./core/sync-media.js";
 export * from "./core/formats.js";
 export * from "./adapters/capcut.js";
 export * from "./adapters/fcpxml.js";

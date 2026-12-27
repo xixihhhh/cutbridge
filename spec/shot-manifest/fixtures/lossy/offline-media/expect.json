@@ -1,0 +1,28 @@
+{
+  "schema": "shot-kit.case.v1",
+  "id": "offline-media",
+  "profile": "visual+dialogues-v1",
+  "input": "input.json",
+  "op": "roundtrip",
+  "rounds": 1,
+  "expects": {
+    "status": "review",
+    "requests": 0,
+    "shots": 2,
+    "logicalCues": 2,
+    "visibleFragments": 2,
+    "preserve": [
+      "/fps",
+      "/source_tool",
+      "/shots/0/source_in_s",
+      "/shots/0/timeline_out_s"
+    ],
+    "media": "offline"
+  },
+  "observed": {},
+  "counterexample": {
+    "path": "/shots/0/source_uri",
+    "value": "",
+    "code": "SCHEMA"
+  }
+}

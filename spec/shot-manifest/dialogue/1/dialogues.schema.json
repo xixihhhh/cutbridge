@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xixihhhh.github.io/spec/shot-manifest/dialogue/1/dialogues.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "projectId",
+    "revision",
+    "fps",
+    "durationUs",
+    "cues"
+  ],
+  "properties": {
+    "schema": {
+      "const": "cutbridge.dialogues.v1"
+    },
+    "projectId": {
+      "$ref": "#/$defs/label"
+    },
+    "revision": {
+      "$ref": "#/$defs/label"
+    },
+    "fps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "num",
+        "den",
+        "dropFrame"
+      ],
+      "properties": {
+        "num": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "den": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "dropFrame": {
+          "type": "boolean"
+        }
+      }
+    },
+    "durationUs": {
+      "$ref": "#/$defs/us"
+    },
+    "cues": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": {
+        "$ref": "#/$defs/cue"
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_.:-]{1,128}$"
+    },
+    "us": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "interval": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "$ref": "#/$defs/us"
+      }
+    },
+    "cue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dialogueId",
+        "text",
+        "speaker",
+        "semanticRevision",
+        "startUs",
+        "endUs",
+        "segments"
+      ],
+      "properties": {
+        "dialogueId": {
+          "$ref": "#/$defs/id"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384
+        },
+        "speaker": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 256
+        },
+        "semanticRevision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "startUs": {
+          "$ref": "#/$defs/us"
+        },
+        "endUs": {
+          "$ref": "#/$defs/us"
+        },
+        "segments": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": {
+            "$ref": "#/$defs/segment"
+          }
+        },
+        "parents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true
+        },
+        "identity": {
+          "const": "local",
+          "description": "Valid for joining projections within this document only."
+        }
+      }
+    },
+    "segment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "clipId",
+        "assetId",
+        "timelineUs",
+        "sourceUs"
+      ],
+      "properties": {
+        "clipId": {
+          "$ref": "#/$defs/label"
+        },
+        "assetId": {
+          "$ref": "#/$defs/label"
+        },
+        "timelineUs": {
+          "$ref": "#/$defs/interval"
+        },
+        "sourceUs": {
+          "$ref": "#/$defs/interval"
+        },
+        "timeMapRef": {
+          "$ref": "#/$defs/label"
+        }
+      }
+    },
+    "label": {
+      "type": "string",
+      "pattern": "\\S",
+      "maxLength": 256
+    }
+  },
+  "title": "CutBridge logical dialogues v1"
+}

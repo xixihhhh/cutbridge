@@ -1,13 +1,24 @@
 import { spawnSync } from "node:child_process";
 import {
-  existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
 import { batchConvertDirectory, discoverBatchInputs, doctorDirectory } from "../src/core/transform.js";
-import { convertTimeline, readTimelineFile, serializeTimeline, writeSerializedOutput } from "../src/core/formats.js";
+import {
+  convertTimeline,
+  readTimelineFile,
+  serializeTimeline,
+  writeSerializedOutput,
+} from "../src/core/formats.js";
 import { computeTimelineDuration } from "../src/core/ir.js";
 import { fromSeconds, toSeconds } from "../src/core/rational.js";
 import { relinkTimelineMedia } from "../src/core/relink.js";
@@ -53,7 +64,9 @@ describe("delivery preflight", () => {
     expect(await runCli(args)).toBe(1);
     expect(existsSync(output + ".otio")).toBe(false);
     expect(await runCli([...args, "--relink-map", map])).toBe(0);
-    expect(readTimelineFile(output + ".otio").ir.assets[0]!.path.replace(/\\/g, "/")).toContain("/B/input.mp4");
+    expect(readTimelineFile(output + ".otio").ir.assets[0]!.path.replace(/\\/g, "/")).toContain(
+      "/B/input.mp4",
+    );
     put("B/input.mp4", "replacement");
     expect(() => relinkTimelineMedia(before, input, { [source]: candidates[1]! })).toThrow("changed");
   });
@@ -61,7 +74,9 @@ describe("delivery preflight", () => {
     put("take.mov", "same");
     const right = put("renamed.mov", "same");
     expect(relinkTimelineMedia(manifest(), input).unresolvedPaths).toEqual([source]);
-    expect(relinkTimelineMedia(manifest(), input, { [source]: "renamed.mov" }).ir.assets[0]!.path).toBe(right);
+    expect(relinkTimelineMedia(manifest(), input, { [source]: "renamed.mov" }).ir.assets[0]!.path).toBe(
+      right,
+    );
     expect(() => relinkTimelineMedia(manifest(), input, { [source]: "../outside" })).toThrow();
   });
   it("plans same-stem outputs before writing, reads both back and stops the entire strict batch", async () => {
@@ -79,7 +94,9 @@ describe("delivery preflight", () => {
     const files = report.items.map((i) => i.writtenFiles![0]!);
     expect(files).toEqual(plan.items.map((i) => i.outputPath));
     expect(new Set(files).size).toBe(2);
-    expect(new Set(files.map((file) => toSeconds(computeTimelineDuration(readTimelineFile(file).ir)))).size).toBe(2);
+    expect(
+      new Set(files.map((file) => toSeconds(computeTimelineDuration(readTimelineFile(file).ir)))).size,
+    ).toBe(2);
     expect([a, b].map((f) => readFileSync(f))).toEqual(original);
   });
   it("does not collapse identical card numbers with different extensions", () => {
@@ -130,8 +147,18 @@ describe("delivery preflight", () => {
   it.skipIf(!ffmpeg)("probes all real same-duration candidates and does not choose the first", () => {
     for (const color of ["red", "green"]) {
       mkdirSync(join(input, color));
-      const run = spawnSync("ffmpeg", ["-nostdin", "-v", "error", "-f", "lavfi", "-i",
-        "color=c=" + color + ":size=160x90:r=25:d=35", "-c:v", "mpeg4", join(input, color, "input.mp4")]);
+      const run = spawnSync("ffmpeg", [
+        "-nostdin",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=" + color + ":size=160x90:r=25:d=35",
+        "-c:v",
+        "mpeg4",
+        join(input, color, "input.mp4"),
+      ]);
       expect(run.status, run.stderr?.toString()).toBe(0);
     }
     const result = relinkTimelineMedia(manifest(), input);
@@ -143,21 +170,31 @@ describe("delivery preflight", () => {
 });
 
 describe("Final Cut bundles and chapters", () => {
-  it.each(["examples/sample-edited.fcpxml", "examples/sample-capcut-draft", sample])("round-trips %s as one project", async (file) => {
-    const ir = readTimelineFile(file).ir;
-    const bundle = join(input, "剪辑.fcpxmld");
-    expect(await runCli(["convert", file, "-o", bundle, "--no-markers"])).toBe(0);
-    expect(discoverBatchInputs(input)).toEqual([bundle]);
-    expect(discoverBatchInputs(bundle)).toEqual([bundle]);
-    expect(scanLocalDrafts(input).drafts).toMatchObject([{ app: "Final Cut Pro", status: "ready" }]);
-    const back = readTimelineFile(bundle).ir;
-    const single = put("outside.fcpxml", serializeTimeline(ir, "fcpxml").content);
-    const reference = readTimelineFile(single).ir;
-    expect(back.tracks).toEqual(reference.tracks);
-    expect(back.markers).toEqual(reference.markers);
-    expect(await runCli(["convert", bundle, "-o", output + ".otio"])).toBe(0);
-    expect(await runCli(["lint", bundle, "--json"])).toBe(0);
-  });
+  it.each(["examples/sample-edited.fcpxml", "examples/sample-capcut-draft", sample])(
+    "round-trips %s as one project",
+    async (file) => {
+      const ir = readTimelineFile(file).ir;
+      const bundle = join(input, "剪辑.fcpxmld");
+      expect(await runCli(["convert", file, "-o", bundle, "--no-markers"])).toBe(0);
+      expect(discoverBatchInputs(input)).toEqual([bundle]);
+      expect(discoverBatchInputs(bundle)).toEqual([bundle]);
+      expect(scanLocalDrafts(input).drafts).toMatchObject([{ app: "Final Cut Pro", status: "ready" }]);
+      const back = readTimelineFile(bundle).ir;
+      const single = put("outside.fcpxml", serializeTimeline(ir, "fcpxml").content);
+      const reference = readTimelineFile(single).ir;
+      expect(back.tracks).toEqual(reference.tracks);
+      const handoff = JSON.parse(serializeTimeline(back, "manifest").content);
+      expect(new Set(handoff.tracks.map((track: { id: string }) => track.id)).size).toBe(
+        handoff.tracks.length,
+      );
+      expect(
+        await runCli(["convert", bundle, "--to", "manifest", "-o", output + ".shot-manifest.json"]),
+      ).toBe(0);
+      expect(back.markers).toEqual(reference.markers);
+      expect(await runCli(["convert", bundle, "-o", output + ".otio"])).toBe(0);
+      expect(await runCli(["lint", bundle, "--json"])).toBe(0);
+    },
+  );
   it("resolves encoded media locally, handles NTSC and refuses escape", async () => {
     const ir = manifest();
     ir.fps = { num: 30000, den: 1001, dropFrame: true };
@@ -175,7 +212,13 @@ describe("Final Cut bundles and chapters", () => {
   });
   it("validates the last chapter too, sanitizes titles and prints hours", () => {
     const ir = edit();
-    const marker = (sec: number) => ({ id: String(sec), name: "Part\n" + sec, color: "blue" as const, note: "", time: fromSeconds(sec) });
+    const marker = (sec: number) => ({
+      id: String(sec),
+      name: "Part\n" + sec,
+      color: "blue" as const,
+      note: "",
+      time: fromSeconds(sec),
+    });
     ir.markers = [marker(1), marker(10), marker(10)];
     expect(exportChapters(ir).warnings.join(" ")).toMatch(/00:00.*10 seconds.*strictly increasing/);
     ir.markers = [marker(0), marker(10), marker(20)];
@@ -188,11 +231,16 @@ describe("Final Cut bundles and chapters", () => {
     expect(exportChapters(manifest(), "youtube", true).warnings.join(" ")).toContain("at least 3");
     expect(exportChapters(manifest(), "bilibili", true).text).toContain("00:00:02 ");
   });
-  it.each(["capcut", "fcpxml", "xmeml", "otio", "edl", "manifest"] as const)("exports primary clips from %s", async (fmt) => {
-    const file = join(input, fmt === "capcut" ? "draft" : "test." + fmt);
-    const [target] = await writeSerializedOutput(serializeTimeline(manifest(), fmt), file);
-    const out = join(output + ".json");
-    expect(await runCli(["chapters", target!, "--from", fmt, "--from-clips", "--format", "json", "-o", out])).toBe(0);
-    expect(JSON.parse(readFileSync(out, "utf8")).chapters).toHaveLength(2);
-  });
+  it.each(["capcut", "fcpxml", "xmeml", "otio", "edl", "manifest"] as const)(
+    "exports primary clips from %s",
+    async (fmt) => {
+      const file = join(input, fmt === "capcut" ? "draft" : "test." + fmt);
+      const [target] = await writeSerializedOutput(serializeTimeline(manifest(), fmt), file);
+      const out = join(output + ".json");
+      expect(
+        await runCli(["chapters", target!, "--from", fmt, "--from-clips", "--format", "json", "-o", out]),
+      ).toBe(0);
+      expect(JSON.parse(readFileSync(out, "utf8")).chapters).toHaveLength(2);
+    },
+  );
 });

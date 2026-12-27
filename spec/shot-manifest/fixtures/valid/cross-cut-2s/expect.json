@@ -1,0 +1,41 @@
+{
+  "schema": "shot-kit.case.v1",
+  "id": "cross-cut-2s",
+  "profile": "visual+dialogues-v1",
+  "input": "input.json",
+  "op": "roundtrip",
+  "rounds": 1,
+  "expects": {
+    "status": "ok",
+    "requests": 0,
+    "shots": 2,
+    "logicalCues": 1,
+    "visibleFragments": 2,
+    "preserve": [
+      "/dialogues",
+      "/shots/0/subtitles",
+      "/shots/1/subtitles"
+    ],
+    "rangesUs": [
+      [
+        1600000,
+        2000000
+      ],
+      [
+        2000000,
+        2400000
+      ]
+    ],
+    "logicalRangesUs": [
+      [
+        1600000,
+        2400000
+      ]
+    ]
+  },
+  "counterexample": {
+    "path": "/shots/0/subtitles/0/end_s",
+    "value": 2.4,
+    "code": "OUTSIDE_SHOT"
+  }
+}

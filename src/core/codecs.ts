@@ -67,7 +67,7 @@ export interface SerializedOutput {
 export function encodeTimeline(
   ir: TimelineIR,
   fmt: TimelineFormat,
-  opts?: { sourceTool?: string }
+  opts?: { sourceTool?: string; bundle?: boolean }
 ): SerializedOutput {
   switch (fmt) {
     case "capcut": {
@@ -80,7 +80,7 @@ export function encodeTimeline(
       };
     }
     case "fcpxml":
-      return { format: "fcpxml", content: serializeFcpxml(ir), defaultExtension: ".fcpxml" };
+      return { format: "fcpxml", content: serializeFcpxml(ir, { bundle: opts?.bundle }), defaultExtension: ".fcpxml" };
     case "xmeml":
       return { format: "xmeml", content: serializeXmeml(ir), defaultExtension: ".xml" };
     case "otio":

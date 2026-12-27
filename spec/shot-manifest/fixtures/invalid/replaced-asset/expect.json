@@ -1,0 +1,21 @@
+{
+  "schema": "shot-kit.case.v1",
+  "id": "replaced-asset",
+  "profile": "visual+dialogues-v1",
+  "input": "input.json",
+  "op": "roundtrip",
+  "rounds": 1,
+  "expects": {
+    "status": "rejected",
+    "requests": 0,
+    "code": "REPLACED_ASSET"
+  },
+  "observed": {
+    "media/take.mov": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "counterexample": {
+    "path": "/metadata/mediaSha256/media~1take.mov",
+    "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "code": "OK"
+  }
+}

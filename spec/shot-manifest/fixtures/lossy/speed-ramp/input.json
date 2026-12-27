@@ -1,0 +1,96 @@
+{
+  "schema_version": "1.0",
+  "source_tool": "interop",
+  "project_id": "two-cuts",
+  "title": "Sample",
+  "fps": 30,
+  "aspect_ratio": "16:9",
+  "tracks": [
+    {
+      "id": "v1",
+      "kind": "video"
+    },
+    {
+      "id": "a1",
+      "kind": "audio"
+    }
+  ],
+  "shots": [
+    {
+      "id": "1",
+      "track_id": "v1",
+      "source_uri": "media/take.mov",
+      "source_in_s": 10,
+      "source_out_s": 12,
+      "timeline_in_s": 0,
+      "timeline_out_s": 2,
+      "speed": 1,
+      "subtitles": [
+        {
+          "text": "Line 1",
+          "start_s": 0.5,
+          "end_s": 1,
+          "dialogue_id": "d1"
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "track_id": "v1",
+      "source_uri": "media/take.mov",
+      "source_in_s": 30,
+      "source_out_s": 32,
+      "timeline_in_s": 2,
+      "timeline_out_s": 4,
+      "speed": 1,
+      "subtitles": [
+        {
+          "text": "Line 2",
+          "start_s": 2.5,
+          "end_s": 3,
+          "dialogue_id": "d2"
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "cutbridge": {
+      "shotExtras": {
+        "1": {
+          "speedPoints": [
+            {
+              "timelineOffset": {
+                "value": 0,
+                "rate": 1
+              },
+              "sourceOffset": {
+                "value": 0,
+                "rate": 2
+              }
+            },
+            {
+              "timelineOffset": {
+                "value": 1,
+                "rate": 1
+              },
+              "sourceOffset": {
+                "value": 1,
+                "rate": 2
+              }
+            },
+            {
+              "timelineOffset": {
+                "value": 2,
+                "rate": 1
+              },
+              "sourceOffset": {
+                "value": 4,
+                "rate": 2
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

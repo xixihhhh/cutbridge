@@ -208,7 +208,7 @@ export function readTimelineFile(
   }
 
   const st = statSync(abs);
-  if (st.isDirectory() && extname(abs).toLowerCase() === ".fcpxmld") return readBundle(abs, opts?.name);
+  if (st.isDirectory() && (extname(abs).toLowerCase() === ".fcpxmld" || opts?.format === "fcpxmld")) return readBundle(abs, opts?.name);
   if (basename(abs).toLowerCase() === "info.fcpxml" && extname(dirname(abs)).toLowerCase() === ".fcpxmld")
     return readBundle(dirname(abs), opts?.name);
   if (st.isDirectory()) {
@@ -269,7 +269,7 @@ export function serializeTimeline(
   targetFormat: FormatAlias,
   opts?: { sourceTool?: string }
 ): SerializedOutput {
-  const output = encodeTimeline(ir, normalizeFormat(targetFormat), opts);
+  const output = encodeTimeline(ir, normalizeFormat(targetFormat), { ...opts, bundle: targetFormat.toLowerCase() === "fcpxmld" });
   if (targetFormat.toLowerCase() === "fcpxmld") output.defaultExtension = ".fcpxmld";
   return output;
 }
@@ -332,7 +332,11 @@ export function convertTimeline(sourceIr: TimelineIR, opts: ConvertOptions): Con
 }
 
 /** Reserve every path exclusively. If validation fails only remove files created by this call. */
-export async function writeSerializedOutput(output: SerializedOutput, outPath: string): Promise<string[]> {
+export async function writeSerializedOutput(
+  output: SerializedOutput,
+  outPath: string,
+  sidecars: Array<{ path: string; data: unknown }> = []
+): Promise<string[]> {
   const abs = resolve(outPath);
   const draft = output.format === "capcut" && output.capcutBundle;
   const bundle = output.format === "fcpxml" &&
@@ -343,6 +347,11 @@ export async function writeSerializedOutput(output: SerializedOutput, outPath: s
   const files = new Map([[file, output.content]]);
   if (draft) files.set(join(parent, "draft_meta_info.json"), JSON.stringify(draft.draftMetaInfo, null, 2) + "\n");
   if (draft && files.size !== 2) throw new Error("Choose a separate draft content and metadata path.");
+  for (const sidecar of sidecars) {
+    const location = resolve(sidecar.path);
+    if (files.has(location) || location === abs) throw new Error("Use separate output paths for each sidecar.");
+    files.set(location, JSON.stringify(sidecar.data, null, 2) + "\n");
+  }
   for (const path of [abs, ...files.keys()]) {
     if (lstatSync(path, { throwIfNoEntry: false })) throw new Error("Output already exists: " + path);
   }
@@ -351,6 +360,7 @@ export async function writeSerializedOutput(output: SerializedOutput, outPath: s
   if (directory) await mkdir(abs);
   try {
     for (const [path, bytes] of files) {
+      await mkdir(dirname(path), { recursive: true });
       const handle = await open(path, "wx");
       created.push(path);
       try { await handle.writeFile(bytes, "utf8"); }

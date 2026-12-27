@@ -32,9 +32,25 @@ export interface Dialogues {
 }
 
 type Row = Record<string, unknown>;
-const row = (v: unknown): Row => typeof v === "object" && v !== null && !Array.isArray(v) ? v as Row : {};
-const localId = (value: unknown) => "local-" + createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
+const row = (v: unknown): Row => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Row) : {});
+const localId = (value: unknown) =>
+  "local-" + createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
 const interval = (c: TimelineClip) => [toMicroseconds(c.timelineIn), toMicroseconds(c.timelineOut)] as const;
+
+/** Only carry an editor/producer identity through another interchange format.
+ * A generated local fragment key must never become a cross-version approval. */
+export function dialogueIdentity(clip: TimelineClip) {
+  const saved = row(clip.metadata?.dialogue);
+  const raw = row(clip.metadata?.manifestSubtitle);
+  const id = raw.dialogue_id ?? saved.dialogueId ?? clip.metadata?.dialogueId;
+  if (typeof id !== "string" || !id.trim() || saved.identity === "local" || id.startsWith("local-"))
+    return undefined;
+  return {
+    dialogueId: id,
+    speaker: clip.textStyle?.speaker || String(saved.speaker ?? "narrator"),
+    semanticRevision: Number(saved.semanticRevision ?? raw.semantic_revision ?? 1),
+  };
+}
 
 /** Build once from unsplit subtitle clips, before producing the per-shot compatibility view. */
 export function projectDialogues(ir: TimelineIR, clips: TimelineClip[]) {
@@ -50,26 +66,39 @@ export function projectDialogues(ir: TimelineIR, clips: TimelineClip[]) {
     const saved = row(sub.metadata?.dialogue);
     const supplied = raw.dialogue_id ?? saved.dialogueId ?? sub.metadata?.dialogueId;
     const stable = typeof supplied === "string" && supplied.trim() && saved.identity !== "local";
-    const dialogueId = typeof supplied === "string" && supplied.trim() ? supplied :
-      localId([sub.id, text, startUs, endUs]);
+    const dialogueId =
+      typeof supplied === "string" && supplied.trim() ? supplied : localId([sub.id, text, startUs, endUs]);
     if (seen.has(dialogueId)) throw new Error("Duplicate dialogue ID: " + dialogueId);
     seen.add(dialogueId);
     const speaker = sub.textStyle?.speaker || String(saved.speaker ?? "narrator");
     const cue: DialogueCue = {
-      dialogueId, text, speaker, startUs, endUs, segments: [],
+      dialogueId,
+      text,
+      speaker,
+      startUs,
+      endUs,
+      segments: [],
       semanticRevision: Number(saved.semanticRevision ?? raw.semantic_revision ?? 1),
       ...(!stable ? { identity: "local" as const } : {}),
       ...(Array.isArray(saved.parents) ? { parents: saved.parents as string[] } : {}),
     };
     cues.push(cue);
     const overlaps = shots.filter(({ range: [a, b] }) => a < endUs && b > startUs);
-    for (const [index, { clip, range: [a, b] }] of overlaps.entries()) {
-      const start = Math.max(startUs, a), end = Math.min(endUs, b);
+    for (const [
+      index,
+      {
+        clip,
+        range: [a, b],
+      },
+    ] of overlaps.entries()) {
+      const start = Math.max(startUs, a),
+        end = Math.min(endUs, b);
       const fragments = row(sub.metadata?.fragments);
       const previous = row(fragments[clip.id]);
       const split = overlaps.length > 1 || start !== startUs || end !== endUs;
       const display: ShotManifestSubtitle = {
-        ...raw, ...previous,
+        ...raw,
+        ...previous,
         start_s: Math.max(toSeconds(clip.timelineIn), start / 1e6),
         end_s: Math.min(toSeconds(clip.timelineOut), end / 1e6),
         text,
@@ -83,21 +112,28 @@ export function projectDialogues(ir: TimelineIR, clips: TimelineClip[]) {
       subtitles.set(clip, list);
       // Do not invent a linear source interval for an unknown speed curve, still or absent source.
       if (!clip.assetId || clip.speedPoints?.length || clip.speed <= 0) continue;
-      const srcIn = toMicroseconds(clip.sourceIn), srcOut = toMicroseconds(clip.sourceOut);
+      const srcIn = toMicroseconds(clip.sourceIn),
+        srcOut = toMicroseconds(clip.sourceOut);
       const source = (us: number) => Math.min(srcOut, srcIn + Math.round((us - a) * clip.speed));
       if (source(end) <= source(start)) continue;
-      const oldSegment = Array.isArray(saved.segments) ? saved.segments.find((s) => row(s).clipId === clip.id) : undefined;
+      const oldSegment = Array.isArray(saved.segments)
+        ? saved.segments.find((s) => row(s).clipId === clip.id)
+        : undefined;
       cue.segments.push({
         clipId: clip.id,
         assetId: String(row(oldSegment).assetId ?? clip.assetId),
-        timelineUs: [start, end], sourceUs: [source(start), source(end)],
+        timelineUs: [start, end],
+        sourceUs: [source(start), source(end)],
       });
     }
   }
   const dialogues: Dialogues = {
-    schema: "cutbridge.dialogues.v1", projectId: String(original.projectId ?? ir.metadata?.project_id ?? ir.id),
-    revision: String(original.revision ?? "1"), fps: ir.fps,
-    durationUs: toMicroseconds(computeTimelineDuration(ir)), cues,
+    schema: "cutbridge.dialogues.v1",
+    projectId: String(original.projectId ?? ir.metadata?.project_id ?? ir.id),
+    revision: String(original.revision ?? "1"),
+    fps: ir.fps,
+    durationUs: toMicroseconds(computeTimelineDuration(ir)),
+    cues,
   };
   return { dialogues, subtitles };
 }
@@ -108,30 +144,55 @@ export function restoreDialogues(raw: unknown, fragments: TimelineClip[]): Timel
   const unbound: TimelineClip[] = [];
   for (const fragment of fragments) {
     const id = row(fragment.metadata?.manifestSubtitle).dialogue_id;
-    if (typeof id !== "string" || !id.trim()) { unbound.push(fragment); continue; }
+    if (typeof id !== "string" || !id.trim()) {
+      unbound.push(fragment);
+      continue;
+    }
     const list = groups.get(id) ?? [];
     list.push(fragment);
     groups.set(id, list);
   }
   const logical: TimelineClip[] = [];
   function append(id: string, parts: TimelineClip[], start: number, end: number, text: string, cue?: Row) {
-    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end <= start || !text.trim())
+    if (
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end) ||
+      start < 0 ||
+      end <= start ||
+      !text.trim()
+    )
       throw new Error("Invalid dialogue interval: " + id);
     const byClip: Row = Object.create(null);
     for (const part of parts) {
       const [a, b] = interval(part);
-      if (a < start || b > end || text !== part.text ||
-          (part.textStyle?.speaker && cue?.speaker && part.textStyle.speaker !== cue.speaker))
+      if (
+        a < start ||
+        b > end ||
+        text !== part.text ||
+        (part.textStyle?.speaker && cue?.speaker && part.textStyle.speaker !== cue.speaker)
+      )
         throw new Error("Dialogue differs from its displayed fragments: " + id);
       byClip[String(part.metadata?.shotId)] = part.metadata?.manifestSubtitle;
     }
     const first = parts[0];
     logical.push({
-      id, name: text.slice(0, 40), text, timelineIn: fromMicroseconds(start), timelineOut: fromMicroseconds(end),
-      sourceIn: fromMicroseconds(0), sourceOut: fromMicroseconds(end - start),
-      speed: 1, volumeDb: 0, opacity: 1, enabled: true, textStyle: first?.textStyle,
-      metadata: { manifestSubtitle: first?.metadata?.manifestSubtitle, fragments: byClip,
-        dialogue: cue ?? { dialogueId: id } },
+      id,
+      name: text.slice(0, 40),
+      text,
+      timelineIn: fromMicroseconds(start),
+      timelineOut: fromMicroseconds(end),
+      sourceIn: fromMicroseconds(0),
+      sourceOut: fromMicroseconds(end - start),
+      speed: 1,
+      volumeDb: 0,
+      opacity: 1,
+      enabled: true,
+      textStyle: first?.textStyle,
+      metadata: {
+        manifestSubtitle: first?.metadata?.manifestSubtitle,
+        fragments: byClip,
+        dialogue: cue ?? { dialogueId: id },
+      },
     });
   }
   if (raw !== undefined) {
@@ -147,7 +208,9 @@ export function restoreDialogues(raw: unknown, fragments: TimelineClip[]): Timel
       seen.add(id);
       const parts = groups.get(id) ?? [];
       if (!parts.length) {
-        const i = unbound.findIndex((f) => interval(f)[0] === cue.startUs && interval(f)[1] === cue.endUs && f.text === cue.text);
+        const i = unbound.findIndex(
+          (f) => interval(f)[0] === cue.startUs && interval(f)[1] === cue.endUs && f.text === cue.text,
+        );
         if (i >= 0) parts.push(...unbound.splice(i, 1));
       }
       append(id, parts, Number(cue.startUs), Number(cue.endUs), cue.text, cue);

@@ -1,0 +1,36 @@
+{
+  "schema": "shot-kit.case.v1",
+  "id": "jump-source",
+  "profile": "visual+dialogues-v1",
+  "input": "input.json",
+  "op": "roundtrip",
+  "rounds": 1,
+  "expects": {
+    "status": "ok",
+    "requests": 0,
+    "shots": 2,
+    "logicalCues": 2,
+    "visibleFragments": 2,
+    "preserve": [
+      "/fps",
+      "/source_tool",
+      "/shots/0/source_in_s",
+      "/shots/0/timeline_out_s"
+    ],
+    "rangesUs": [
+      [
+        500000,
+        1000000
+      ],
+      [
+        2500000,
+        3000000
+      ]
+    ]
+  },
+  "counterexample": {
+    "path": "/shots/1/source_out_s",
+    "value": 31,
+    "code": "SPEED"
+  }
+}

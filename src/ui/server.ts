@@ -13,7 +13,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { exportChapters } from "../core/chapters.js";
 import { serializeMarkersCsv } from "../adapters/markers-csv.js";
@@ -198,7 +198,7 @@ const BRAND_MARK_SVG = `<svg width="24" height="24" viewBox="0 0 24 24" fill="no
   <circle cx="12" cy="3.25" r="1.4" fill="#F97316"/>
 </svg>`;
 
-function buildUiHtml(initialPayload: unknown): string {
+function buildUiHtml(initialPayload: unknown, raw: string | null, filename: string): string {
   const safeInit = JSON.stringify(initialPayload ?? null).replace(/<\//g, "<\\/");
   return `<!DOCTYPE html>
 <html lang="en">
@@ -975,7 +975,7 @@ function buildUiHtml(initialPayload: unknown): string {
     <div class="brand-title">
       <span>CutBridge</span>
       <span class="brand-sep">/</span>
-      <span class="brand-sub">CINEMA GRADING SUITE · v0.4.0 · 100% LOCAL</span>
+      <span class="brand-sub">CINEMA GRADING SUITE · v0.5.0 · 100% LOCAL</span>
     </div>
   </div>
   <div class="tabs">
@@ -1158,8 +1158,8 @@ function buildUiHtml(initialPayload: unknown): string {
 
 <script>
 let STATE = {
-  rawContent: null,
-  fileName: "",
+  rawContent: ${JSON.stringify(raw).replace(/</g, "\\u003c")},
+  fileName: ${JSON.stringify(filename).replace(/</g, "\\u003c")},
   data: ${safeInit},
   selectedClip: null,
   zoomPct: 100,
@@ -1560,7 +1560,7 @@ async function loadSample() {
   const json = await res.json();
   if (!res.ok) { alert(json.error || "Sample unavailable"); return; }
   STATE.rawContent = json.rawContent;
-  STATE.fileName = "draft_content.json";
+  STATE.fileName = json.fileName || "draft_content.json";
   STATE.data = json.inspected;
   STATE.selectedClip = null;
   STATE.mutedTracks = {};
@@ -1835,10 +1835,12 @@ export async function startUiServer(opts?: UiServerOptions): Promise<RunningUiSe
   const examplesDir = findBundledExamplesDir();
 
   let preloadedRaw: string | null = null;
+  let preloadedFilename = "";
   let preloadedData: ReturnType<typeof serializeIrForUi> | null = null;
   if (opts?.preloadPath) {
     const { ir, resolvedFilePath } = readTimelineFile(opts.preloadPath);
     preloadedRaw = readFileSync(resolvedFilePath, "utf8");
+    preloadedFilename = basename(resolvedFilePath);
     preloadedData = serializeIrForUi(ir, "fcpxml");
   }
 
@@ -1848,12 +1850,12 @@ export async function startUiServer(opts?: UiServerOptions): Promise<RunningUiSe
       const pathname = reqUrl.pathname;
 
       if (req.method === "GET" && pathname === "/api/health") {
-        sendJson(res, 200, { ok: true, service: "cutbridge-ui", version: "0.4.0" });
+        sendJson(res, 200, { ok: true, service: "cutbridge-ui", version: "0.5.0" });
         return;
       }
 
       if (req.method === "GET" && pathname === "/") {
-        const html = buildUiHtml(preloadedData);
+        const html = buildUiHtml(preloadedData, preloadedRaw, preloadedFilename);
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
         res.end(html);
         return;
@@ -1862,9 +1864,10 @@ export async function startUiServer(opts?: UiServerOptions): Promise<RunningUiSe
       if (req.method === "GET" && pathname === "/api/sample") {
         const targetFormat = (reqUrl.searchParams.get("targetFormat") ?? "fcpxml") as FormatAlias;
         if (preloadedRaw && preloadedData) {
-          const ir = parseTimelineString(preloadedRaw);
+          const ir = parseTimelineString(preloadedRaw, { filePath: preloadedFilename });
           sendJson(res, 200, {
             rawContent: preloadedRaw,
+            fileName: preloadedFilename,
             inspected: serializeIrForUi(ir, targetFormat),
           });
           return;

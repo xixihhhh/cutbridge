@@ -9,6 +9,7 @@
  *   and `<marker>` / `<chapter-marker>`.
  * - Generates DaVinci Resolve & Final Cut Pro compliant `<fcpxml version="1.10">`.
  */
+import { dialogueIdentity } from "./dialogues.js";
 import { basename } from "node:path";
 import { vectorKeyframes } from "../core/keyframes.js";
 import {
@@ -73,10 +74,14 @@ function fileUrlToPath(src: string): string {
   }
 }
 
-function pathToFileUrl(filePath: string): string {
+function pathToFileUrl(filePath: string, bundle?: boolean): string {
   if (!filePath) return "file:///untitled.mp4";
   if (filePath.startsWith("file://") || /^https?:\/\//i.test(filePath)) return filePath;
   const normalized = filePath.replace(/\\/g, "/");
+  if (bundle && !normalized.startsWith("/") && !/^[A-Za-z]:/.test(normalized)) {
+    if (normalized.split("/").includes("..")) throw new Error("Relative media must stay inside the Final Cut bundle.");
+    return normalized.split("/").filter((part) => part && part !== ".").map(encodeURIComponent).join("/");
+  }
   const prefixed = normalized.startsWith("/") ? normalized : `/${normalized}`;
   const encoded = prefixed
     .split("/")
@@ -487,6 +492,9 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
       if (child.tag === "title") {
         const text = extractTitleText(child);
         if (!text) continue;
+        const fields = new Map(findChildren(findChild(child, "metadata"), "md").map((m) => [m.attrs.key, m.attrs.value]));
+        const dialogueId = fields.get("io.github.xixihhhh.dialogueId");
+        const revision = Number(fields.get("io.github.xixihhhh.semanticRevision") ?? 1);
         const laneKey = `subtitle:${laneNum}`;
         const bucket = ensureBucket(
           laneKey,
@@ -506,6 +514,10 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
           opacity: parseOpacity(child),
           enabled: child.attrs.enabled !== "0",
           text,
+          ...(dialogueId ? { metadata: { dialogue: {
+            dialogueId, speaker: fields.get("io.github.xixihhhh.speaker") || "narrator",
+            semanticRevision: Number.isSafeInteger(revision) && revision > 0 ? revision : 1,
+          } } } : {}),
         });
         continue;
       }
@@ -660,7 +672,7 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
           ? tCount++
           : aCount++;
     tracks.push({
-      id: `${b.kind[0]}${idx + 1}`,
+      id: `${b.kind === "voiceover" ? "vo" : b.kind[0]}${idx + 1}`,
       name: b.name,
       kind: b.kind,
       index: idx,
@@ -673,6 +685,7 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
     id: project?.attrs.uid ?? `fcpxml-${Date.now()}`,
     name: opts?.name || project?.attrs.name || event?.attrs.name || "FCPXML Timeline",
     sourceFormat: "fcpxml",
+    metadata: { fcpxmlVersion: root.attrs.version },
     importWarnings,
     fps: seqFormat.fps,
     width: seqFormat.width,
@@ -685,7 +698,7 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
 }
 
 /** Serialize canonical `TimelineIR` into DaVinci Resolve & Final Cut Pro FCPXML v1.10. */
-export function serializeFcpxml(ir: TimelineIR): string {
+export function serializeFcpxml(ir: TimelineIR, opts?: { bundle?: boolean }): string {
   const fps = ir.fps;
   const totalDur = snapToFrame(computeTimelineDuration(ir), fps);
   const resourceNodes: XmlElement[] = [];
@@ -747,7 +760,7 @@ export function serializeFcpxml(ir: TimelineIR): string {
         [
           el("media-rep", {
             kind: "original-media",
-            src: pathToFileUrl(filePath),
+            src: pathToFileUrl(filePath, opts?.bundle),
           }),
           el("metadata", {}, [
             el("md", {
@@ -1017,6 +1030,7 @@ export function serializeFcpxml(ir: TimelineIR): string {
         if (!text) continue;
         const tlIn = snapToFrame(clip.timelineIn, fps);
         const tlDur = snapToFrame(clipTimelineDuration(clip), fps);
+        const identity = dialogueIdentity(clip);
         const tsId = `ts${textStyleCounter++}`;
         connectedNodes.push(
           el(
@@ -1040,6 +1054,8 @@ export function serializeFcpxml(ir: TimelineIR): string {
                   alignment: "center",
                 }),
               ]),
+              ...(identity ? [el("metadata", {}, Object.entries(identity).map(([name, value]) =>
+                el("md", { key: "io.github.xixihhhh." + name, value: String(value) })))] : []),
             ]
           )
         );

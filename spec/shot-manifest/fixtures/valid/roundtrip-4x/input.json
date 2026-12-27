@@ -1,0 +1,133 @@
+{
+  "schema_version": "1.0",
+  "source_tool": "interop",
+  "project_id": "two-cuts",
+  "title": "Sample",
+  "fps": 30,
+  "aspect_ratio": "16:9",
+  "tracks": [
+    {
+      "id": "v1",
+      "kind": "video"
+    },
+    {
+      "id": "a1",
+      "kind": "audio"
+    }
+  ],
+  "shots": [
+    {
+      "id": "1",
+      "track_id": "v1",
+      "source_uri": "media/take.mov",
+      "source_in_s": 10,
+      "source_out_s": 12,
+      "timeline_in_s": 0,
+      "timeline_out_s": 2,
+      "speed": 1,
+      "subtitles": [
+        {
+          "text": "跨两镜的同一句",
+          "start_s": 1.6,
+          "end_s": 2,
+          "dialogue_id": "d1",
+          "fragment_index": 0
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "track_id": "v1",
+      "source_uri": "media/take.mov",
+      "source_in_s": 30,
+      "source_out_s": 32,
+      "timeline_in_s": 2,
+      "timeline_out_s": 4,
+      "speed": 1,
+      "subtitles": [
+        {
+          "text": "跨两镜的同一句",
+          "start_s": 2,
+          "end_s": 2.4,
+          "dialogue_id": "d1",
+          "fragment_index": 1
+        }
+      ]
+    }
+  ],
+  "dialogues": {
+    "schema": "cutbridge.dialogues.v1",
+    "projectId": "two-cuts",
+    "revision": "r2",
+    "fps": {
+      "num": 30,
+      "den": 1,
+      "dropFrame": false
+    },
+    "durationUs": 4000000,
+    "cues": [
+      {
+        "dialogueId": "d1",
+        "text": "跨两镜的同一句",
+        "speaker": "host",
+        "semanticRevision": 1,
+        "startUs": 1600000,
+        "endUs": 2400000,
+        "segments": [
+          {
+            "clipId": "1",
+            "assetId": "a",
+            "timelineUs": [
+              1600000,
+              2000000
+            ],
+            "sourceUs": [
+              11600000,
+              12000000
+            ]
+          },
+          {
+            "clipId": "2",
+            "assetId": "a",
+            "timelineUs": [
+              2000000,
+              2400000
+            ],
+            "sourceUs": [
+              30000000,
+              30400000
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "extensions": {
+    "dramake": {
+      "approved": [
+        "1"
+      ]
+    },
+    "future": {
+      "note": null
+    }
+  },
+  "metadata": {
+    "cutbridge": {
+      "shotExtras": {
+        "1": {
+          "approval": true
+        }
+      },
+      "markers": [
+        {
+          "id": "m1",
+          "name": "Approved",
+          "timeSec": 1,
+          "note": "OK",
+          "color": "blue"
+        }
+      ]
+    }
+  }
+}

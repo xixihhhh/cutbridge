@@ -1,0 +1,24 @@
+{
+  "schema": "shot-kit.case.v1",
+  "id": "still-with-audio",
+  "profile": "visual+dialogues-v1",
+  "input": "input.json",
+  "op": "roundtrip",
+  "rounds": 1,
+  "expects": {
+    "status": "ok",
+    "requests": 0,
+    "shots": 2,
+    "logicalCues": 2,
+    "visibleFragments": 2,
+    "preserve": [
+      "/shots/0/media_kind",
+      "/tracks/1/uri"
+    ]
+  },
+  "counterexample": {
+    "path": "/tracks/1/id",
+    "value": "v1",
+    "code": "DUPLICATE_ID"
+  }
+}

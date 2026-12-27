@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-27
+
+- Preflight batch output collisions with `doctor --plan`. Use unique output files, exclusive creation and on-disk read-back. Stop on ambiguous relinks and accept explicit digest-bound choices.
+- Read and write Final Cut `.fcpxmld` bundles, preserve voiceover track identity and export YouTube or Bilibili chapters from markers or clips.
+- Check actual exported audio and optional picture per cut with `verify-sync` and the read-only MCP tool `verify_sync`. Keep uncertain, repeated or missing evidence under review.
+- Preserve one logical utterance across multiple shots. Add visual, dialogue and loss schemas, 16 conformance cases and an offline composite Action.
+- Build with Node 22.18+ or 24.11+ and tsup 9. The distributed CLI still targets Node 20.
+
 ## [0.4.0] - 2026-12-27
 
 ### Fixed
@@ -61,7 +69,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Initial release of CutBridge (MIT, pure TypeScript, zero native addons): bidirectional NLE timeline converter across CapCut/Jianying drafts, DaVinci Resolve / Final Cut Pro FCPXML v1.10, Adobe Premiere Pro xmeml v4, OpenTimelineIO (`.otio`), CMX 3600 EDL, `shot-manifest.json` v1.0, and SRT/VTT/ASS subtitles.
 - Conversion Fidelity Doctor with timecoded `[CutBridge]` downgrade markers, Media Relinker (`--relink`), local CapCut/Jianying draft auto-scanner (`cutbridge scan`), cross-format visual `git diff` engine (`cutbridge diff --html`), interactive Web Studio, and local stdio MCP server.
 
-[Unreleased]: https://github.com/xixihhhh/cutbridge/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/xixihhhh/cutbridge/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.5.0
 [0.4.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.4.0
 [0.3.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.3.0
 [0.2.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.2.0

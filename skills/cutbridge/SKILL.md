@@ -1,27 +1,27 @@
 ---
 name: cutbridge
-version: 0.4.0
-description: Convert, compare, conform and lint local timelines using the CutBridge CLI or 11 stdio MCP tools. Supports plaintext CapCut and Jianying drafts, FCPXML 1.10, FCP7 XML, OpenTimelineIO, CMX 3600 EDL, shot-manifest.json v1.0, marker CSV and subtitle files. Review serialized read-back and drift reports before delivery.
+version: 0.5.0
+description: Convert, compare, conform and lint local timelines using the CutBridge CLI or 12 stdio MCP tools. Supports plaintext CapCut and Jianying drafts, FCPXML 1.10, FCP7 XML, OpenTimelineIO, CMX 3600 EDL, shot-manifest.json v1.0, marker CSV and subtitle files. Review serialized read-back and drift reports before delivery.
 ---
 
-# CutBridge v0.4.0 — Pandoc + `git diff` + Conform/Ripple + Pre-Delivery Linter for Video Timelines
+# CutBridge v0.5.0 — Pandoc + `git diff` + Conform/Ripple + Pre-Delivery Linter for Video Timelines
 
 Use CutBridge to inspect an edit, convert it to a new file and identify changes that need review in the receiving editor.
 
-## Quick Setup (Homebrew or Zero-Clone 11-Tool MCP)
+## Quick Setup (Homebrew or Zero-Clone 12-Tool MCP)
 
 ```bash
 # Install via Homebrew (macOS / Linux)
 brew install xixihhhh/tap/cutbridge
 
 # Claude Code (zero-clone tarball)
-claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge mcp
+claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.5.0/cutbridge-0.5.0.tgz cutbridge mcp
 
 # OpenAI Codex CLI (zero-clone tarball)
-codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge mcp
+codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.5.0/cutbridge-0.5.0.tgz cutbridge mcp
 ```
 
-## 11 Composable MCP Tools
+## 12 Composable MCP Tools
 
 1. **`inspect_timeline`** — Parse any timeline file or CapCut/Jianying draft folder (`inputPath` or raw `content`) and return tracks, clips, exact rational frame rate, duration timecode, synthesized Reel Names, subtitle/marker counts, and a Conversion Fidelity Doctor audit against `targetFormat`.
 2. **`convert_timeline`** — Convert an interchange file, return the score and name changed items. Render unavailable effects or reapply them in the destination.
@@ -34,6 +34,10 @@ codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridg
 9. **`transform_timeline`** — Programmatically conform FPS, reframe aspect ratio (`16:9 → 9:16` `fill` / `letterbox`), auto-ripple-delete gaps, and isolate/strip tracks (`onlyTracks` / `excludeTracks`).
 10. **`concat_timelines`** — Merge 2+ timelines end-to-end with exact rational timecode recalculation, automatic FPS conform, and optional chapter markers.
 11. **`inject_subtitles`** — Inject or append `.srt`, `.vtt`, or `.ass` subtitles directly into CapCut, FCPXML, Premiere xmeml, OTIO, or `shot-manifest.json`.
+
+12. **`verify_sync`** — Supply a local `planPath` to compare delivery samples and optional picture. Treat `review` as unresolved. Do not modify locked source choices.
+
+For batch work, start with `cutbridge doctor DIR --plan --json`. Never resolve ambiguous media by order. Ask the editor to select a relative candidate, then pass the explicit mapping. Write to a fresh destination. For subtitles spanning edits keep the complete `dialogues` table and use `dialogue_id` only for joining the displayed fragments. Support Final Cut `.fcpxmld` folders and `cutbridge chapters FILE --from-clips --format youtube`.
 
 ## Compatibility by direction
 

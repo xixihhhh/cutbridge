@@ -19,11 +19,17 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
+
+      - name: Verify tag and install media tools
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
 
       - name: Install dependencies
         run: npm ci
@@ -33,17 +39,21 @@ jobs:
           npm run typecheck
           npm run build
           npm test
+          npm run test:spec
+          npm run test:action
+          npm audit --audit-level=high
 
       - name: Pack npm tarball
         run: |
           TARBALL=$(npm pack --silent)
           echo "TARBALL=$TARBALL" >> "$GITHUB_ENV"
-          ls -lh "$TARBALL"
+          sha256sum "$TARBALL" > "$TARBALL.sha256"
+          test "$(npx -y --package "$PWD/$TARBALL" cutbridge --version)" = "${GITHUB_REF_NAME#v}"
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" "${TARBALL}" \
+          gh release create "${GITHUB_REF_NAME}" --verify-tag "${TARBALL}" "${TARBALL}.sha256" \
             --title "CutBridge ${GITHUB_REF_NAME}" \
-            --generate-notes
+            --notes-file RELEASE.md

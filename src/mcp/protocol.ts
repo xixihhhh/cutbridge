@@ -1,7 +1,7 @@
 /**
  * Zero-dependency stdio MCP JSON-RPC 2.0 protocol layer (`cutbridge mcp`).
  *
- * Exposes 11 composable NLE timeline tools for AI video agents (Claude Code, Codex,
+ * Exposes 12 composable NLE timeline tools for AI video agents (Claude Code, Codex,
  * Cursor, OpenClaw, HotClip/ClipForge/Dramake pipelines):
  * 1. `inspect_timeline`
  * 2. `convert_timeline`
@@ -14,6 +14,7 @@
  * 9. `inject_subtitles`
  * 10. `conform_timeline`
  * 11. `ripple_timeline`
+ * 12. `verify_sync`
  */
 import { readFileSync } from "node:fs";
 import { relinkSummary, type RelinkMap } from "../core/relink.js";
@@ -44,11 +45,12 @@ import { type TrackKind, computeTimelineDuration, getSubtitleClips } from "../co
 import { lintTimeline } from "../core/linter.js";
 import { formatTimecode, frameRateToNumber, toSeconds } from "../core/rational.js";
 import { type RippleSpanningMode, rippleTimeline } from "../core/ripple.js";
+import { verifySyncFile } from "../core/sync-media.js";
 import { scanLocalDrafts } from "../core/scanner.js";
 import { type ReframeMode, concatTimelines, transformTimeline } from "../core/transform.js";
 
 export const MCP_PROTOCOL_VERSION = "2024-11-05";
-export const MCP_SERVER_VERSION = "0.4.0";
+export const MCP_SERVER_VERSION = "0.5.0";
 
 export interface JsonRpcRequest {
   jsonrpc?: string;
@@ -475,6 +477,17 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
       },
     },
   },
+  {
+    name: "verify_sync",
+    description: "Read a local sync plan and verify delivered audio sources, delays and optional picture. Never edits the timeline.",
+    inputSchema: {
+      type: "object", required: ["planPath"], additionalProperties: false,
+      properties: {
+        planPath: { type: "string", description: "Path to a version 1 JSON plan." },
+        exportPath: { type: "string", description: "Optional media path inside the plan folder." },
+      },
+    },
+  },
 ];
 
 export async function executeCutBridgeTool(
@@ -482,6 +495,10 @@ export async function executeCutBridgeTool(
   args: Record<string, unknown>
 ): Promise<string> {
   switch (name) {
+    case "verify_sync": {
+      if (typeof args.planPath !== "string" || !args.planPath.trim()) throw new Error("Pass planPath.");
+      return JSON.stringify(verifySyncFile(args.planPath, { exportPath: typeof args.exportPath === "string" ? args.exportPath : undefined }));
+    }
     case "inspect_timeline": {
       const inputPath = typeof args.inputPath === "string" ? args.inputPath : undefined;
       const content = typeof args.content === "string" ? args.content : undefined;

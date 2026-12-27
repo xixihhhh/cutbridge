@@ -536,7 +536,7 @@ interface OutputCollision {
   inputs: string[];
   reason: "duplicate" | "exists" | "directory";
 }
-const foldPath = (path: string) => path.normalize("NFC").toLowerCase();
+const foldPath = (path: string): string => path.normalize("NFC").toLowerCase();
 
 /** One side-effect-free planner for doctor and batch, including case-insensitive volumes. */
 export async function planBatchOutputs(inputDir: string, opts: BatchConvertOptions) {
@@ -609,7 +609,7 @@ export async function doctorDirectory(inputDir: string, opts: BatchConvertOption
       }));
       const missing = media.filter((m) => m.missing).map((m) => m.path);
       const unsupported = report.items.filter((item) => item.level !== "green");
-      items.push({ ...entry, sourceFormat: ir.sourceFormat, version: ir.metadata?.capcutVersion ?? ir.schemaVersion,
+      items.push({ ...entry, sourceFormat: ir.sourceFormat, version: ir.metadata?.capcutVersion ?? ir.metadata?.fcpxmlVersion ?? ir.schemaVersion,
         resolvedFilePath, durationSec: toSeconds(computeTimelineDuration(ir)), fps: ir.fps, media, missing, unsupported,
         lint, relink: relink && relinkSummary(relink),
         status: missing.length || unsupported.length || lint?.issueCount ? "review" : "ok" });

@@ -1,6 +1,6 @@
 # CutBridge
 
-> Pandoc + `git diff` + Conform/Ripple + Pre-Delivery Linter for Video Timelines — bidirectional NLE timeline converter (CapCut/Jianying, DaVinci Resolve FCPXML v1.10, Adobe Premiere Pro xmeml v4, OpenTimelineIO, CMX 3600 EDL, `shot-manifest.json` v1.0, SRT/VTT/ASS, Resolve Marker CSV), exact rational frame-rate conform engine, frame-accurate multi-track ripple edit, Cinema Grading Suite Web Studio (`cutbridge ui`), and 11-tool native stdio MCP server.
+> Pandoc + `git diff` + Conform/Ripple + Pre-Delivery Linter for Video Timelines — bidirectional NLE timeline converter (CapCut/Jianying, DaVinci Resolve FCPXML v1.10, Adobe Premiere Pro xmeml v4, OpenTimelineIO, CMX 3600 EDL, `shot-manifest.json` v1.0, SRT/VTT/ASS, Resolve Marker CSV), exact rational frame-rate conform engine, frame-accurate multi-track ripple edit, Cinema Grading Suite Web Studio (`cutbridge ui`), and 12-tool native stdio MCP server.
 
 - Website: https://xixihhhh.github.io/cutbridge/
 - Live Interactive Diff Demo: https://xixihhhh.github.io/cutbridge/demo-diff.html
@@ -16,27 +16,33 @@
 # Install via Homebrew (macOS / Linux)
 brew install xixihhhh/tap/cutbridge
 
-# Or run directly from the v0.4.0 GitHub Release tarball
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge --help
+# Or run directly from the v0.5.0 GitHub Release tarball
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.5.0/cutbridge-0.5.0.tgz cutbridge --help
 
 # Auto-discover local CapCut / Jianying drafts & convert to DaVinci Resolve FCPXML v1.10
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge scan
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge convert ./examples/sample-capcut-draft --to fcpxml -o ./resolve.fcpxml
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.5.0/cutbridge-0.5.0.tgz cutbridge scan
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.5.0/cutbridge-0.5.0.tgz cutbridge convert ./examples/sample-capcut-draft --to fcpxml -o ./resolve.fcpxml
 
 # Frame-rate conform with measured drift & multi-track ripple edit
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --json
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge ripple ./resolve.fcpxml --at 4.5 --delta -3.0 -o ./trimmed.fcpxml --json
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.5.0/cutbridge-0.5.0.tgz cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --json
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.5.0/cutbridge-0.5.0.tgz cutbridge ripple ./resolve.fcpxml --at 4.5 --delta -3.0 -o ./trimmed.fcpxml --json
 
 # Pre-delivery NLE linter, programmatic transform & visual git diff
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge lint ./resolve.fcpxml --check-media --strict
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps -o ./vertical.fcpxml
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge diff ./examples/sample-capcut-draft ./examples/sample-edited.fcpxml --html ./diff.html
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.5.0/cutbridge-0.5.0.tgz cutbridge lint ./resolve.fcpxml --check-media --strict
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.5.0/cutbridge-0.5.0.tgz cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps -o ./vertical.fcpxml
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.5.0/cutbridge-0.5.0.tgz cutbridge diff ./examples/sample-capcut-draft ./examples/sample-edited.fcpxml --html ./diff.html
 
 # Launch local Cinema Grading Suite Web Studio (http://127.0.0.1:7878)
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge ui
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.5.0/cutbridge-0.5.0.tgz cutbridge ui
 ```
 
-## CutBridge v0.4.0 compatibility by direction
+## Delivery checks
+
+- Plan without writing with `cutbridge doctor DIR --plan --json`. Ties between media candidates require an explicit mapping.
+- `cutbridge verify-sync PLAN.json --json` checks exported samples. Exit 2 means review. The MCP name is `verify_sync`. [Synthetic plans](https://github.com/xixihhhh/cutbridge/tree/v0.5.0/examples/verify-sync)
+- Import and write .fcpxmld bundles, export chapters from markers or primary clips and retain complete dialogue across cuts. [Shot-manifest kit](https://github.com/xixihhhh/cutbridge/tree/v0.5.0/spec/shot-manifest)
+
+## CutBridge v0.5.0 compatibility by direction
 
 | Format / CLI | Read into CutBridge | Write from CutBridge | Limits and review |
 | --- | --- | --- | --- |
@@ -53,7 +59,7 @@ Run `inspect --to` for a dry run and review `convert --json` before delivery. Fi
 
 The bundled CapCut draft kept **one marker and two effects in each of four cycles**. Its OTIO export opened in Python OpenTimelineIO 0.18.1 with 24 seconds, 14 clips and three markers including two effect reminders. A 2× clip occupies five seconds and samples ten. The reverse 11-second fixture retained four active media URLs, an alternate reference, an 86,400-frame start, a freeze and 6/12-frame transition offsets. Nested grouping was flattened and flagged.
 
-The [HotClip fixture](https://github.com/xixihhhh/cutbridge/blob/v0.4.0/examples/hotclip.shot-manifest.json) came through ClipForge storage. Both edited-time cues survive at 0.5–1 and 2.5–3 seconds. A still remains an image. Incoming `source_tool` takes precedence, followed by a string `source`. New manifests default to `cutbridge`. Keep `start_s` and `end_s` in edited timeline seconds. Convert source-clock captions upstream.
+The [HotClip fixture](https://github.com/xixihhhh/cutbridge/blob/v0.5.0/examples/hotclip.shot-manifest.json) came through ClipForge storage. Both edited-time cues survive at 0.5–1 and 2.5–3 seconds. A still remains an image. Incoming `source_tool` takes precedence, followed by a string `source`. New manifests default to `cutbridge`. Keep `start_s` and `end_s` in edited timeline seconds. Convert source-clock captions upstream.
 
 `conform` keeps each cut at least one target frame long. Ten adjacent one-frame cuts at 60 fps need ten frames at 24 fps, where the original duration fits four. This test reports **250 ms** of boundary shift and A/V drift. Native asset fps and duration stay unchanged. Use `--strict` to refuse output above half a frame or when previously aligned events separate. Check `alignedEventPairs` before interpreting a zero drift value.
 
@@ -65,7 +71,7 @@ The [HotClip fixture](https://github.com/xixihhhh/cutbridge/blob/v0.4.0/examples
 - **Deterministic Pre-Delivery Linter (`cutbridge lint`)**: Detects 1–3 frame flash gaps, same-track overlaps, out-of-bounds trims, mixed frame rates, muted master tracks, offline media, and unreadable subtitles (`>25 CPS` or `<0.6s`).
 - **Programmatic Pipeline (`transform`, `concat`, `batch`, `inject-subs`, `markers`)**: 16:9 → 9:16 reframe, gap ripple-delete, track isolation, multi-timeline concat, batch conversion, subtitle injection, and Resolve Marker CSV round-trip.
 - **Local Cinema Grading Suite Studio (`cutbridge ui`)**: Zoomable 25%–400% timeline ruler, draggable `#F97316` playhead with live SMPTE readout, per-track `M`/`S`/`V` toggles, Lint Overlay, editable Subtitle Table with live CPS meter, Fidelity Doctor, Visual Diff, and 1-click export to 10 formats.
-- **11-Tool Stdio MCP Server (`cutbridge mcp`)**: `inspect_timeline`, `convert_timeline`, `conform_timeline`, `ripple_timeline`, `diff_timelines`, `extract_subtitles`, `scan_local_drafts`, `lint_timeline`, `transform_timeline`, `concat_timelines`, `inject_subtitles`.
+- **12-Tool Stdio MCP Server (`cutbridge mcp`)**: `inspect_timeline`, `convert_timeline`, `conform_timeline`, `ripple_timeline`, `diff_timelines`, `extract_subtitles`, `scan_local_drafts`, `lint_timeline`, `transform_timeline`, `concat_timelines`, `inject_subtitles`.
 
 ## Key Links
 

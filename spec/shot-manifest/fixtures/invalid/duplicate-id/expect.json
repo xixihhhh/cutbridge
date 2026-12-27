@@ -1,0 +1,18 @@
+{
+  "schema": "shot-kit.case.v1",
+  "id": "duplicate-id",
+  "profile": "visual+dialogues-v1",
+  "input": "input.json",
+  "op": "roundtrip",
+  "rounds": 1,
+  "expects": {
+    "status": "rejected",
+    "requests": 0,
+    "code": "DUPLICATE_ID"
+  },
+  "counterexample": {
+    "path": "/shots/1/id",
+    "value": "2",
+    "code": "OK"
+  }
+}

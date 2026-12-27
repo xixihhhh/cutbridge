@@ -1,0 +1,23 @@
+{
+  "schema": "shot-kit.case.v1",
+  "id": "speed-ramp",
+  "profile": "visual+dialogues-v1",
+  "input": "input.json",
+  "op": "roundtrip",
+  "rounds": 1,
+  "expects": {
+    "status": "review",
+    "requests": 0,
+    "shots": 2,
+    "logicalCues": 2,
+    "visibleFragments": 2,
+    "preserve": [
+      "/metadata/cutbridge/shotExtras/1/speedPoints"
+    ]
+  },
+  "counterexample": {
+    "path": "/shots/0/speed",
+    "value": 0,
+    "code": "SCHEMA"
+  }
+}

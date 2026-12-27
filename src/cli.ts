@@ -33,7 +33,7 @@ import {
 import { exportChapters, type ChapterFormat } from "./core/chapters.js";
 import { ConformDriftError, conformTimeline, formatConformTerminal } from "./core/conform.js";
 import { diffTimelines, formatDiffTerminal, renderDiffHtml } from "./core/diff.js";
-import { auditConversionFidelity, type FidelityReport } from "./core/fidelity.js";
+import { auditConversionFidelity, conversionLoss, type FidelityReport } from "./core/fidelity.js";
 import {
   type FormatAlias,
   convertTimeline,
@@ -52,6 +52,7 @@ import {
   rippleTimeline,
 } from "./core/ripple.js";
 import { type RelinkMap, relinkSummary } from "./core/relink.js";
+import { verifySyncFile } from "./core/sync-media.js";
 import { scanLocalDrafts } from "./core/scanner.js";
 import {
   type ReframeMode,
@@ -64,7 +65,7 @@ import {
 import { startMcpStdioServer } from "./mcp/server.js";
 import { startUiServer } from "./ui/server.js";
 
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 
 const HELP_TEXT = `
 cutbridge v${VERSION} — Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines
@@ -72,12 +73,14 @@ cutbridge v${VERSION} — Pandoc + git diff + Conform/Ripple + Pre-Delivery Lint
 Usage:
   cutbridge inspect <input> [options]                    Inspect tracks, clips, Reel Names & Fidelity Doctor
   cutbridge convert <input> --to <fmt> -o <out>          Convert timelines [--relink <dir> --relink-map <json>]
+    [--loss loss.json] [--dialogues dialogues.v1.json]    Save structural losses or the complete dialogue table
   cutbridge conform <input> --fps <rate> -o <out>        Measure drift, refuse excessive shift with --strict
   cutbridge ripple <input> --at <s> --delta <±s> -o <o>  Frame-accurate ripple gap insert (+s) or delete (-s)
   cutbridge diff <old> <new> [options]                   Visual & terminal git diff across ANY two timelines
   cutbridge lint <input> [options]                       Pre-delivery NLE linter (flash gaps, overlaps, CPS, offline media)
   cutbridge transform <input> [options]                  Conform FPS, reframe aspect (fill/letterbox), ripple gaps, filter tracks
   cutbridge concat <a..> -o <out> [options]              Merge multiple timelines end-to-end with exact timecode math
+  cutbridge verify-sync <plan.json> [--export <media>] [--references <tracks.json>] [--json]
   cutbridge doctor <dir> --plan [--to otio] [--relink <dir>] [--json]   Preview media, losses and collisions
   cutbridge batch <dir> --to <fmt> [--out-dir <d>] [--strict]         Batch-convert a directory of drafts/timelines with report
   cutbridge chapters <input> [--format youtube|bilibili|json] [--from-clips] [--strict] [-o <out>]
@@ -86,7 +89,7 @@ Usage:
   cutbridge markers export|import|list <input> [csv] [-o <out>] [--mode merge|replace]
   cutbridge scan [dir] [--json]                          Auto-detect local CapCut / Jianying Desktop drafts
   cutbridge ui [--port 7878] [--load <file>]             Launch local Cinema Grading Suite Timeline Studio
-  cutbridge mcp                                          Start built-in stdio MCP server (11 agent tools)
+  cutbridge mcp                                          Start built-in stdio MCP server (12 agent tools)
 
 Supported Formats (--from / --to):
   capcut (jianying)   CapCut / Jianying Desktop draft folder (draft_content.json + draft_meta_info.json)
@@ -380,7 +383,7 @@ export async function runCli(argv: string[]): Promise<number> {
           format: typeof flags.from === "string" ? (flags.from as FormatAlias) : undefined,
         });
         const result = convertTimeline(sourceIr, {
-          to: toFlag as FormatAlias,
+          to: typeof flags.out === "string" && flags.out.toLowerCase().endsWith(".fcpxmld") && normalizeFormat(toFlag) === "fcpxml" ? "fcpxmld" : toFlag as FormatAlias,
           injectDowngradeMarkers: !flags["no-markers"],
           ...relinkOptions(flags),
           tcOffset: typeof flags["tc-offset"] === "string" ? flags["tc-offset"] : undefined,
@@ -393,7 +396,13 @@ export async function runCli(argv: string[]): Promise<number> {
             ? flags.out
             : inferDefaultOutputPath(input, toFlag as FormatAlias);
         const blocked = Boolean(result.relink?.ambiguous.length);
-        const written = blocked ? [] : await writeSerializedOutput(result.output, outPath);
+        const sidecars = [];
+        if (typeof flags.loss === "string") sidecars.push({ path: flags.loss, data: conversionLoss(result.report) });
+        if (typeof flags.dialogues === "string") {
+          const visual = result.output.format === "manifest" ? result.output : serializeTimeline(result.ir, "manifest");
+          sidecars.push({ path: flags.dialogues, data: JSON.parse(visual.content).dialogues });
+        }
+        const written = blocked ? [] : await writeSerializedOutput(result.output, outPath, sidecars);
 
         if (flags.json) {
           process.stdout.write(
@@ -721,6 +730,28 @@ export async function runCli(argv: string[]): Promise<number> {
           ].join("\n") + "\n"
         );
         return 0;
+      }
+
+      case "verify-sync": {
+        const plan = positional[1] ?? (typeof flags.plan === "string" ? flags.plan : undefined);
+        if (!plan) throw new Error("Usage: cutbridge verify-sync <plan.json> [--export <media>] [--json]");
+        const report = verifySyncFile(plan, {
+          exportPath: typeof flags.export === "string" ? flags.export : positional[2],
+          references: typeof flags.references === "string" ? JSON.parse(readFileSync(flags.references, "utf8")) : undefined,
+        });
+        if (flags.json) process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+        else {
+          process.stdout.write("Sync " + report.status + " · " + report.sampleRate + " Hz · " + report.cuts.length + " cuts\n");
+          for (const c of report.cuts) {
+            process.stdout.write(c.id + " · " + c.track + " · " + c.status + (c.lockedByEditor ? " · locked" : "") + "\n");
+            for (const f of c.findings) process.stdout.write("  [" + f.startSample + ", " + f.endSample + ") " +
+              f.code + (f.matchedTrack ? " " + f.matchedTrack : "") +
+              (f.offsetSamples !== undefined ? " " + f.offsetSamples + " samples (" + (f.offsetSamples * 1000 / report.sampleRate).toFixed(3) + " ms)" : "") + "\n");
+          }
+          for (const id of report.unavailable) process.stdout.write("Unavailable: " + id + "\n");
+          for (const range of report.uncovered) process.stdout.write("Unchecked samples: " + range.join("–") + "\n");
+        }
+        return report.status === "pass" ? 0 : report.status === "review" ? 2 : 1;
       }
 
       case "doctor":

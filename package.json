@@ -1,7 +1,7 @@
 {
   "name": "cutbridge",
-  "version": "0.4.0",
-  "description": "Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines — bidirectional NLE converter (CapCut/Jianying, DaVinci Resolve FCPXML v1.10, Premiere xmeml, OTIO, CMX3600 EDL, shot-manifest v1.0, SRT/VTT/ASS), exact frame-rate conform, timeline ripple edit, keyframes/fades/Reel Name synthesis, transform/concat/batch, Resolve Marker CSV, Cinema Grading Suite Web Studio, and 11-tool MCP server.",
+  "version": "0.5.0",
+  "description": "Local NLE timeline conversion, media relinking, delivery checks, chapter export and multi-track sync verification with 12 MCP tools.",
   "type": "module",
   "license": "MIT",
   "author": "xixihhhh",
@@ -51,7 +51,10 @@
     "skills",
     "README.md",
     "README.zh-CN.md",
-    "LICENSE"
+    "LICENSE",
+    "server.json",
+    "MCP.md",
+    "spec/shot-manifest"
   ],
   "engines": {
     "node": ">=20.0.0"
@@ -62,12 +65,18 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\""
+    "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build:action": "esbuild action/entry.mjs --bundle --format=cjs --platform=node --target=node24 --minify --outfile=action/gate.cjs",
+    "test:action": "node --test action/test.mjs",
+    "test:spec": "node spec/shot-manifest/kit/runner.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.15.3",
+    "ajv": "8.21.0",
+    "esbuild": "0.28.2",
     "tsup": "^9.0.0",
     "typescript": "^5.8.3",
     "vitest": "^5.1.2"
-  }
+  },
+  "mcpName": "io.github.xixihhhh/cutbridge"
 }

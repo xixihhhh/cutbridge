@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xixihhhh.github.io/spec/shot-manifest/1.0/visual.schema.json",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "source_tool",
+    "fps",
+    "aspect_ratio",
+    "tracks",
+    "shots"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "source_tool": {
+      "type": "string",
+      "pattern": "\\S",
+      "maxLength": 128
+    },
+    "fps": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 1000
+    },
+    "aspect_ratio": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*:[1-9][0-9]*$"
+    },
+    "tracks": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "kind": {
+            "enum": [
+              "video",
+              "audio",
+              "subtitle",
+              "overlay"
+            ]
+          }
+        }
+      }
+    },
+    "shots": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100000,
+      "items": {
+        "$ref": "#/$defs/shot"
+      }
+    },
+    "extensions": {
+      "type": "object"
+    },
+    "metadata": {
+      "type": "object"
+    },
+    "dialogues": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "cutbridge.dialogues.v1"
+        }
+      },
+      "required": [
+        "schema"
+      ]
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+    },
+    "time": {
+      "type": "number",
+      "minimum": 0
+    },
+    "shot": {
+      "type": "object",
+      "required": [
+        "id",
+        "source_uri",
+        "source_in_s",
+        "source_out_s",
+        "timeline_in_s",
+        "timeline_out_s",
+        "speed"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "track_id": {
+          "$ref": "#/$defs/id"
+        },
+        "source_uri": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "source_in_s": {
+          "$ref": "#/$defs/time"
+        },
+        "source_out_s": {
+          "$ref": "#/$defs/time"
+        },
+        "timeline_in_s": {
+          "$ref": "#/$defs/time"
+        },
+        "timeline_out_s": {
+          "$ref": "#/$defs/time"
+        },
+        "speed": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "media_kind": {
+          "enum": [
+            "video",
+            "image"
+          ]
+        },
+        "subtitles": {
+          "type": "array",
+          "maxItems": 10000,
+          "items": {
+            "type": "object",
+            "required": [
+              "start_s",
+              "end_s",
+              "text"
+            ],
+            "properties": {
+              "start_s": {
+                "$ref": "#/$defs/time"
+              },
+              "end_s": {
+                "$ref": "#/$defs/time"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "dialogue_id": {
+                "$ref": "#/$defs/id"
+              },
+              "fragment_index": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "title": "Shot manifest 1.0 visual delivery profile"
+}

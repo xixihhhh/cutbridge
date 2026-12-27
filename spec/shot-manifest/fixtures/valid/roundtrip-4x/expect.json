@@ -1,0 +1,28 @@
+{
+  "schema": "shot-kit.case.v1",
+  "id": "roundtrip-4x",
+  "profile": "visual+dialogues-v1",
+  "input": "input.json",
+  "op": "roundtrip",
+  "rounds": 4,
+  "expects": {
+    "status": "ok",
+    "requests": 0,
+    "shots": 2,
+    "logicalCues": 1,
+    "visibleFragments": 2,
+    "preserve": [
+      "/extensions",
+      "/dialogues",
+      "/shots/0/subtitles",
+      "/shots/1/subtitles",
+      "/metadata/cutbridge/shotExtras/1/approval",
+      "/metadata/cutbridge/markers/0/name"
+    ]
+  },
+  "counterexample": {
+    "path": "/dialogues/cues/0/text",
+    "value": "Stale",
+    "code": "STALE_PROJECTION"
+  }
+}

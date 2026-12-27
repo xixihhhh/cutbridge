@@ -1,0 +1,30 @@
+{
+  "schema": "shot-kit.case.v1",
+  "id": "ntsc-2h",
+  "profile": "visual+dialogues-v1",
+  "input": "input.json",
+  "op": "roundtrip",
+  "rounds": 1,
+  "expects": {
+    "status": "ok",
+    "requests": 0,
+    "shots": 2,
+    "logicalCues": 2,
+    "visibleFragments": 2,
+    "preserve": [
+      "/fps",
+      "/shots/1/timeline_in_s",
+      "/shots/1/timeline_out_s",
+      "/shots/1/source_in_s"
+    ],
+    "rate": [
+      30000,
+      1001
+    ]
+  },
+  "counterexample": {
+    "path": "/fps",
+    "value": 0,
+    "code": "SCHEMA"
+  }
+}

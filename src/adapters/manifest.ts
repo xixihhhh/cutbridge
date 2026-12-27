@@ -16,6 +16,7 @@ import {
   type TimelineTrack,
   type TrackKind,
   computeAspectRatio,
+  computeTimelineDuration,
   dimensionsFromAspectRatio,
 } from "../core/ir.js";
 import {
@@ -144,7 +145,9 @@ export function parseShotManifest(
   }
 
   const fpsNum = typeof obj.fps === "number" && Number.isFinite(obj.fps) && obj.fps > 0 ? obj.fps : 30;
-  const fps = frameRateFromNumber(fpsNum);
+  const companion = asRec(obj.dialogues);
+  const companionFps = asRec(companion?.fps);
+  const fps = frameRateFromNumber(fpsNum, typeof companionFps?.dropFrame === "boolean" ? companionFps.dropFrame : undefined);
   const aspectRatio =
     typeof obj.aspect_ratio === "string" && obj.aspect_ratio.trim() ? obj.aspect_ratio.trim() : "16:9";
   const dims = dimensionsFromAspectRatio(aspectRatio);
@@ -189,6 +192,7 @@ export function parseShotManifest(
   const trackById = new Map(rawTracks.map((t) => [trackId(t), t]));
   if (trackById.size !== rawTracks.length) throw new Error("Duplicate manifest track ID.");
   const shotIds = new Set<string>();
+  const importWarnings: NonNullable<TimelineIR["importWarnings"]> = [];
   const main = rawTracks.find((t) => trackKind(t).kind === "video");
   const subTrack = rawTracks.find((t) => trackKind(t).kind === "subtitle");
   const rawShots = records(obj.shots);
@@ -204,7 +208,11 @@ export function parseShotManifest(
     if (ref && rawTracks.length && !assigned) throw new Error("Unknown shot track reference: " + ref);
     const kinds = [s.kind, s.track_kind, s.type, s.track_type, s.media_kind];
     if ((assigned && trackKind(assigned).kind !== "video") ||
-        kinds.some((k) => normalizeManifestKind(k).kind !== "video")) continue;
+        kinds.some((k) => normalizeManifestKind(k).kind !== "video")) {
+      importWarnings.push({ category: "tracks", feature: "Non visual shot",
+        message: "Skipped a non-visual row in shots.", clipId: String(s.id ?? i) });
+      continue;
+    }
     const isStill = kinds.some((k) => k === "image" || k === "photo" || k === "still");
 
     const id = typeof s.id === "string" && s.id.trim() ? s.id.trim() : `shot-${String(i + 1).padStart(3, "0")}`;
@@ -458,7 +466,8 @@ export function parseShotManifest(
   }
 
   const { shots: _shots, ...manifest } = obj;
-  return {
+  const ir: TimelineIR = {
+    ...(importWarnings.length ? { importWarnings } : {}),
     schemaVersion: "1.0",
     id: typeof obj.project_id === "string" ? obj.project_id : `manifest-${Date.now()}`,
     name: opts?.name || (typeof obj.title === "string" && obj.title) || "Shot Manifest Timeline",
@@ -477,6 +486,12 @@ export function parseShotManifest(
       ...(typeof obj.project_id === "string" ? { project_id: obj.project_id } : {}),
     },
   };
+  const durationUs = companion?.durationUs;
+  if (typeof durationUs === "number" && Number.isSafeInteger(durationUs) &&
+      durationUs > Math.round(toSeconds(computeTimelineDuration(ir)) * 1e6)) {
+    tracks[0]!.trailingGap = fromSeconds(durationUs / 1e6 - totalSec);
+  }
+  return ir;
 }
 
 /** Serialize the primary visual view plus namespaced, editable extras. */

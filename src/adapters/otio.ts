@@ -4,6 +4,7 @@
  * Clip.2 active and alternate references, Marker.2 ranges, legacy Clip.1 input.
  * Keep the time a clip occupies separate from its sampled media span.
  */
+import { dialogueIdentity } from "./dialogues.js";
 import { basename } from "node:path";
 import {
   type AudioFade,
@@ -303,6 +304,7 @@ export function parseOtio(rawInput: string | OtioNode, opts?: { name?: string })
         otioMediaReferences: refs ?? (ref ? { [active]: ref } : undefined),
         activeMediaReferenceKey: active,
         otioMetadata: itemMeta,
+        ...(text && asRec(data.dialogue) ? { dialogue: data.dialogue } : {}),
       },
     };
   }
@@ -496,6 +498,7 @@ export function serializeOtio(ir: TimelineIR): string {
             keyframes: hasClipKeyframes(clip.keyframes) ? clip.keyframes : undefined,
             audioFade: hasAudioFade(clip.audioFade) ? clip.audioFade : undefined,
             text: clip.text,
+            dialogue: clip.text ? dialogueIdentity(clip) : undefined,
             effects: privateEffects.length ? privateEffects : undefined,
           },
         },

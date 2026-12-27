@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0",
+  "source_tool": "interop",
+  "project_id": "two-cuts",
+  "title": "Sample",
+  "fps": 29.97002997002997,
+  "aspect_ratio": "16:9",
+  "tracks": [
+    {
+      "id": "v1",
+      "kind": "video"
+    },
+    {
+      "id": "a1",
+      "kind": "audio"
+    }
+  ],
+  "shots": [
+    {
+      "id": "1",
+      "track_id": "v1",
+      "source_uri": "media/take.mov",
+      "source_in_s": 10,
+      "source_out_s": 12,
+      "timeline_in_s": 0,
+      "timeline_out_s": 2,
+      "speed": 1,
+      "subtitles": [
+        {
+          "text": "Line 1",
+          "start_s": 0.5,
+          "end_s": 1,
+          "dialogue_id": "d1"
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "track_id": "v1",
+      "source_uri": "media/take.mov",
+      "source_in_s": 10.000123,
+      "source_out_s": 12.002123,
+      "timeline_in_s": 7199.959433,
+      "timeline_out_s": 7201.961433,
+      "speed": 1,
+      "subtitles": [
+        {
+          "text": "Line 2",
+          "start_s": 7200.159433,
+          "end_s": 7200.959433,
+          "dialogue_id": "d2"
+        }
+      ]
+    }
+  ]
+}

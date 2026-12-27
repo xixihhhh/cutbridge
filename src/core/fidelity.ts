@@ -355,3 +355,23 @@ export function applyDowngradeMarkers(ir: TimelineIR, report: FidelityReport): T
   }
   return out;
 }
+
+/** Portable structural loss report. Never implies that a commercial editor rendered the file. */
+export function conversionLoss(report: FidelityReport) {
+  const items = report.items.flatMap((item, index) => item.level === "green" ? [] : [{
+    path: "/items/" + index,
+    code: item.feature.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "") || "UNSUPPORTED",
+    severity: item.level === "red" ? "block" : "review",
+    count: item.count,
+    message: item.message,
+    ...(item.action ? { fallback: item.action } : {}),
+    ...(item.clipIds ? { clipIds: item.clipIds } : {}),
+  }]);
+  return {
+    schema: "cutbridge.loss.v1" as const,
+    target: report.targetFormat,
+    items,
+    readback: { grade: report.grade, score: report.score,
+      status: report.grade === "red" ? "block" : report.grade === "yellow" ? "review" : "pass" },
+  };
+}

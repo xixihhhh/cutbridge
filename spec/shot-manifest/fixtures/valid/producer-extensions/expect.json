@@ -1,0 +1,26 @@
+{
+  "schema": "shot-kit.case.v1",
+  "id": "producer-extensions",
+  "profile": "visual+dialogues-v1",
+  "input": "input.json",
+  "op": "roundtrip",
+  "rounds": 1,
+  "expects": {
+    "status": "ok",
+    "requests": 0,
+    "shots": 2,
+    "logicalCues": 2,
+    "visibleFragments": 2,
+    "preserve": [
+      "/extensions",
+      "/tracks/0/custom",
+      "/shots/0/vendor",
+      "/shots/1/subtitles/0/vendor"
+    ]
+  },
+  "counterexample": {
+    "path": "/source_tool",
+    "value": "  ",
+    "code": "SCHEMA"
+  }
+}

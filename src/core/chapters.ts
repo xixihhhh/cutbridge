@@ -17,7 +17,11 @@ export function exportChapters(ir: TimelineIR, format: ChapterFormat = "youtube"
     const hours = Math.floor(seconds / 3600);
     const stamp = [two(Math.floor(seconds / 60) % 60), two(seconds % 60)];
     if (durationSec >= 3600 || hours || format === "bilibili") stamp.unshift(two(hours));
-    return { seconds, timestamp: stamp.join(":"), title: name.replace(/\s+/g, " ").trim() || "Chapter " + (i + 1) };
+    return {
+      seconds,
+      timestamp: stamp.join(":"),
+      title: name.replace(/\s+/g, " ").trim() || "Chapter " + (i + 1),
+    };
   });
   const warnings: string[] = [];
   const youtube = format !== "bilibili";

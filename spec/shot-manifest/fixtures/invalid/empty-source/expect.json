@@ -1,0 +1,18 @@
+{
+  "schema": "shot-kit.case.v1",
+  "id": "empty-source",
+  "profile": "visual+dialogues-v1",
+  "input": "input.json",
+  "op": "roundtrip",
+  "rounds": 1,
+  "expects": {
+    "status": "rejected",
+    "requests": 0,
+    "code": "SCHEMA"
+  },
+  "counterexample": {
+    "path": "/shots/1/source_uri",
+    "value": "media/valid.mov",
+    "code": "OK"
+  }
+}

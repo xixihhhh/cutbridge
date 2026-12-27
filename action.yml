@@ -1,0 +1,40 @@
+name: CutBridge Timeline Check
+author: xixihhhh
+description: Check a local timeline or compare it with a trusted baseline. Only aggregate counts leave the check.
+branding:
+  icon: check-circle
+  color: green
+inputs:
+  input:
+    description: Workspace-relative timeline file
+    required: true
+  mode:
+    description: lint or diff
+    default: lint
+    required: false
+  base:
+    description: Workspace-relative trusted baseline file for diff mode
+    required: false
+    default: ""
+outputs:
+  status:
+    description: pass, fail, unverified or error
+    value: ${{ steps.check.outputs.status }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "24.22.3"
+        package-manager-cache: false
+    - id: check
+      shell: bash
+      env:
+        NODE_OPTIONS: ""
+        NODE_PATH: ""
+        PROOF_INPUT: ${{ inputs.input }}
+        PROOF_MODE: ${{ inputs.mode }}
+        PROOF_BASE: ${{ inputs.base }}
+      run: |
+        set -euo pipefail
+        node "$GITHUB_ACTION_PATH/action/runner.cjs"
