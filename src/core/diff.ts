@@ -22,6 +22,19 @@ import {
 } from "./ir.js";
 import { formatTimecode, frameRateToNumber, toMilliseconds, toSeconds } from "./rational.js";
 
+// Compare the actual curves, independent of channel insertion order or a
+// particular rational representation of the same time.
+function keyframeSignature(clip: TimelineClip) {
+  return JSON.stringify(Object.entries(clip.keyframes ?? {})
+    .filter(([, points]) => points?.length)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([channel, points]) => [channel, points.map((pt) => [toSeconds(pt.offset), pt.value, pt.interpolation ?? "linear"])]));
+}
+
+function speedSignature(clip: TimelineClip) {
+  return JSON.stringify((clip.speedPoints ?? []).map((pt) => [toSeconds(pt.timelineOffset), toSeconds(pt.sourceOffset)]));
+}
+
 export type DiffChangeKind = "added" | "removed" | "modified" | "unchanged";
 
 export interface FieldDelta {
@@ -32,6 +45,7 @@ export interface FieldDelta {
     | "source_out"
     | "duration"
     | "speed"
+    | "speed_points"
     | "track"
     | "volume_db"
     | "opacity"
@@ -357,15 +371,20 @@ export function diffTimelines(oldIr: TimelineIR, newIr: TimelineIR): TimelineDif
         });
       }
     }
-    const oKfCount = countClipKeyframes(o.clip.keyframes);
-    const nKfCount = countClipKeyframes(n.clip.keyframes);
-    if (oKfCount !== nKfCount) {
+    const oldKeys = keyframeSignature(o.clip);
+    const newKeys = keyframeSignature(n.clip);
+    if (oldKeys !== newKeys) {
+      const before = countClipKeyframes(o.clip.keyframes);
+      const after = countClipKeyframes(n.clip.keyframes);
       deltas.push({
-        field: "keyframes",
-        before: oKfCount,
-        after: nKfCount,
-        summary: `keyframes ${oKfCount} → ${nKfCount}`,
+        field: "keyframes", before: oldKeys, after: newKeys,
+        summary: before === after ? "keyframe timing, value or interpolation changed" : `keyframes ${before} → ${after}`,
       });
+    }
+    const oldSpeed = speedSignature(o.clip);
+    const newSpeed = speedSignature(n.clip);
+    if (oldSpeed !== newSpeed) {
+      deltas.push({ field: "speed_points", before: oldSpeed, after: newSpeed, summary: "speed curve changed" });
     }
     if (hasAudioFade(o.clip.audioFade) || hasAudioFade(n.clip.audioFade)) {
       const oIn = o.clip.audioFade?.fadeIn ? toSeconds(o.clip.audioFade.fadeIn) : 0;

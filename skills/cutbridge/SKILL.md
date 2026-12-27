@@ -1,12 +1,12 @@
 ---
 name: cutbridge
-version: 0.3.0
-description: Bidirectional NLE timeline converter, Exact Rational Frame-Rate Conform Engine, Frame-Accurate Timeline Ripple Edit, Pre-Delivery Linter, Programmatic Transform/Concat/Batch pipeline, Fidelity Doctor, Media Relinker, ASS/SRT/VTT subtitle injector, Resolve Marker CSV tool, and cross-format visual `git diff` engine (`capcut`/`jianying`, DaVinci Resolve & Final Cut Pro `fcpxml` v1.10, Adobe Premiere Pro `xmeml` v4, OpenTimelineIO `.otio`, CMX 3600 `.edl`, `shot-manifest.json` v1.0, and SRT/VTT/ASS subtitles) with an 11-tool local stdio MCP server (`cutbridge mcp`). Use when converting CapCut/剪映 drafts to Resolve/Premiere/FCP, conforming frame rates across 23.976/24/25/29.97/30/50/59.94/60fps with zero A/V drift, performing timeline ripple insert/delete edits across tracks, linting timelines before delivery, reframing 16:9→9:16, concatenating or batch-converting timelines, injecting SRT/VTT/ASS subtitles, exporting/importing Resolve Marker CSVs, or running `git diff` across two video timelines.
+version: 0.4.0
+description: Convert, compare, conform and lint local timelines using the CutBridge CLI or 11 stdio MCP tools. Supports plaintext CapCut and Jianying drafts, FCPXML 1.10, FCP7 XML, OpenTimelineIO, CMX 3600 EDL, shot-manifest.json v1.0, marker CSV and subtitle files. Review serialized read-back and drift reports before delivery.
 ---
 
-# CutBridge v0.3.0 — Pandoc + `git diff` + Conform/Ripple + Pre-Delivery Linter for Video Timelines
+# CutBridge v0.4.0 — Pandoc + `git diff` + Conform/Ripple + Pre-Delivery Linter for Video Timelines
 
-CutBridge (MIT, pure TypeScript, zero native addons) converts video timelines bidirectionally across 6 NLE formats + SRT/VTT/ASS subtitles, conforms frame rates with exact BigInt rational frame-grid quantization and zero A/V drift (`cutbridge conform`), performs frame-accurate multi-track ripple insert & ripple delete edits (`cutbridge ripple`), preserves keyframes/crops/audio-fades/transitions and synthesizes DaVinci Resolve Reel Names, lints timelines for pre-delivery defects, programmatically transforms/concatenates/batch-converts timelines, and computes cross-format visual `git diff` reports — 100% locally.
+Use CutBridge to inspect an edit, convert it to a new file and identify changes that need review in the receiving editor.
 
 ## Quick Setup (Homebrew or Zero-Clone 11-Tool MCP)
 
@@ -15,18 +15,18 @@ CutBridge (MIT, pure TypeScript, zero native addons) converts video timelines bi
 brew install xixihhhh/tap/cutbridge
 
 # Claude Code (zero-clone tarball)
-claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge mcp
+claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge mcp
 
 # OpenAI Codex CLI (zero-clone tarball)
-codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge mcp
+codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge mcp
 ```
 
 ## 11 Composable MCP Tools
 
 1. **`inspect_timeline`** — Parse any timeline file or CapCut/Jianying draft folder (`inputPath` or raw `content`) and return tracks, clips, exact rational frame rate, duration timecode, synthesized Reel Names, subtitle/marker counts, and a Conversion Fidelity Doctor audit against `targetFormat`.
-2. **`convert_timeline`** — Convert bidirectionally (`capcut`, `fcpxml`, `xmeml`, `otio`, `edl`, `manifest`, `srt`, `vtt`, `ass`), preserving keyframes, crops, audio fades, transitions, and Resolve Reel Names, injecting timecoded `[CutBridge]` downgrade markers, and supporting `--relink` + `--tc-offset`.
-3. **`conform_timeline`** — Conform any timeline's frame rate (`23.976`, `24`, `25`, `29.97`, `30`, `50`, `59.94`, `60`, or FCPXML rational strings like `1001/24000s`, `1001/30000s`, `1001/60000s`) with exact frame-grid quantization across clips, keyframes, transitions, markers, subtitles, and assets — guaranteeing 0.00ms A/V drift and returning structured drift diagnostics.
-4. **`ripple_timeline`** — Perform a frame-accurate ripple gap insert (`deltaSec > 0`) or ripple delete (`deltaSec < 0` over `[atSec, atSec + |deltaSec|]`) across video, overlay, audio, voiceover, BGM, subtitle, and marker tracks, splitting or trimming spanning clips cleanly and keeping all timestamps `>= 0`.
+2. **`convert_timeline`** — Convert an interchange file, return the score and name changed items. Render unavailable effects or reapply them in the destination.
+3. **`conform_timeline`** — Measure frame-grid shifts, sync drift and the worst boundary. Pass `strict: true` to reject excessive shifts or broken sync before writing. Check `alignedEventPairs` and `warnings`.
+4. **`ripple_timeline`** — Insert or remove time across selected tracks. Split boundaries sample linear and hold curves. Check `stats.warnings` for approximations.
 5. **`diff_timelines`** — Semantic cross-format `git diff` between any two timelines (`oldPath`, `newPath`) with optional self-contained visual HTML report (`htmlOutputPath`).
 6. **`extract_subtitles`** — Extract clean `.srt`, `.vtt`, or `.ass` (styled) subtitles from any supported NLE timeline.
 7. **`scan_local_drafts`** — Auto-discover local macOS/Windows CapCut & Jianying Desktop draft directories and report plaintext vs encrypted (`template.json` fallback) status.
@@ -35,13 +35,30 @@ codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridg
 10. **`concat_timelines`** — Merge 2+ timelines end-to-end with exact rational timecode recalculation, automatic FPS conform, and optional chapter markers.
 11. **`inject_subtitles`** — Inject or append `.srt`, `.vtt`, or `.ass` subtitles directly into CapCut, FCPXML, Premiere xmeml, OTIO, or `shot-manifest.json`.
 
+## Compatibility by direction
+
+| Format / CLI | Read into CutBridge | Write from CutBridge | Limits and review |
+| --- | --- | --- | --- |
+| CapCut / Jianying · capcut | Plaintext draft, microsecond cuts, text, selected effect references and keys | 5.9-style plaintext bundle. Same-draft export retains native filter and sticker records | Encrypted drafts require a readable fallback. Render unavailable effects before switching editors. |
+| OpenTimelineIO · otio | Clip.1 and Clip.2, active and alternate media, gaps, markers, freeze frames and asymmetric transitions | Clip.2, Marker.2, LinearTimeWarp and FreezeFrame. Python OpenTimelineIO 0.18.1 reads the fixtures | Nested stacks become flat tracks. Private keyframes, gain and effects may be ignored by other readers. |
+| Shot manifest v1.0 · manifest | Video and image shots, edited-time subtitles and source namespaces | One public visual sequence plus nested cues. Preserves source, extensions and metadata on a direct round trip | Extra tracks use metadata.cutbridge. Other apps must interpret their own fields. Media files are not embedded. |
+| FCPXML 1.10 · fcpxml | Spine cuts, lanes, titles, markers and positive constant speed | Asset references, connected lanes, selected keys and fades | Flatten compound clips first. Review non-linear time maps, surround audio, handles and anchors. |
+| FCP7 XML v4 · xmeml | Clip items, generators, basic motion, gain and sequence markers | Flat tracks, reel names, titles and selected effects | No native .prproj support. Nested sequences, links, channel routing and easing can change. |
+| CMX 3600 · edl | Reels, cuts, M2 speeds and marker comments | One primary video and audio track, eight-character reels | Export subtitles separately. Rebuild overlays and transforms. |
+| SRT, VTT, ASS · srt / vtt / ass | Subtitle cues, basic ASS styling | Caption files for extraction and reinjection | No media edits, effects or timeline markers. Complex styling can change. |
+| Resolve CSV · markers | Import or merge markers | Export marker rows | Marker exchange only. |
+
+Run `inspect --to` for a dry run and review `convert --json` before delivery. Fidelity Doctor compares input and serialized read-back, including source import warnings. Each affected category costs 8 points for yellow or 22 for red, using its highest severity. A score of 100 covers only the checked structure. Check media with `--check-media`, open the project in the target editor and review rendered frames and audio. Desktop editor versions have not been certified.
+
+Keep public manifest subtitles in edited timeline seconds. Preserve producer fields and use `cutbridge` as the fallback source. The HotClip jump-cut fixture should return both cues at 0.5–1 and 2.5–3 seconds. In the draft fixture, four CapCut cycles each retain one marker and two effects. The OTIO export has three markers including two review reminders.
+
 ## CLI Cheat Sheet
 
 ```bash
 cutbridge --version
 cutbridge scan
 cutbridge inspect ./my-capcut-draft --to fcpxml
-cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --json
+cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --strict --json
 cutbridge conform ./resolve-24p.fcpxml --fps 29.97 -o ./premiere-2997.xml --json
 cutbridge ripple ./resolve.fcpxml --at 5.0 --delta +2.5 -o ./inserted.fcpxml --json
 cutbridge ripple ./resolve.fcpxml --at 4.5 --delta -3.0 -o ./trimmed.fcpxml --json
@@ -63,4 +80,4 @@ cutbridge ui --port 7878
 - **Always run `lint_timeline` or `inspect_timeline`** before handing off a converted, conformed, or rippled timeline to DaVinci Resolve / Premiere so flash gaps, clip overlaps, offline paths, or fast captions are fixed proactively.
 - **Never silently overwrite an existing CapCut/Jianying draft folder** — always write converted CapCut drafts to a new output directory.
 - **Encrypted CapCut 6.x+ drafts**: If `scan_local_drafts` reports `encrypted` without a `template.json` fallback, share the actionable recovery guidance rather than fabricating timeline JSON.
-- **Cross-repo handoffs**: `manifest` (`shot-manifest.json` v1.0) connects directly with `xixihhhh/hotclip`, `xixihhhh/clipforge`, and `xixihhhh/ai-short-drama-skill`.
+- Check the receiving app’s support for `metadata.*`, `extensions.*` and actual media paths before promising editable cross-app delivery.

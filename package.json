@@ -1,6 +1,6 @@
 {
   "name": "cutbridge",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines — bidirectional NLE converter (CapCut/Jianying, DaVinci Resolve FCPXML v1.10, Premiere xmeml, OTIO, CMX3600 EDL, shot-manifest v1.0, SRT/VTT/ASS), exact frame-rate conform, timeline ripple edit, keyframes/fades/Reel Name synthesis, transform/concat/batch, Resolve Marker CSV, Cinema Grading Suite Web Studio, and 11-tool MCP server.",
   "type": "module",
   "license": "MIT",

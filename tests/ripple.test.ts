@@ -7,6 +7,7 @@ import { parseTimelineString, readTimelineFile, serializeTimeline } from "../src
 import { type TimelineIR, computeTimelineDuration, getSubtitleClips } from "../src/core/ir.js";
 import { lintTimeline } from "../src/core/linter.js";
 import { FPS_PRESETS, fromSeconds, toSeconds, zeroTime } from "../src/core/rational.js";
+import { diffTimelines } from "../src/core/diff.js";
 import { rippleTimeline } from "../src/core/ripple.js";
 import { handleMcpMessage } from "../src/mcp/protocol.js";
 
@@ -240,7 +241,7 @@ describe("Timeline Ripple Edit Engine (`cutbridge ripple`)", () => {
     expect(toSeconds(v1[1]!.sourceOut)).toBe(3);
     expect(v1[1]!.transitionIn?.type).toBe("Cross Dissolve");
     expect(v1[1]!.transitionOut).toBeUndefined();
-    expect(v1[1]!.keyframes?.scaleX?.map((k) => toSeconds(k.offset))).toEqual([0, 1]);
+    expect(v1[1]!.keyframes?.scaleX?.map((k) => toSeconds(k.offset))).toEqual([0, 1, 2]);
 
     // Right half of Clip2: [9, 13], source [3, 7], keeps transitionOut & fadeOut & keyframe (5-2=3s)
     expect(v1[2]!.id).toBe("v-c2-R");
@@ -250,7 +251,7 @@ describe("Timeline Ripple Edit Engine (`cutbridge ripple`)", () => {
     expect(toSeconds(v1[2]!.sourceOut)).toBe(7);
     expect(v1[2]!.transitionIn).toBeUndefined();
     expect(v1[2]!.transitionOut?.type).toBe("Dip to Black");
-    expect(v1[2]!.keyframes?.scaleX?.map((k) => toSeconds(k.offset))).toEqual([3]);
+    expect(v1[2]!.keyframes?.scaleX?.map((k) => toSeconds(k.offset))).toEqual([0, 3]);
 
     // Marker at exact 6s shifts to 9s (pinned to start of right half)
     expect(res.ir.markers.find((m) => m.id === "m2") && toSeconds(res.ir.markers.find((m) => m.id === "m2")!.time)).toBe(9);
@@ -277,7 +278,7 @@ describe("Timeline Ripple Edit Engine (`cutbridge ripple`)", () => {
     expect([toSeconds(v1[1]!.sourceIn), toSeconds(v1[1]!.sourceOut)]).toEqual([1, 3]);
     expect([toSeconds(v1[2]!.sourceIn), toSeconds(v1[2]!.sourceOut)]).toEqual([5, 7]);
     // Keyframe at offset 5s inside Clip2 (abs 9s -> 1s into Clip2-R [8..10] -> offset 1s)
-    expect(v1[2]!.keyframes?.scaleX?.map((k) => toSeconds(k.offset))).toEqual([1]);
+    expect(v1[2]!.keyframes?.scaleX?.map((k) => toSeconds(k.offset))).toEqual([0, 1]);
 
     // Voiceover excised [6, 8] -> [0, 6] (src 0..6) and [6, 13] (src 8..15)
     const vo = res.ir.tracks.find((t) => t.kind === "voiceover")!.clips;
@@ -473,4 +474,42 @@ describe("Timeline Ripple Edit Engine (`cutbridge ripple`)", () => {
     expect(noop.stats.durationDeltaSec).toBe(0);
     expect(noop.stats.tracksAffected).toBe(0);
   });
+});
+
+it("detects equal-count curve edits and carries interpolated values across a split", () => {
+  const ir = buildRippleFixture();
+  const t = (s: number) => fromSeconds(s);
+  const clip = ir.tracks[0]!.clips[0]!;
+  ir.tracks = [{ ...ir.tracks[0]!, clips: [clip] }];
+  clip.sourceIn = clip.timelineIn = t(0);
+  clip.sourceOut = clip.timelineOut = t(20);
+  clip.keyframes = {
+    positionX: [{ offset: t(0), value: 0 }, { offset: t(2), value: 1, interpolation: "bezier" }],
+    positionY: [{ offset: t(1), value: 0.2 }, { offset: t(3), value: 0.4 }],
+    opacity: [{ offset: t(0), value: 0 }, { offset: t(20), value: 1 }],
+    rotation: [{ offset: t(0), value: 2, interpolation: "hold" }, { offset: t(20), value: 4 }],
+  };
+  clip.speedPoints = [0, 20].map((s) => ({ sourceOffset: t(s), timelineOffset: t(s) }));
+  const changed = structuredClone(ir);
+  const edit = changed.tracks[0]!.clips[0]!;
+  edit.keyframes!.positionX![1] = { offset: t(9), value: 777, interpolation: "ease" };
+  expect(diffTimelines(ir, changed).stats.modified).toBe(1);
+  delete edit.speedPoints;
+  const diff = diffTimelines(ir, changed);
+  expect(diff.stats).toMatchObject({ modified: 1, unchanged: 0 });
+  expect(diff.changes[0]!.deltas.map((d) => d.field)).toEqual(["keyframes", "speed_points"]);
+  edit.keyframes = structuredClone(clip.keyframes);
+  expect(diffTimelines(ir, changed).stats.modified).toBe(1);
+  const pieces = rippleTimeline(ir, { atSec: 10, deltaSec: 1, spanningMode: "split" }).ir.tracks[0]!.clips;
+  expect(pieces.map((c) => c.keyframes?.opacity?.map((p) => p.value))).toEqual([[0, 0.5], [0.5, 1]]);
+  expect(pieces[1]!.keyframes!.rotation![0]!.value).toBe(2);
+  expect(pieces[1]!.speedPoints!.map((p) => [toSeconds(p.timelineOffset), toSeconds(p.sourceOffset)]))
+    .toEqual([[0, 0], [10, 10]]);
+  clip.speedPoints = [{ timelineOffset: t(5), sourceOffset: t(10) }];
+  const deleted = rippleTimeline(ir, { atSec: 5, deltaSec: -3 }).ir.tracks[0]!.clips;
+  expect(toSeconds(deleted[0]!.sourceOut)).toBe(10);
+  expect(toSeconds(deleted[1]!.sourceIn)).toBe(12);
+  expect(deleted[1]!.keyframes!.opacity![0]!.value).toBe(0.4);
+  clip.keyframes.opacity![0]!.interpolation = "bezier";
+  expect(rippleTimeline(ir, { atSec: 10, deltaSec: 1 }).stats.warnings?.[0]).toContain("opacity");
 });

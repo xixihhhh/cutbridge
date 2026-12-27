@@ -1,9 +1,8 @@
 /**
  * OpenTimelineIO (`.otio` JSON schema) bidirectional adapter.
  *
- * Implements standard OTIO schemas:
- * `Timeline.1`, `Stack.1`, `Track.1`, `Clip.1`, `Gap.1`, `ExternalReference.1`,
- * `LinearTimeWarp.1`, `Marker.1`, `Transition.1`, `TimeRange.1`, `RationalTime.1`.
+ * Clip.2 active and alternate references, Marker.2 ranges, legacy Clip.1 input.
+ * Keep the time a clip occupies separate from its sampled media span.
  */
 import { basename } from "node:path";
 import {
@@ -17,7 +16,7 @@ import {
   type TimelineMarker,
   type TimelineTrack,
   type TrackKind,
-  clipSourceDuration,
+  type ImportWarning,
   clipTimelineDuration,
   hasAudioFade,
   hasClipKeyframes,
@@ -34,7 +33,11 @@ import {
   fromFrames,
   scaleRational,
   subRational,
-  toFrames,
+  fromSeconds,
+  formatTimecode,
+  parseTimecode,
+  maxRational,
+  toSeconds,
   zeroTime,
 } from "../core/rational.js";
 
@@ -52,15 +55,15 @@ function otioTimeToRational(raw: unknown, fallbackFps: FrameRate): RationalTime 
   const val = typeof r.value === "number" && Number.isFinite(r.value) ? r.value : 0;
   const rate = typeof r.rate === "number" && Number.isFinite(r.rate) && r.rate > 0 ? r.rate : frameRateToNumber(fallbackFps);
   const fps = frameRateFromNumber(rate);
-  return fromFrames(Math.round(val), fps);
+  return Number.isInteger(val) ? fromFrames(val, fps) : fromSeconds(val / rate);
 }
 
 function rationalToOtioTime(rt: RationalTime, fps: FrameRate): Record<string, unknown> {
-  const rate = Math.round(frameRateToNumber(fps) * 1000) / 1000;
+  const rate = frameRateToNumber(fps);
   return {
     OTIO_SCHEMA: "RationalTime.1",
     rate,
-    value: toFrames(rt, fps),
+    value: (rt.value * fps.num) / (rt.rate * fps.den),
   };
 }
 
@@ -112,8 +115,9 @@ function targetUrlToPath(url: string): string {
 
 function pathToTargetUrl(filePath: string): string {
   if (!filePath) return "";
-  if (filePath.startsWith("file://") || /^https?:\/\//i.test(filePath)) return filePath;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(filePath)) return filePath;
   const normalized = filePath.replace(/\\/g, "/");
+  if (!normalized.startsWith("/") && !/^[A-Za-z]:\//.test(normalized)) return normalized;
   const prefixed = normalized.startsWith("/") ? normalized : `/${normalized}`;
   return `file://${prefixed
     .split("/")
@@ -122,426 +126,413 @@ function pathToTargetUrl(filePath: string): string {
     .replace(/%3A/gi, ":")}`;
 }
 
-/** Parse OpenTimelineIO (`.otio` JSON) into canonical `TimelineIR`. */
-export function parseOtio(rawInput: string | Record<string, unknown>, opts?: { name?: string }): TimelineIR {
-  const root = typeof rawInput === "string" ? asRec(JSON.parse(rawInput)) : rawInput;
-  if (!root || typeof root.OTIO_SCHEMA !== "string" || !root.OTIO_SCHEMA.startsWith("Timeline.")) {
-    throw new Error("Invalid OTIO JSON: expected OTIO_SCHEMA starting with 'Timeline.'");
+type OtioNode = Record<string, unknown>;
+
+function nodes(value: unknown): OtioNode[] {
+  return asArr(value).map(asRec).filter((node) => node !== null);
+}
+
+function isSchema(node: OtioNode, type: string) {
+  return typeof node.OTIO_SCHEMA === "string" && node.OTIO_SCHEMA.startsWith(type + ".");
+}
+
+function rangeRate(node: OtioNode): number | undefined {
+  const rate = asRec(asRec(node.source_range)?.duration)?.rate;
+  if (typeof rate === "number" && rate > 0) return rate;
+  for (const child of nodes(node.children)) {
+    const found = rangeRate(child);
+    if (found) return found;
   }
+}
 
-  const globalStart = asRec(root.global_start_time);
-  const fpsRate =
-    globalStart && typeof globalStart.rate === "number" && globalStart.rate > 0
-      ? globalStart.rate
-      : 30;
-  const fps = frameRateFromNumber(fpsRate);
-
-  const rootMeta = asRec(root.metadata) ?? {};
-  const cbMeta = asRec(rootMeta.cutbridge) ?? {};
-  const width = typeof cbMeta.width === "number" ? cbMeta.width : 1920;
-  const height = typeof cbMeta.height === "number" ? cbMeta.height : 1080;
-
-  const stack = asRec(root.tracks);
-  const rawTracks = asArr(stack?.children);
-
-  const assets: MediaAsset[] = [];
-  const assetByUrl = new Map<string, MediaAsset>();
-  const tracks: TimelineTrack[] = [];
-  const markers: TimelineMarker[] = [];
-
-  // Stack-level markers
-  for (const rawM of asArr(stack?.markers)) {
-    const m = asRec(rawM);
-    if (!m) continue;
-    const range = asRec(m.marked_range);
-    const mMeta = asRec(m.metadata) ?? {};
-    const name = typeof m.name === "string" ? m.name : `Marker ${markers.length + 1}`;
-    markers.push({
-      id: `m-${markers.length + 1}`,
-      name,
-      note: typeof mMeta.note === "string" ? mMeta.note : typeof m.comment === "string" ? m.comment : "",
-      time: otioTimeToRational(range?.start_time, fps),
-      ...(range?.duration ? { duration: otioTimeToRational(range.duration, fps) } : {}),
-      color: otioColorToMarkerColor(typeof m.color === "string" ? m.color : undefined),
-      origin: name.startsWith("[CutBridge]") ? "cutbridge-downgrade" : "user",
-    });
-  }
-
-  let vIdx = 0;
-  let aIdx = 0;
-  let subIdx = 0;
-
-  for (const rawT of rawTracks) {
-    const t = asRec(rawT);
-    if (!t) continue;
-    const tMeta = asRec(t.metadata) ?? {};
-    const tCbMeta = asRec(tMeta.cutbridge) ?? {};
-    const tName = typeof t.name === "string" ? t.name : "";
-    const otioKind = typeof t.kind === "string" ? t.kind : "Video";
-
-    let kind: TrackKind;
-    if (typeof tCbMeta.kind === "string") {
-      kind = tCbMeta.kind as TrackKind;
-    } else if (otioKind === "Audio") {
-      kind = /bgm|music/i.test(tName) ? "bgm" : /voice|vo/i.test(tName) ? "voiceover" : "audio";
-    } else if (/sub|caption|text/i.test(tName)) {
-      kind = "subtitle";
-    } else {
-      kind = vIdx === 0 ? "video" : "overlay";
-    }
-
-    const clips: TimelineClip[] = [];
-    let cursor = zeroTime(fps.num);
-    let pendingTransitionIn: TimelineClip["transitionIn"];
-
-    for (const rawItem of asArr(t.children)) {
-      const item = asRec(rawItem);
-      if (!item) continue;
-      const schema = typeof item.OTIO_SCHEMA === "string" ? item.OTIO_SCHEMA : "";
-
-      if (schema.startsWith("Transition.")) {
-        const inOff = otioTimeToRational(item.in_offset, fps);
-        const outOff = otioTimeToRational(item.out_offset, fps);
-        const dur = addRational(inOff, outOff);
-        const trObj = {
-          type: typeof item.transition_type === "string" ? item.transition_type : "SMPTE_Dissolve",
-          duration: dur,
-        };
-        if (clips.length > 0) clips[clips.length - 1]!.transitionOut = trObj;
-        pendingTransitionIn = trObj;
-        continue;
-      }
-
-      const srcRange = asRec(item.source_range);
-      const itemDur = otioTimeToRational(srcRange?.duration, fps);
-      const itemStart = otioTimeToRational(srcRange?.start_time, fps);
-
-      if (schema.startsWith("Gap.")) {
-        cursor = addRational(cursor, itemDur);
-        continue;
-      }
-
-      if (schema.startsWith("Clip.")) {
-        const itemMeta = asRec(item.metadata) ?? {};
-        const itemCb = asRec(itemMeta.cutbridge) ?? {};
-
-        // Parse speed from LinearTimeWarp.1 effect
-        let speed = 1;
-        for (const rawEff of asArr(item.effects)) {
-          const eff = asRec(rawEff);
-          if (eff && typeof eff.OTIO_SCHEMA === "string" && eff.OTIO_SCHEMA.startsWith("LinearTimeWarp.")) {
-            if (typeof eff.time_scalar === "number" && eff.time_scalar > 0) {
-              speed = eff.time_scalar;
-            }
-          }
-        }
-
-        // Media reference
-        const mediaRef = asRec(item.media_reference);
-        let asset: MediaAsset | undefined;
-        let sourcePath: string | undefined;
-        if (mediaRef && typeof mediaRef.target_url === "string" && mediaRef.target_url) {
-          sourcePath = targetUrlToPath(mediaRef.target_url);
-          asset = assetByUrl.get(sourcePath);
-          if (!asset) {
-            const avail = asRec(mediaRef.available_range);
-            const refMeta = asRec(mediaRef.metadata) ?? {};
-            const resolveMeta = asRec(refMeta.Resolve);
-            const reelName =
-              (typeof refMeta.reel_name === "string" && refMeta.reel_name) ||
-              (typeof resolveMeta?.ReelName === "string" && resolveMeta.ReelName) ||
-              synthesizeReelName(sourcePath, assets.length + 1);
-            const isAudio = kind === "audio" || kind === "voiceover" || kind === "bgm";
-            asset = {
-              id: `asset-${assets.length + 1}`,
-              name:
-                (typeof mediaRef.name === "string" && mediaRef.name) ||
-                basename(sourcePath) ||
-                `Asset ${assets.length + 1}`,
-              path: sourcePath,
-              reelName,
-              mediaType: isAudio ? "audio" : "video",
-              duration: avail?.duration ? otioTimeToRational(avail.duration, fps) : itemDur,
-              width: isAudio ? undefined : width,
-              height: isAudio ? undefined : height,
-              hasVideo: !isAudio,
-              hasAudio: true,
-            };
-            assets.push(asset);
-            assetByUrl.set(sourcePath, asset);
-          }
-        }
-
-        const timelineIn = cursor;
-        // In OTIO, source_range.duration is source duration; timeline duration = source_duration / speed
-        const timelineDur = speed !== 1 ? scaleRational(itemDur, 1 / speed) : itemDur;
-        const timelineOut = addRational(timelineIn, timelineDur);
-
-        // Clip-level markers mapped into timeline space
-        for (const rawM of asArr(item.markers)) {
-          const m = asRec(rawM);
-          if (!m) continue;
-          const range = asRec(m.marked_range);
-          const mMeta = asRec(m.metadata) ?? {};
-          const mStart = otioTimeToRational(range?.start_time, fps);
-          const relOffset = subRational(mStart, itemStart);
-          const mTime = addRational(
-            timelineIn,
-            compareRational(relOffset, zeroTime(fps.num)) >= 0 ? relOffset : zeroTime(fps.num)
-          );
-          const mName = typeof m.name === "string" ? m.name : `Marker ${markers.length + 1}`;
-          markers.push({
-            id: `m-${markers.length + 1}`,
-            name: mName,
-            note: typeof mMeta.note === "string" ? mMeta.note : "",
-            time: mTime,
-            color: otioColorToMarkerColor(typeof m.color === "string" ? m.color : undefined),
-            origin: mName.startsWith("[CutBridge]") ? "cutbridge-downgrade" : "user",
-          });
-        }
-
-        const text = typeof itemCb.text === "string" ? itemCb.text : undefined;
-        const clipName =
-          typeof item.name === "string" && item.name
-            ? item.name
-            : text?.slice(0, 40) || asset?.name || `Clip ${clips.length + 1}`;
-
-        const restoredCrop = asRec(itemCb.crop) ? (itemCb.crop as unknown as ClipCrop) : undefined;
-        const restoredKf = asRec(itemCb.keyframes) ? (itemCb.keyframes as unknown as ClipKeyframes) : undefined;
-        const restoredFade = asRec(itemCb.audioFade) ? (itemCb.audioFade as unknown as AudioFade) : undefined;
-        const reelName =
-          (typeof itemCb.reelName === "string" && itemCb.reelName) ||
-          asset?.reelName ||
-          (sourcePath ? synthesizeReelName(sourcePath) : undefined);
-
-        clips.push({
-          id: typeof itemCb.id === "string" ? itemCb.id : `otio-c-${tracks.length + 1}-${clips.length + 1}`,
-          name: clipName,
-          assetId: asset?.id,
-          sourcePath,
-          ...(reelName ? { reelName } : {}),
-          sourceIn: itemStart,
-          sourceOut: addRational(itemStart, itemDur),
-          timelineIn,
-          timelineOut,
-          speed,
-          volumeDb: typeof itemCb.volumeDb === "number" ? itemCb.volumeDb : 0,
-          opacity: typeof itemCb.opacity === "number" ? itemCb.opacity : 1,
-          enabled: item.enabled !== false,
-          ...(asRec(itemCb.transform) ? { transform: itemCb.transform as TimelineClip["transform"] } : {}),
-          ...(restoredCrop && isNonIdentityCrop(restoredCrop) ? { crop: restoredCrop } : {}),
-          ...(restoredKf && hasClipKeyframes(restoredKf) ? { keyframes: restoredKf } : {}),
-          ...(restoredFade && hasAudioFade(restoredFade) ? { audioFade: restoredFade } : {}),
-          ...(text ? { text } : {}),
-          ...(pendingTransitionIn ? { transitionIn: pendingTransitionIn } : {}),
-        });
-        pendingTransitionIn = undefined;
-        cursor = timelineOut;
-      }
-    }
-
-    const idx =
-      kind === "video" || kind === "overlay"
-        ? vIdx++
-        : kind === "subtitle"
-          ? subIdx++
-          : aIdx++;
-
-    tracks.push({
-      id: typeof tCbMeta.id === "string" ? tCbMeta.id : `${kind[0]}${idx + 1}`,
-      name: tName || `${kind.toUpperCase()} ${idx + 1}`,
-      kind,
-      index: idx,
-      clips,
-    });
-  }
-
+function markerFromOtio(m: OtioNode, fps: FrameRate, id: string): TimelineMarker {
+  const range = asRec(m.marked_range ?? m.range);
+  const metadata = asRec(m.metadata) ?? {};
+  const name = typeof m.name === "string" ? m.name : id;
   return {
-    schemaVersion: "1.0",
-    id: typeof cbMeta.id === "string" ? cbMeta.id : `otio-${Date.now()}`,
-    name: opts?.name || (typeof root.name === "string" && root.name) || "OTIO Timeline",
-    sourceFormat: "otio",
-    fps,
-    width,
-    height,
-    audioSampleRate: 48000,
-    assets,
-    tracks,
-    markers,
+    id: typeof metadata.id === "string" ? metadata.id : id,
+    name,
+    note: typeof m.comment === "string" && m.comment ? m.comment : String(metadata.note ?? ""),
+    time: otioTimeToRational(range?.start_time, fps),
+    ...(range?.duration ? { duration: otioTimeToRational(range.duration, fps) } : {}),
+    color: otioColorToMarkerColor(typeof m.color === "string" ? m.color : undefined),
+    origin: metadata.origin === "relink" ? "relink" :
+      metadata.origin === "cutbridge-downgrade" || name.startsWith("[CutBridge]") ? "cutbridge-downgrade" : "user",
   };
 }
 
-/** Serialize canonical `TimelineIR` into standard OpenTimelineIO `.otio` JSON. */
-export function serializeOtio(ir: TimelineIR): string {
-  const fps = ir.fps;
-
-  const trackNodes = ir.tracks.map((track) => {
-    const otioKind =
-      track.kind === "audio" || track.kind === "voiceover" || track.kind === "bgm"
-        ? "Audio"
-        : "Video";
-
-    const children: Record<string, unknown>[] = [];
-    let cursor = zeroTime(fps.num);
-    const sorted = [...track.clips].sort((a, b) => compareRational(a.timelineIn, b.timelineIn));
-
-    for (const clip of sorted) {
-      if (compareRational(clip.timelineIn, cursor) > 0) {
-        const gapDur = subRational(clip.timelineIn, cursor);
-        children.push({
-          OTIO_SCHEMA: "Gap.1",
-          name: "",
-          source_range: {
-            OTIO_SCHEMA: "TimeRange.1",
-            start_time: rationalToOtioTime(zeroTime(fps.num), fps),
-            duration: rationalToOtioTime(gapDur, fps),
-          },
-          effects: [],
-          markers: [],
-          metadata: {},
-        });
-      }
-
-      const asset = ir.assets.find((a) => a.id === clip.assetId);
-      const tlDur = clipTimelineDuration(clip);
-      const srcDurRaw = clipSourceDuration(clip);
-      const srcDur =
-        compareRational(srcDurRaw, zeroTime(fps.num)) > 0
-          ? srcDurRaw
-          : scaleRational(tlDur, clip.speed || 1);
-
-      const effects: Record<string, unknown>[] = [];
-      if (clip.speed && Math.abs(clip.speed - 1) > 0.001) {
-        effects.push({
-          OTIO_SCHEMA: "LinearTimeWarp.1",
-          name: "Speed",
-          effect_name: "LinearTimeWarp",
-          time_scalar: clip.speed,
-          metadata: {},
-        });
-      }
-
-      const filePath = clip.sourcePath || asset?.path || "";
-      const reelName = clip.reelName || asset?.reelName || (filePath ? synthesizeReelName(filePath) : undefined);
-      const mediaRef = filePath
-        ? {
-            OTIO_SCHEMA: "ExternalReference.1",
-            name: asset?.name || clip.name,
-            target_url: pathToTargetUrl(filePath),
-            available_range: {
-              OTIO_SCHEMA: "TimeRange.1",
-              start_time: rationalToOtioTime(zeroTime(fps.num), fps),
-              duration: rationalToOtioTime(
-                asset && compareRational(asset.duration, clip.sourceOut) >= 0
-                  ? asset.duration
-                  : clip.sourceOut,
-                fps
-              ),
-            },
-            metadata: reelName ? { reel_name: reelName, Resolve: { ReelName: reelName } } : {},
-          }
-        : {
-            OTIO_SCHEMA: "MissingReference.1",
-            name: clip.name,
-            metadata: {},
-          };
-
-      children.push({
-        OTIO_SCHEMA: "Clip.1",
-        name: clip.name,
-        enabled: clip.enabled,
-        source_range: {
-          OTIO_SCHEMA: "TimeRange.1",
-          start_time: rationalToOtioTime(clip.sourceIn, fps),
-          duration: rationalToOtioTime(srcDur, fps),
-        },
-        media_reference: mediaRef,
-        effects,
-        markers: [],
-        metadata: {
-          cutbridge: {
-            id: clip.id,
-            volumeDb: clip.volumeDb,
-            opacity: clip.opacity,
-            ...(reelName ? { reelName } : {}),
-            ...(clip.transform ? { transform: clip.transform } : {}),
-            ...(isNonIdentityCrop(clip.crop) ? { crop: clip.crop } : {}),
-            ...(hasClipKeyframes(clip.keyframes) ? { keyframes: clip.keyframes } : {}),
-            ...(hasAudioFade(clip.audioFade) ? { audioFade: clip.audioFade } : {}),
-            ...(clip.text !== undefined ? { text: clip.text } : {}),
-          },
-        },
-      });
-
-      if (clip.transitionOut) {
-        const half = scaleRational(clip.transitionOut.duration, 0.5);
-        children.push({
-          OTIO_SCHEMA: "Transition.1",
-          name: clip.transitionOut.type,
-          transition_type: clip.transitionOut.type,
-          in_offset: rationalToOtioTime(half, fps),
-          out_offset: rationalToOtioTime(half, fps),
-          metadata: {},
-        });
-      }
-
-      cursor = clip.timelineOut;
-    }
-
-    return {
-      OTIO_SCHEMA: "Track.1",
-      name: track.name,
-      kind: otioKind,
-      enabled: !track.muted,
-      children,
-      effects: [],
-      markers: [],
-      metadata: {
-        cutbridge: {
-          id: track.id,
-          kind: track.kind,
-          index: track.index,
-        },
-      },
-    };
-  });
-
-  const stackMarkers = ir.markers.map((m) => ({
-    OTIO_SCHEMA: "Marker.1",
+function markerToOtio(m: TimelineMarker, fps: FrameRate) {
+  return {
+    OTIO_SCHEMA: "Marker.2",
     name: m.name,
     color: markerColorToOtio(m.color),
+    comment: m.note,
     marked_range: {
       OTIO_SCHEMA: "TimeRange.1",
       start_time: rationalToOtioTime(m.time, fps),
-      duration: rationalToOtioTime(m.duration ?? fromFrames(1, fps), fps),
+      duration: rationalToOtioTime(m.duration ?? zeroTime(fps.num), fps),
     },
-    metadata: {
-      note: m.note,
-      origin: m.origin ?? "user",
-    },
-  }));
-
-  const doc = {
-    OTIO_SCHEMA: "Timeline.1",
-    name: ir.name,
-    global_start_time: rationalToOtioTime(zeroTime(fps.num), fps),
-    tracks: {
-      OTIO_SCHEMA: "Stack.1",
-      name: "tracks",
-      children: trackNodes,
-      effects: [],
-      markers: stackMarkers,
-      metadata: {},
-    },
-    metadata: {
-      cutbridge: {
-        id: ir.id,
-        width: ir.width,
-        height: ir.height,
-        fps: { num: ir.fps.num, den: ir.fps.den, dropFrame: Boolean(ir.fps.dropFrame) },
-      },
-    },
+    metadata: { id: m.id, note: m.note, origin: m.origin ?? "user" },
   };
+}
 
+/** Read both legacy single-reference clips and the modern Clip.2 schema. */
+export function parseOtio(rawInput: string | OtioNode, opts?: { name?: string }): TimelineIR {
+  const root = typeof rawInput === "string" ? asRec(JSON.parse(rawInput)) : rawInput;
+  if (!root || !isSchema(root, "Timeline")) {
+    throw new Error("Invalid OTIO JSON: expected OTIO_SCHEMA starting with 'Timeline.'");
+  }
+  const stack = asRec(root.tracks);
+  if (!stack) throw new Error("Invalid OTIO JSON: timeline has no track stack");
+  const rootMeta = asRec(root.metadata) ?? {};
+  const cbMeta = asRec(rootMeta.cutbridge) ?? {};
+  const cbFps = asRec(cbMeta.fps);
+  const globalStart = asRec(root.global_start_time);
+  const fallbackRate = Number(cbFps?.num) / Number(cbFps?.den) || Number(rootMeta.fps) || rangeRate(stack) || 30;
+  const fps = frameRateFromNumber(Number(globalStart?.rate) || fallbackRate,
+    typeof cbFps?.dropFrame === "boolean" ? cbFps.dropFrame : undefined);
+  const width = typeof cbMeta.width === "number" ? cbMeta.width : 1920;
+  const height = typeof cbMeta.height === "number" ? cbMeta.height : 1080;
+  const zero = zeroTime(fps.num);
+  const readTime = (raw: unknown) => otioTimeToRational(raw, fps);
+  const assets: MediaAsset[] = [];
+  const assetByUrl = new Map<string, MediaAsset>();
+  const tracks: TimelineTrack[] = [];
+  const importWarnings: ImportWarning[] = [];
+  let markerIndex = 0;
+  const readMarkers = (raw: unknown) => nodes(raw).map((m) => markerFromOtio(m, fps, `m-${++markerIndex}`));
+  const markers = [...readMarkers(stack.markers), ...readMarkers(root.markers)];
+  let vIdx = 0, aIdx = 0, subIdx = 0, clipIndex = 0;
+
+  function parseClip(item: OtioNode, kind: TrackKind, cursor: RationalTime): TimelineClip {
+    const itemMeta = asRec(item.metadata) ?? {};
+    const data = asRec(itemMeta.cutbridge) ?? {};
+    clipIndex++;
+    const id = typeof data.id === "string" ? data.id : `otio-c-${clipIndex}`;
+    const refs = asRec(item.media_references);
+    const requested = typeof item.active_media_reference_key === "string" ? item.active_media_reference_key : "DEFAULT_MEDIA";
+    const active = refs && !asRec(refs[requested]) ? Object.keys(refs)[0] ?? requested : requested;
+    const ref = asRec(refs?.[active]) ?? asRec(item.media_reference);
+    if (active !== requested) importWarnings.push({
+      category: "media", feature: "Missing active reference", clipId: id, severity: "red",
+      message: `${id}: missing "${requested}", using "${active}" for inspection.`,
+    });
+    if (refs && Object.keys(refs).length > 1) importWarnings.push({
+      category: "media", feature: "Alternate media references", preservedIn: "otio", clipId: id,
+      message: `${id}: only active key "${active}" is mapped outside OTIO. Other keys: ${Object.keys(refs).filter((k) => k !== active).join(", ")}.`,
+    });
+    const available = asRec(ref?.available_range);
+    const range = asRec(item.source_range) ?? available;
+    const sourceIn = readTime(range?.start_time);
+    const duration = readTime(range?.duration);
+    if (!range?.duration) importWarnings.push({
+      category: "cuts", severity: "red", feature: "Unknown clip duration", clipId: id,
+      message: `${id} has neither a source range nor an available range.`,
+    });
+
+    let speed = 1;
+    const nativeEffects: NonNullable<TimelineClip["effects"]> = [];
+    for (const [i, eff] of nodes(item.effects).entries()) {
+      if (eff.enabled !== false && (isSchema(eff, "FreezeFrame") || isSchema(eff, "LinearTimeWarp"))) {
+        speed *= isSchema(eff, "FreezeFrame") ? 0 : Number(eff.time_scalar ?? 1);
+        continue;
+      }
+      nativeEffects.push({
+        id: `${id}-effect-${i}`, name: String(eff.name || eff.effect_name || eff.OTIO_SCHEMA),
+        category: "effect", sourceFormat: "otio", params: eff,
+      });
+    }
+    if (speed < 0) importWarnings.push({
+      category: "speed", feature: "Reverse playback", clipId: id,
+      message: `${id}: the negative scalar is retained in OTIO, but reverse sampling is approximated in the flat source range.`,
+    });
+    // The reference library uses source_range.duration for track occupancy.
+    // A 120-frame clip at 2× still occupies 120 frames and samples 240.
+    const sourceSpan = speed === 0 ? fromFrames(1, fps) : scaleRational(duration, Math.abs(speed));
+    const sourceOut = addRational(sourceIn, sourceSpan);
+    const sourcePath = typeof ref?.target_url === "string" && ref.target_url ? targetUrlToPath(ref.target_url) : undefined;
+    const refMeta = asRec(ref?.metadata);
+    const generator = asRec(ref?.parameters);
+    const text = typeof data.text === "string" ? data.text : typeof generator?.text === "string" ? generator.text : undefined;
+    let asset: MediaAsset | undefined;
+    if (sourcePath) {
+      const audio = kind === "audio" || kind === "voiceover" || kind === "bgm";
+      const mediaType = audio ? "audio" : data.mediaType === "image" ? "image" : "video";
+      const key = `${mediaType}:${sourcePath}`;
+      asset = assetByUrl.get(key);
+      if (!asset) {
+        asset = {
+          id: `asset-${assets.length + 1}`,
+          name: String(ref?.name || basename(sourcePath) || id),
+          path: sourcePath,
+          mediaType,
+          reelName: String(refMeta?.reel_name || asRec(refMeta?.Resolve)?.ReelName || synthesizeReelName(sourcePath)),
+          duration: available?.duration ? readTime(available.duration) : sourceOut,
+          width: audio ? undefined : width,
+          height: audio ? undefined : height,
+          hasVideo: !audio,
+          hasAudio: mediaType !== "image",
+        };
+        assets.push(asset);
+        assetByUrl.set(key, asset);
+      } else if (!available?.duration) asset.duration = maxRational(asset.duration, sourceOut);
+    } else if (!text) {
+      importWarnings.push({
+        category: "media", feature: "No directly relinkable media", clipId: id,
+        message: `${id}: ${ref?.OTIO_SCHEMA ?? "missing reference"} has no target URL.`,
+        severity: !ref || isSchema(ref, "MissingReference") ? "red" : "yellow",
+      });
+    }
+    const effects = [...nativeEffects, ...(Array.isArray(data.effects) ? data.effects : [])];
+    const clipMarkers = readMarkers(item.markers);
+    return {
+      id, name: String(item.name || text || asset?.name || id), assetId: asset?.id, sourcePath,
+      reelName: typeof data.reelName === "string" ? data.reelName : asset?.reelName,
+      sourceIn, sourceOut, timelineIn: cursor, timelineOut: addRational(cursor, duration), speed,
+      volumeDb: typeof data.volumeDb === "number" ? data.volumeDb : 0,
+      opacity: typeof data.opacity === "number" ? data.opacity : 1,
+      enabled: item.enabled !== false,
+      ...(asRec(data.transform) ? { transform: data.transform as TimelineClip["transform"] } : {}),
+      ...(asRec(data.crop) ? { crop: data.crop as unknown as ClipCrop } : {}),
+      ...(asRec(data.keyframes) ? { keyframes: data.keyframes as unknown as ClipKeyframes } : {}),
+      ...(asRec(data.audioFade) ? { audioFade: data.audioFade as unknown as AudioFade } : {}),
+      ...(text ? { text } : {}),
+      ...(effects.length ? { effects } : {}),
+      ...(clipMarkers.length ? { markers: clipMarkers } : {}),
+      metadata: {
+        otioMediaReferences: refs ?? (ref ? { [active]: ref } : undefined),
+        activeMediaReferenceKey: active,
+        otioMetadata: itemMeta,
+      },
+    };
+  }
+
+  function auditContainer(node: OtioNode) {
+    if (node.source_range) importWarnings.push({
+      category: "cuts", feature: "Container trim", message: `${node.name || node.OTIO_SCHEMA}: container source_range is not applied to child edits.`,
+    });
+    for (const effect of nodes(node.effects)) importWarnings.push({
+      category: "effects", feature: "Container effect omitted",
+      message: `${node.name || node.OTIO_SCHEMA}: ${effect.name || effect.effect_name || effect.OTIO_SCHEMA} is not a clip effect.`,
+    });
+  }
+
+  function parseTrack(node: OtioNode, base: RationalTime, disabled = false): RationalTime {
+    auditContainer(node);
+    const metadata = asRec(node.metadata) ?? {};
+    const cb = asRec(metadata.cutbridge) ?? {};
+    const name = String(node.name ?? "");
+    let kind: TrackKind;
+    if (typeof cb.kind === "string") kind = cb.kind as TrackKind;
+    else if (node.kind === "Audio") kind = /bgm|music/i.test(name) ? "bgm" : /voice|vo/i.test(name) ? "voiceover" : "audio";
+    else if (/sub|caption|text/i.test(name)) kind = "subtitle";
+    else kind = vIdx === 0 ? "video" : "overlay";
+
+    const index = kind === "video" || kind === "overlay" ? vIdx++ : kind === "subtitle" ? subIdx++ : aIdx++;
+    const track: TimelineTrack = {
+      id: typeof cb.id === "string" ? cb.id : `otio-t-${tracks.length + 1}`,
+      name: name || `${kind.toUpperCase()} ${index + 1}`,
+      kind, index: typeof cb.index === "number" ? cb.index : index,
+      muted: disabled || node.enabled === false, clips: [],
+      markers: readMarkers(node.markers), metadata: { otioMetadata: metadata },
+    };
+    tracks.push(track);
+    let cursor = base;
+    let transition: TimelineClip["transitionIn"];
+    let previous: TimelineClip | undefined;
+    for (const item of nodes(node.children)) {
+      if (isSchema(item, "Transition")) {
+        const inOffset = readTime(item.in_offset);
+        const outOffset = readTime(item.out_offset);
+        transition = {
+          type: String(item.transition_type ?? "SMPTE_Dissolve"),
+          duration: addRational(inOffset, outOffset), inOffset, outOffset,
+        };
+        if (previous) previous.transitionOut = transition;
+        else importWarnings.push({ category: "transitions", feature: "Unanchored transition",
+          message: `${track.name} ${transition.type} has no preceding clip. Its placement may change.` });
+        continue;
+      }
+      if (isSchema(item, "Clip")) {
+        const clip = parseClip(item, kind, cursor);
+        if (transition) clip.transitionIn = transition;
+        track.clips.push(clip);
+        previous = clip;
+        cursor = clip.timelineOut;
+      } else {
+        previous = undefined;
+        if (isSchema(item, "Gap")) {
+          cursor = addRational(cursor, readTime(asRec(item.source_range)?.duration));
+          if (nodes(item.markers).length) importWarnings.push({ category: "markers", feature: "Gap markers omitted",
+            message: `${track.name}: ${nodes(item.markers).map((m) => m.name).join(", ")}.` });
+        } else if (isSchema(item, "Stack") || isSchema(item, "Track")) {
+          cursor = parseNested(item, cursor, track.muted);
+        } else {
+          importWarnings.push({ category: "cuts", feature: "Unsupported OTIO item", severity: "red",
+            message: `${track.name}: omitted ${item.OTIO_SCHEMA}.` });
+          cursor = addRational(cursor, readTime(asRec(item.source_range)?.duration));
+        }
+      }
+      transition = undefined;
+    }
+    if (transition) importWarnings.push({
+      category: "transitions", feature: "End transition", message: `${track.name} ends with ${transition.type}. Verify the final handle.`,
+    });
+    const last = track.clips.at(-1)?.timelineOut ?? zero;
+    if (compareRational(cursor, last) > 0) track.trailingGap = subRational(cursor, last);
+    return cursor;
+  }
+
+  function parseNested(node: OtioNode, base: RationalTime, disabled = false): RationalTime {
+    importWarnings.push({
+      category: "tracks", feature: "Nested OTIO Stack / Track flattened",
+      message: `${node.name || node.OTIO_SCHEMA} at ${toSeconds(base)}s expands to absolute tracks; parent grouping is lost.`,
+    });
+    if (isSchema(node, "Track")) return parseTrack(node, base, disabled);
+    for (const m of readMarkers(node.markers)) markers.push({ ...m, time: addRational(base, m.time) });
+    return parseStack(node, base, disabled);
+  }
+
+  function parseStack(node: OtioNode, base: RationalTime, disabled = false): RationalTime {
+    auditContainer(node);
+    let end = base;
+    for (const child of nodes(node.children)) {
+      const muted = disabled || node.enabled === false;
+      const childEnd = isSchema(child, "Track") ? parseTrack(child, base, muted) :
+        isSchema(child, "Stack") ? parseNested(child, base, muted) :
+          parseTrack({ kind: "Video", children: [child] }, base, muted);
+      end = maxRational(end, childEnd);
+    }
+    return end;
+  }
+  parseStack(stack, zero);
+  return {
+    schemaVersion: "1.0",
+    id: typeof cbMeta.id === "string" ? cbMeta.id : `otio-${Date.now()}`,
+    name: opts?.name || String(root.name || "OTIO Timeline"),
+    sourceFormat: "otio", fps, width, height, audioSampleRate: 48000,
+    ...(globalStart ? { startTimecode: formatTimecode(readTime(globalStart), fps) } : {}),
+    assets, tracks, markers, importWarnings,
+    metadata: { otioGlobalStart: globalStart, otioMetadata: rootMeta, otioStackMetadata: stack.metadata },
+  };
+}
+
+/** Serialize canonical TimelineIR as OpenTimelineIO JSON. */
+export function serializeOtio(ir: TimelineIR): string {
+  const fps = ir.fps;
+  const zero = zeroTime(fps.num);
+  const time = (rt: RationalTime) => rationalToOtioTime(rt, fps);
+  const range = (start: RationalTime, duration: RationalTime) => ({
+    OTIO_SCHEMA: "TimeRange.1", start_time: time(start), duration: time(duration),
+  });
+  const gap = (duration: RationalTime) => ({
+    OTIO_SCHEMA: "Gap.1", name: "", source_range: range(zero, duration), effects: [], markers: [], metadata: {},
+  });
+  const assets = new Map(ir.assets.map((a) => [a.id, a]));
+  const trackNodes = ir.tracks.map((track) => {
+    const audio = track.kind === "audio" || track.kind === "voiceover" || track.kind === "bgm";
+    const children: OtioNode[] = [];
+    let cursor = zero;
+    const sorted = [...track.clips].sort((a, b) => compareRational(a.timelineIn, b.timelineIn));
+    for (let index = 0; index < sorted.length; index++) {
+      const clip = sorted[index]!;
+      if (compareRational(clip.timelineIn, cursor) > 0) children.push(gap(subRational(clip.timelineIn, cursor)));
+      const asset = assets.get(clip.assetId ?? "");
+      const effects: OtioNode[] = [];
+      if (clip.speed !== 1) {
+        const name = clip.speed === 0 ? "FreezeFrame" : "LinearTimeWarp";
+        effects.push({
+          OTIO_SCHEMA: name + ".1", name, effect_name: name, time_scalar: clip.speed, enabled: true, metadata: {},
+        });
+      }
+      const privateEffects = [];
+      for (const fx of clip.effects ?? []) {
+        if (fx.sourceFormat === "otio" && fx.params?.OTIO_SCHEMA) effects.push(fx.params);
+        else privateEffects.push(fx);
+      }
+      const filePath = clip.sourcePath || asset?.path || "";
+      const reelName = clip.reelName || asset?.reelName || (filePath ? synthesizeReelName(filePath) : undefined);
+      const active = String(clip.metadata?.activeMediaReferenceKey || "DEFAULT_MEDIA");
+      const refs = asRec(clip.metadata?.otioMediaReferences) ?? {};
+      const existing = asRec(refs[active]);
+      let reference: OtioNode;
+      if (filePath) {
+        if (existing && typeof existing.target_url === "string") {
+          // Relink the active URL only. Preserve arbitrary alternate references
+          // and native available ranges, including non-zero start timecodes.
+          reference = targetUrlToPath(existing.target_url) === filePath ? existing :
+            { ...existing, target_url: pathToTargetUrl(filePath) };
+        } else {
+          reference = {
+            OTIO_SCHEMA: "ExternalReference.1", name: asset?.name || clip.name,
+            target_url: pathToTargetUrl(filePath),
+            available_range: range(zero, maxRational(asset?.duration ?? zero, clip.sourceOut)),
+            metadata: reelName ? { reel_name: reelName, Resolve: { ReelName: reelName } } : {},
+          };
+        }
+      } else if (clip.text !== undefined) {
+        reference = {
+          OTIO_SCHEMA: "GeneratorReference.1", name: "Text", generator_kind: "Text", metadata: {},
+          ...existing, parameters: { ...asRec(existing?.parameters), text: clip.text },
+        };
+      } else reference = existing ?? { OTIO_SCHEMA: "MissingReference.1", name: clip.name, metadata: {} };
+
+      const metadata = asRec(clip.metadata?.otioMetadata);
+      children.push({
+        OTIO_SCHEMA: "Clip.2",
+        name: clip.name, enabled: clip.enabled,
+        source_range: range(clip.sourceIn, clipTimelineDuration(clip)),
+        media_references: { ...refs, [active]: reference },
+        active_media_reference_key: active,
+        effects, markers: (clip.markers ?? []).map((m) => markerToOtio(m, fps)),
+        metadata: {
+          ...metadata,
+          cutbridge: {
+            ...asRec(metadata?.cutbridge),
+            id: clip.id, volumeDb: clip.volumeDb, opacity: clip.opacity, reelName,
+            mediaType: asset?.mediaType,
+            transform: clip.transform,
+            crop: isNonIdentityCrop(clip.crop) ? clip.crop : undefined,
+            keyframes: hasClipKeyframes(clip.keyframes) ? clip.keyframes : undefined,
+            audioFade: hasAudioFade(clip.audioFade) ? clip.audioFade : undefined,
+            text: clip.text,
+            effects: privateEffects.length ? privateEffects : undefined,
+          },
+        },
+      });
+      const tr = clip.transitionOut ?? sorted[index + 1]?.transitionIn;
+      if (tr) {
+        const inOffset = tr.inOffset ?? scaleRational(tr.duration, 0.5);
+        children.push({
+          OTIO_SCHEMA: "Transition.1", name: tr.type, transition_type: tr.type,
+          in_offset: time(inOffset), out_offset: time(tr.outOffset ?? subRational(tr.duration, inOffset)),
+          metadata: {},
+        });
+      }
+      cursor = clip.timelineOut;
+    }
+    if (track.trailingGap) children.push(gap(track.trailingGap));
+    const metadata = asRec(track.metadata?.otioMetadata);
+    return {
+      OTIO_SCHEMA: "Track.1", name: track.name, kind: audio ? "Audio" : "Video",
+      enabled: !track.muted, children, effects: [], markers: (track.markers ?? []).map((m) => markerToOtio(m, fps)),
+      metadata: { ...metadata, cutbridge: { ...asRec(metadata?.cutbridge), id: track.id, kind: track.kind, index: track.index } },
+    };
+  });
+  const rootMeta = asRec(ir.metadata?.otioMetadata);
+  const originalStart = asRec(ir.metadata?.otioGlobalStart);
+  const start = originalStart ? otioTimeToRational(originalStart, fps) :
+    ir.startTimecode ? parseTimecode(ir.startTimecode, fps) : zero;
+  const doc = {
+    OTIO_SCHEMA: "Timeline.1", name: ir.name,
+    global_start_time: time(start),
+    tracks: {
+      OTIO_SCHEMA: "Stack.1", name: "tracks", children: trackNodes, effects: [],
+      markers: ir.markers.map((m) => markerToOtio(m, fps)), metadata: asRec(ir.metadata?.otioStackMetadata) ?? {},
+    },
+    metadata: { ...rootMeta, cutbridge: {
+      ...asRec(rootMeta?.cutbridge), id: ir.id, width: ir.width, height: ir.height, fps: ir.fps,
+    } },
+  };
   return `${JSON.stringify(doc, null, 2)}\n`;
 }

@@ -1,14 +1,6 @@
 /**
- * Cross-Repo Unified `shot-manifest.json` v1.0 lossless bidirectional adapter.
- *
- * 100% compatible with:
- * - `xixihhhh/hotclip` (`schema_version: "1.0"`, `tracks[{ id, kind }]`, `shots[]`)
- * - `xixihhhh/clipforge` (`schema_version: "1.0"`, `source_tool`, `fps`, `aspect_ratio`, `tracks[]`, `shots[]`, `metadata`)
- * - `xixihhhh/ai-short-drama-skill` (Dramake)
- *
- * Preserves secondary overlays, multi-track audio clips, markers, transforms, and
- * proprietary effects losslessly under `metadata.cutbridge` while keeping top-level
- * `tracks[]` and `shots[]` strictly conformant to v1.0 primary-visual-shots invariants.
+ * shot-manifest.json v1.0. The public shots carry edited timeline seconds.
+ * Preserve producer namespaces separately from CutBridge's editable projection.
  */
 import { basename } from "node:path";
 import {
@@ -17,6 +9,7 @@ import {
   type ClipKeyframes,
   type MediaAsset,
   type TimelineClip,
+  type ClipTransition,
   type TimelineIR,
   type TimelineMarker,
   type TimelineTrack,
@@ -24,9 +17,6 @@ import {
   computeAspectRatio,
   dimensionsFromAspectRatio,
   getSubtitleClips,
-  hasAudioFade,
-  hasClipKeyframes,
-  isNonIdentityCrop,
 } from "../core/ir.js";
 import {
   compareRational,
@@ -67,6 +57,7 @@ export interface ShotManifestShot {
   id: string;
   title: string;
   source_uri: string;
+  media_kind?: string;
   source_in_s: number;
   source_out_s: number;
   timeline_in_s: number;
@@ -83,6 +74,8 @@ export interface ShotManifestShot {
 export interface UnifiedShotManifest {
   schema_version: "1.0";
   source_tool: string;
+  source?: unknown;
+  extensions?: Record<string, unknown>;
   generated_at?: string;
   created_at?: string;
   project_id?: string;
@@ -94,8 +87,23 @@ export interface UnifiedShotManifest {
   metadata?: Record<string, unknown>;
 }
 
-function round3(v: number): number {
-  return Math.round(v * 1000) / 1000;
+function records(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value) ? value.map(asRec).filter((r) => r !== null) : [];
+}
+
+function trackId(t: Record<string, unknown>): string {
+  return String(t.id ?? t.track_id ?? "");
+}
+
+function trackKind(t: Record<string, unknown>) {
+  return normalizeManifestKind(t.kind ?? t.track_kind ?? t.type ?? t.track_type ?? t.media_kind);
+}
+
+function transition(type: unknown, extra: unknown, duration: unknown): ClipTransition | undefined {
+  if (typeof type !== "string" || !type || type === "cut") return undefined;
+  const original = asRec(extra);
+  if (original?.type === type && asRec(original.duration)) return original as unknown as ClipTransition;
+  return { type, duration: fromSeconds(typeof duration === "number" ? duration : 0.5) };
 }
 
 function asRec(v: unknown): Record<string, unknown> | null {
@@ -152,7 +160,7 @@ export function parseShotManifest(
     const key = `${mediaType}:${uri}`;
     const existing = assetByUri.get(key);
     if (existing) {
-      const candidate = fromSeconds(durSec, fps);
+      const candidate = fromSeconds(durSec);
       if (compareRational(candidate, existing.duration) > 0) {
         existing.duration = candidate;
       }
@@ -163,10 +171,10 @@ export function parseShotManifest(
       name: nameHint || basename(uri) || `Asset ${assets.length + 1}`,
       path: uri,
       mediaType,
-      duration: fromSeconds(Math.max(1, durSec), fps),
-      ...(mediaType === "video" ? { width, height } : {}),
+      duration: fromSeconds(Math.max(1, durSec)),
+      ...(mediaType !== "audio" ? { width, height } : {}),
       hasVideo: mediaType !== "audio",
-      hasAudio: true,
+      hasAudio: mediaType !== "image",
     };
     assets.push(asset);
     assetByUri.set(key, asset);
@@ -174,7 +182,11 @@ export function parseShotManifest(
   }
 
   // Parse primary visual shots
-  const rawShots = Array.isArray(obj.shots) ? obj.shots : [];
+  const rawTracks = records(obj.tracks);
+  const trackById = new Map(rawTracks.map((t) => [trackId(t), t]));
+  const main = rawTracks.find((t) => trackKind(t).kind === "video");
+  const subTrack = rawTracks.find((t) => trackKind(t).kind === "subtitle");
+  const rawShots = records(obj.shots);
   const primaryClips: TimelineClip[] = [];
   const collectedSubtitles: TimelineClip[] = [];
   const cbShotExtras = asRec(cbMeta?.shotExtras) ?? {};
@@ -182,8 +194,11 @@ export function parseShotManifest(
   for (let i = 0; i < rawShots.length; i++) {
     const s = asRec(rawShots[i]);
     if (!s) continue;
-    const declaredKind = s.kind ?? s.track_kind ?? s.media_kind;
-    if (typeof declaredKind === "string" && declaredKind !== "video") continue;
+    const assigned = trackById.get(String(s.track_id ?? ""));
+    const kinds = [s.kind, s.track_kind, s.type, s.media_kind];
+    if ((assigned && trackKind(assigned).kind !== "video") ||
+        kinds.some((k) => normalizeManifestKind(k).kind !== "video")) continue;
+    const isStill = kinds.some((k) => k === "image" || k === "photo" || k === "still");
 
     const id = typeof s.id === "string" && s.id.trim() ? s.id.trim() : `shot-${String(i + 1).padStart(3, "0")}`;
     const title = typeof s.title === "string" && s.title.trim() ? s.title.trim() : id;
@@ -196,25 +211,22 @@ export function parseShotManifest(
       continue;
     }
     const speed = typeof s.speed === "number" && s.speed > 0 ? s.speed : 1;
-    const asset = ensureAsset(sourceUri, "video", Math.max(sourceOutSec, timelineOutSec), title);
+    const asset = ensureAsset(sourceUri, isStill ? "image" : "video", Math.max(sourceOutSec, timelineOutSec), title);
     const extra = asRec(cbShotExtras[id]);
 
-    const transIn = typeof s.transition_in === "string" && s.transition_in !== "cut"
-      ? { type: s.transition_in, duration: fromSeconds(0.5, fps) }
-      : undefined;
-    const transOut = typeof s.transition_out === "string" && s.transition_out !== "cut"
-      ? { type: s.transition_out, duration: fromSeconds(0.5, fps) }
-      : undefined;
+    const transIn = transition(s.transition_in, extra?.transitionIn, s.transition_in_duration_s);
+    const transOut = transition(s.transition_out, extra?.transitionOut, s.transition_out_duration_s);
+    const { subtitles: _subtitles, ...shotFields } = s;
 
     primaryClips.push({
       id,
       name: title,
       assetId: asset?.id,
       sourcePath: sourceUri || undefined,
-      sourceIn: fromSeconds(Math.max(0, sourceInSec), fps),
-      sourceOut: fromSeconds(Math.max(sourceInSec, sourceOutSec), fps),
-      timelineIn: fromSeconds(timelineInSec, fps),
-      timelineOut: fromSeconds(timelineOutSec, fps),
+      sourceIn: fromSeconds(Math.max(0, sourceInSec)),
+      sourceOut: fromSeconds(Math.max(sourceInSec, sourceOutSec)),
+      timelineIn: fromSeconds(timelineInSec),
+      timelineOut: fromSeconds(timelineOutSec),
       speed,
       volumeDb: typeof extra?.volumeDb === "number" ? extra.volumeDb : 0,
       opacity: typeof extra?.opacity === "number" ? extra.opacity : 1,
@@ -225,9 +237,13 @@ export function parseShotManifest(
       ...(asRec(extra?.keyframes) ? { keyframes: extra!.keyframes as unknown as ClipKeyframes } : {}),
       ...(asRec(extra?.audioFade) ? { audioFade: extra!.audioFade as unknown as AudioFade } : {}),
       ...(Array.isArray(extra?.effects) ? { effects: extra!.effects as TimelineClip["effects"] } : {}),
+      ...(Array.isArray(extra?.speedPoints) ? { speedPoints: extra.speedPoints as TimelineClip["speedPoints"] } : {}),
+      ...(Array.isArray(extra?.markers) ? { markers: extra.markers as TimelineMarker[] } : {}),
       ...(transIn ? { transitionIn: transIn } : {}),
       ...(transOut ? { transitionOut: transOut } : {}),
       metadata: {
+        manifestShot: shotFields,
+        ...(isStill ? { media_kind: "image" } : {}),
         ...(typeof s.prompt === "string" ? { prompt: s.prompt } : {}),
         ...(typeof s.hook === "string" ? { hook: s.hook } : {}),
         ...(typeof s.score === "number" ? { score: s.score } : {}),
@@ -243,8 +259,8 @@ export function parseShotManifest(
         const st = Number(sub.start_s ?? sub.start ?? timelineInSec);
         const en = Number(sub.end_s ?? sub.end ?? timelineOutSec);
         if (!text || !Number.isFinite(st) || !Number.isFinite(en) || en <= st) continue;
-        const tlIn = fromSeconds(st, fps);
-        const tlOut = fromSeconds(en, fps);
+        const tlIn = fromSeconds(st);
+        const tlOut = fromSeconds(en);
         collectedSubtitles.push({
           id: `sub-${collectedSubtitles.length + 1}`,
           name: text.split("\n")[0]!.slice(0, 40),
@@ -257,6 +273,7 @@ export function parseShotManifest(
           opacity: 1,
           enabled: true,
           text,
+          metadata: { manifestSubtitle: sub },
           textStyle: {
             ...(typeof sub.speaker === "string" ? { speaker: sub.speaker } : {}),
             ...(typeof sub.language === "string" ? { language: sub.language } : {}),
@@ -267,8 +284,9 @@ export function parseShotManifest(
   }
 
   tracks.push({
-    id: "v1",
-    name: "V1 Main",
+    id: main && trackId(main) || "v1",
+    name: typeof main?.name === "string" ? main.name : "V1 Main",
+    muted: Boolean(main?.muted),
     kind: "video",
     index: 0,
     clips: primaryClips,
@@ -288,12 +306,12 @@ export function parseShotManifest(
         const c = asRec(rawC);
         if (!c) continue;
         const srcPath = typeof c.sourcePath === "string" ? c.sourcePath : undefined;
-        const srcIn = fromSeconds(Number(c.sourceInSec ?? 0), fps);
-        const srcOut = fromSeconds(Number(c.sourceOutSec ?? 0), fps);
-        const tlIn = fromSeconds(Number(c.timelineInSec ?? 0), fps);
-        const tlOut = fromSeconds(Number(c.timelineOutSec ?? 0), fps);
+        const srcIn = fromSeconds(Number(c.sourceInSec ?? 0));
+        const srcOut = fromSeconds(Number(c.sourceOutSec ?? 0));
+        const tlIn = fromSeconds(Number(c.timelineInSec ?? 0));
+        const tlOut = fromSeconds(Number(c.timelineOutSec ?? 0));
         const mediaType: MediaAsset["mediaType"] =
-          kind === "audio" || kind === "voiceover" || kind === "bgm" ? "audio" : "video";
+          kind === "audio" || kind === "voiceover" || kind === "bgm" ? "audio" : c.mediaType === "image" ? "image" : "video";
         const asset = srcPath ? ensureAsset(srcPath, mediaType, Math.max(Number(c.sourceOutSec ?? 1), 1), String(c.name ?? "")) : undefined;
         tClips.push({
           id: typeof c.id === "string" ? c.id : `c-${tClips.length + 1}`,
@@ -313,6 +331,12 @@ export function parseShotManifest(
           ...(asRec(c.crop) ? { crop: c.crop as unknown as ClipCrop } : {}),
           ...(asRec(c.keyframes) ? { keyframes: c.keyframes as unknown as ClipKeyframes } : {}),
           ...(asRec(c.audioFade) ? { audioFade: c.audioFade as unknown as AudioFade } : {}),
+          ...(Array.isArray(c.effects) ? { effects: c.effects as TimelineClip["effects"] } : {}),
+          ...(Array.isArray(c.markers) ? { markers: c.markers as TimelineMarker[] } : {}),
+          ...(Array.isArray(c.speedPoints) ? { speedPoints: c.speedPoints as TimelineClip["speedPoints"] } : {}),
+          ...(asRec(c.transitionIn) ? { transitionIn: c.transitionIn as ClipTransition } : {}),
+          ...(asRec(c.transitionOut) ? { transitionOut: c.transitionOut as ClipTransition } : {}),
+          ...(asRec(c.textStyle) ? { textStyle: c.textStyle as TimelineClip["textStyle"] } : {}),
           ...(typeof c.text === "string" ? { text: c.text } : {}),
         });
       }
@@ -321,6 +345,9 @@ export function parseShotManifest(
         name: typeof t.name === "string" ? t.name : trackId,
         kind,
         index: typeof t.index === "number" ? t.index : tracks.length,
+        muted: Boolean(t.muted),
+        locked: Boolean(t.locked),
+        ...(typeof t.volumeDb === "number" ? { volumeDb: t.volumeDb } : {}),
         clips: tClips,
       });
     }
@@ -328,28 +355,27 @@ export function parseShotManifest(
 
   // Also materialize plain v1.0 track URIs (e.g. ClipForge voiceover/BGM tracks without cutbridge metadata)
   const totalSec = primaryClips.reduce((acc, c) => Math.max(acc, toSeconds(c.timelineOut)), 0);
-  const rawTracks = Array.isArray(obj.tracks) ? obj.tracks : [];
   let extraAudioIdx = tracks.filter((t) => t.kind === "audio" || t.kind === "voiceover" || t.kind === "bgm").length;
   for (const rawT of rawTracks) {
     const t = asRec(rawT);
     if (!t) continue;
     const tId = typeof t.id === "string" ? t.id : typeof t.track_id === "string" ? t.track_id : "";
     if (tId && restoredExtraTrackIds.has(tId)) continue;
-    const { kind, role } = normalizeManifestKind(t.kind ?? t.type ?? t.track_type);
+    const { kind, role } = trackKind(t);
     const uri = typeof t.uri === "string" ? t.uri.trim() : "";
-    if (kind === "audio" && uri && totalSec > 0) {
+    if ((kind === "audio" || kind === "overlay") && uri && totalSec > 0) {
       const resolvedRole = (typeof t.role === "string" ? t.role : role ?? "").toLowerCase();
       const irKind: TrackKind =
-        resolvedRole === "bgm" || resolvedRole === "music"
+        kind === "overlay" ? "overlay" : resolvedRole === "bgm" || resolvedRole === "music"
           ? "bgm"
           : resolvedRole === "voiceover" || resolvedRole === "narration"
             ? "voiceover"
             : "audio";
-      const asset = ensureAsset(uri, "audio", totalSec, typeof t.name === "string" ? t.name : undefined);
+      const asset = ensureAsset(uri, kind === "overlay" ? "video" : "audio", totalSec, typeof t.name === "string" ? t.name : undefined);
       const vol = typeof t.volume === "number" ? gainToDb(t.volume) : 0;
       tracks.push({
         id: tId || `a${extraAudioIdx + 1}`,
-        name: typeof t.name === "string" ? t.name : irKind === "bgm" ? "BGM" : "Voiceover",
+        name: typeof t.name === "string" ? t.name : irKind === "overlay" ? "Overlay" : irKind === "bgm" ? "BGM" : "Voiceover",
         kind: irKind,
         index: extraAudioIdx++,
         muted: Boolean(t.muted),
@@ -360,9 +386,9 @@ export function parseShotManifest(
             assetId: asset?.id,
             sourcePath: uri,
             sourceIn: zeroTime(fps.num),
-            sourceOut: fromSeconds(totalSec, fps),
+            sourceOut: fromSeconds(totalSec),
             timelineIn: zeroTime(fps.num),
-            timelineOut: fromSeconds(totalSec, fps),
+            timelineOut: fromSeconds(totalSec),
             speed: 1,
             volumeDb: vol,
             opacity: 1,
@@ -373,24 +399,28 @@ export function parseShotManifest(
     }
   }
 
-  // Deduplicate & add subtitle track
-  const hasRestoredSubTrack = tracks.some((t) => t.kind === "subtitle");
-  if (!hasRestoredSubTrack && collectedSubtitles.length > 0) {
-    const seen = new Set<string>();
-    const uniqueSubs = collectedSubtitles.filter((sub) => {
-      const key = `${round3(toSeconds(sub.timelineIn))}:${round3(toSeconds(sub.timelineOut))}:${sub.text}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-    tracks.push({
-      id: "t1",
-      name: "Subtitles",
-      kind: "subtitle",
-      index: 0,
-      clips: uniqueSubs,
-    });
+  // Public cues are in edited timeline time. Merge with a private track by
+  // interval and text: an empty/partial extraTracks array must not hide them.
+  const cueKey = (c: TimelineClip) => JSON.stringify([toSeconds(c.timelineIn), toSeconds(c.timelineOut), c.text]);
+  const restored = tracks.filter((t) => t.kind === "subtitle");
+  const cues = new Map(restored.flatMap((t) => t.clips.map((c) => [cueKey(c), c] as const)));
+  const subtitles = restored[0] ?? {
+    id: subTrack && trackId(subTrack) || "t1",
+    name: typeof subTrack?.name === "string" ? subTrack.name : "Subtitles",
+    kind: "subtitle" as const,
+    index: 0,
+    clips: [] as TimelineClip[],
+  };
+  for (const sub of collectedSubtitles) {
+    const existing = cues.get(cueKey(sub));
+    if (existing) {
+      existing.metadata = sub.metadata;
+      continue;
+    }
+    subtitles.clips.push(sub);
+    cues.set(cueKey(sub), sub);
   }
+  if (!restored.length && subtitles.clips.length) tracks.push(subtitles);
 
   // Restore timeline markers from metadata.cutbridge if present
   const markers: TimelineMarker[] = [];
@@ -402,13 +432,15 @@ export function parseShotManifest(
         id: typeof m.id === "string" ? m.id : `m-${markers.length + 1}`,
         name: typeof m.name === "string" ? m.name : `Marker ${markers.length + 1}`,
         note: typeof m.note === "string" ? m.note : "",
-        time: fromSeconds(Number(m.timeSec ?? 0), fps),
+        time: fromSeconds(Number(m.timeSec ?? 0)),
+        ...(typeof m.durationSec === "number" ? { duration: fromSeconds(m.durationSec) } : {}),
         color: (typeof m.color === "string" ? m.color : "blue") as TimelineMarker["color"],
-        origin: m.origin === "cutbridge-downgrade" ? "cutbridge-downgrade" : "user",
+        origin: m.origin === "cutbridge-downgrade" || m.origin === "relink" ? m.origin : "user",
       });
     }
   }
 
+  const { shots: _shots, ...manifest } = obj;
   return {
     schemaVersion: "1.0",
     id: typeof obj.project_id === "string" ? obj.project_id : `manifest-${Date.now()}`,
@@ -422,28 +454,34 @@ export function parseShotManifest(
     tracks,
     markers,
     metadata: {
-      source_tool: typeof obj.source_tool === "string" ? obj.source_tool : "hotclip",
+      manifest,
+      source_tool: typeof obj.source_tool === "string" ? obj.source_tool :
+        typeof obj.source === "string" ? obj.source : "cutbridge",
       ...(typeof obj.project_id === "string" ? { project_id: obj.project_id } : {}),
     },
   };
 }
 
-/**
- * Serialize canonical `TimelineIR` into `shot-manifest.json` v1.0.
- *
- * Uses `source_tool: "hotclip"` (or incoming `clipforge`/`hotclip`/`dramake`) when
- * `compat` is `"clipforge"` or omitted for maximum cross-repo compatibility across
- * `xixihhhh/hotclip`, `xixihhhh/clipforge`, and `xixihhhh/ai-short-drama-skill`.
- */
+/** Serialize the primary visual view plus namespaced, editable extras. */
 export function serializeShotManifest(
   ir: TimelineIR,
   opts?: { sourceTool?: string }
 ): string {
-  const fpsVal = round3(frameRateToNumber(ir.fps));
+  const original = asRec(ir.metadata?.manifest) ?? {};
+  const origMeta = asRec(original.metadata);
+  const cb = asRec(origMeta?.cutbridge);
+  const oldExtras = asRec(cb?.shotExtras);
+  const oldTracks = new Map(records(original.tracks).map((t) => [trackId(t), t]));
+  const oldExtraTracks = new Map(records(cb?.extraTracks).map((t) => [trackId(t), t]));
+  const oldMarkers = new Map(records(cb?.markers).map((m) => [m.id, m]));
+  const assetTypes = new Map(ir.assets.map((a) => [a.id, a.mediaType]));
+  const fpsVal = typeof original.fps === "number" &&
+    frameRateToNumber(frameRateFromNumber(original.fps)) === frameRateToNumber(ir.fps)
+    ? original.fps : frameRateToNumber(ir.fps);
   const aspectRatio = computeAspectRatio(ir.width, ir.height);
   const incomingSourceTool =
     typeof ir.metadata?.source_tool === "string" ? ir.metadata.source_tool : undefined;
-  const sourceTool = opts?.sourceTool ?? incomingSourceTool ?? "hotclip";
+  const sourceTool = opts?.sourceTool ?? incomingSourceTool ?? "cutbridge";
 
   const primaryVideo =
     ir.tracks.find((t) => t.kind === "video" && t.index === 0) ??
@@ -452,12 +490,12 @@ export function serializeShotManifest(
 
   const allSubs = getSubtitleClips(ir);
 
-  const shotExtras: Record<string, unknown> = {};
+  const shotExtras: Record<string, unknown> = Object.create(null);
   const shots: ShotManifestShot[] = (primaryVideo?.clips ?? []).map((clip, idx) => {
-    const tlIn = round3(toSeconds(clip.timelineIn));
-    const tlOut = round3(toSeconds(clip.timelineOut));
-    const srcIn = round3(toSeconds(clip.sourceIn));
-    const srcOut = round3(toSeconds(clip.sourceOut));
+    const tlIn = toSeconds(clip.timelineIn);
+    const tlOut = toSeconds(clip.timelineOut);
+    const srcIn = toSeconds(clip.sourceIn);
+    const srcOut = toSeconds(clip.sourceOut);
     const id = clip.id || `shot-${String(idx + 1).padStart(3, "0")}`;
 
     // Attach subtitles overlapping this shot's timeline window
@@ -468,33 +506,42 @@ export function serializeShotManifest(
         return sOut > tlIn && sIn < tlOut;
       })
       .map((sub) => ({
-        start_s: round3(toSeconds(sub.timelineIn)),
-        end_s: round3(toSeconds(sub.timelineOut)),
+        ...asRec(sub.metadata?.manifestSubtitle),
+        start_s: toSeconds(sub.timelineIn),
+        end_s: toSeconds(sub.timelineOut),
         text: (sub.text ?? "").trim(),
         ...(sub.textStyle?.speaker ? { speaker: sub.textStyle.speaker } : {}),
         ...(sub.textStyle?.language ? { language: sub.textStyle.language } : {}),
       }));
 
     shotExtras[id] = {
+      ...asRec(oldExtras?.[id]),
+      transitionIn: clip.transitionIn,
+      transitionOut: clip.transitionOut,
+      speedPoints: clip.speedPoints,
+      markers: clip.markers,
       volumeDb: clip.volumeDb,
       opacity: clip.opacity,
       enabled: clip.enabled,
-      ...(clip.reelName ? { reelName: clip.reelName } : {}),
-      ...(clip.transform ? { transform: clip.transform } : {}),
-      ...(isNonIdentityCrop(clip.crop) ? { crop: clip.crop } : {}),
-      ...(hasClipKeyframes(clip.keyframes) ? { keyframes: clip.keyframes } : {}),
-      ...(hasAudioFade(clip.audioFade) ? { audioFade: clip.audioFade } : {}),
-      ...(clip.effects && clip.effects.length > 0 ? { effects: clip.effects } : {}),
+      reelName: clip.reelName,
+      transform: clip.transform,
+      crop: clip.crop,
+      keyframes: clip.keyframes,
+      audioFade: clip.audioFade,
+      effects: clip.effects,
     };
 
+    const isStill = assetTypes.get(clip.assetId ?? "") === "image" || clip.metadata?.media_kind === "image";
     return {
+      ...asRec(clip.metadata?.manifestShot),
+      ...(isStill ? { media_kind: "image" } : {}),
       id,
       title: clip.name,
       source_uri: clip.sourcePath ?? "",
       source_in_s: srcIn,
       source_out_s: Math.max(srcIn, srcOut),
       timeline_in_s: tlIn,
-      timeline_out_s: Math.max(tlIn + 0.001, tlOut),
+      timeline_out_s: tlOut,
       speed: clip.speed || 1,
       transition_in: clip.transitionIn?.type ?? "cut",
       transition_out: clip.transitionOut?.type ?? "cut",
@@ -527,7 +574,10 @@ export function serializeShotManifest(
         ? dbToGain(track.clips[0]!.volumeDb)
         : undefined;
 
+    const originalTrack = oldTracks.get(track.id);
+    oldTracks.delete(track.id);
     manifestTracks.push({
+      ...originalTrack,
       id: track.id,
       kind: canonicalKind,
       name: track.name,
@@ -536,58 +586,82 @@ export function serializeShotManifest(
         ? { uri: firstClipWithUri.sourcePath }
         : {}),
       ...(avgVolGain !== undefined ? { volume: avgVolGain } : {}),
-      ...(track.muted ? { muted: true } : {}),
+      muted: track.muted ?? undefined,
     });
 
     if (track !== primaryVideo) {
+      const oldTrack = oldExtraTracks.get(track.id);
+      const oldClips = new Map(records(oldTrack?.clips).map((c) => [c.id, c]));
       extraTracksMeta.push({
+        ...oldTrack,
+        muted: track.muted,
+        locked: track.locked,
+        volumeDb: track.volumeDb,
         id: track.id,
         name: track.name,
         kind: track.kind,
         index: track.index,
         clips: track.clips.map((c) => ({
+          ...oldClips.get(c.id),
+          mediaType: assetTypes.get(c.assetId ?? ""),
+          effects: c.effects,
+          speedPoints: c.speedPoints,
+          markers: c.markers,
+          transitionIn: c.transitionIn,
+          transitionOut: c.transitionOut,
+          textStyle: c.textStyle,
           id: c.id,
           name: c.name,
           sourcePath: c.sourcePath,
-          sourceInSec: round3(toSeconds(c.sourceIn)),
-          sourceOutSec: round3(toSeconds(c.sourceOut)),
-          timelineInSec: round3(toSeconds(c.timelineIn)),
-          timelineOutSec: round3(toSeconds(c.timelineOut)),
+          sourceInSec: toSeconds(c.sourceIn),
+          sourceOutSec: toSeconds(c.sourceOut),
+          timelineInSec: toSeconds(c.timelineIn),
+          timelineOutSec: toSeconds(c.timelineOut),
           speed: c.speed,
           volumeDb: c.volumeDb,
           opacity: c.opacity,
           enabled: c.enabled,
-          ...(c.reelName ? { reelName: c.reelName } : {}),
-          ...(c.transform ? { transform: c.transform } : {}),
-          ...(isNonIdentityCrop(c.crop) ? { crop: c.crop } : {}),
-          ...(hasClipKeyframes(c.keyframes) ? { keyframes: c.keyframes } : {}),
-          ...(hasAudioFade(c.audioFade) ? { audioFade: c.audioFade } : {}),
-          ...(c.text !== undefined ? { text: c.text } : {}),
+          reelName: c.reelName,
+          transform: c.transform,
+          crop: c.crop,
+          keyframes: c.keyframes,
+          audioFade: c.audioFade,
+          text: c.text,
         })),
       });
     }
   }
 
+  // Producers also declare empty lanes (e.g. an unfilled voiceover track).
+  for (const [id, t] of oldTracks) {
+    if (id && !t.uri && !oldExtraTracks.has(id)) manifestTracks.push({ ...t, id, kind: trackKind(t).kind });
+  }
   const manifest: UnifiedShotManifest = {
+    ...original,
     schema_version: "1.0",
     source_tool: sourceTool,
-    generated_at: new Date().toISOString(),
+    generated_at: typeof original.generated_at === "string" ? original.generated_at : new Date().toISOString(),
+    ...(typeof ir.metadata?.project_id === "string" ? { project_id: ir.metadata.project_id } : {}),
     title: ir.name,
     fps: fpsVal,
     aspect_ratio: aspectRatio,
     tracks: manifestTracks,
     shots,
     metadata: {
+      ...origMeta,
       cutbridge: {
+        ...cb,
         width: ir.width,
         height: ir.height,
         shotExtras,
         extraTracks: extraTracksMeta,
         markers: ir.markers.map((m) => ({
+          ...oldMarkers.get(m.id),
+          durationSec: m.duration ? toSeconds(m.duration) : undefined,
           id: m.id,
           name: m.name,
           note: m.note,
-          timeSec: round3(toSeconds(m.time)),
+          timeSec: toSeconds(m.time),
           color: m.color,
           origin: m.origin ?? "user",
         })),

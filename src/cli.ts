@@ -4,7 +4,7 @@
  * Commands:
  *   cutbridge inspect <input> [--to <fmt>] [--check-media] [--json]
  *   cutbridge convert <input> --to <fmt> -o <output> [--relink <dir>] [--tc-offset <tc>] [--no-markers] [--json]
- *   cutbridge conform <input> --fps <rate> [-o <out>] [--to <fmt>] [--drop-frame|--ndf] [--json]
+ *   cutbridge conform <input> --fps <rate> [-o <out>] [--to <fmt>] [--drop-frame|--ndf] [--strict] [--json]
  *   cutbridge ripple <input> --at <sec> --delta <+sec|-sec> [-o <out>] [--to <fmt>] [--spanning split|extend] [--json]
  *   cutbridge diff <old> <new> [--html <out.html>] [--json] [--no-color]
  *   cutbridge lint <input> [--check-media] [--max-cps 25] [--min-sub-dur 0.6] [--strict] [--json]
@@ -30,7 +30,7 @@ import {
   serializeSrt,
   serializeVtt,
 } from "./adapters/subtitles.js";
-import { conformTimeline, formatConformTerminal } from "./core/conform.js";
+import { ConformDriftError, conformTimeline, formatConformTerminal } from "./core/conform.js";
 import { diffTimelines, formatDiffTerminal, renderDiffHtml } from "./core/diff.js";
 import { auditConversionFidelity, type FidelityReport } from "./core/fidelity.js";
 import {
@@ -60,7 +60,7 @@ import {
 import { startMcpStdioServer } from "./mcp/server.js";
 import { startUiServer } from "./ui/server.js";
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 
 const HELP_TEXT = `
 cutbridge v${VERSION} — Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines
@@ -68,7 +68,7 @@ cutbridge v${VERSION} — Pandoc + git diff + Conform/Ripple + Pre-Delivery Lint
 Usage:
   cutbridge inspect <input> [options]                    Inspect tracks, clips, Reel Names & Fidelity Doctor
   cutbridge convert <input> --to <fmt> -o <out>          Convert bidirectionally between NLE timeline formats
-  cutbridge conform <input> --fps <rate> -o <out>        Exact rational frame-rate conform (zero A/V drift)
+  cutbridge conform <input> --fps <rate> -o <out>        Measure drift, refuse excessive shift with --strict
   cutbridge ripple <input> --at <s> --delta <±s> -o <o>  Frame-accurate ripple gap insert (+s) or delete (-s)
   cutbridge diff <old> <new> [options]                   Visual & terminal git diff across ANY two timelines
   cutbridge lint <input> [options]                       Pre-delivery NLE linter (flash gaps, overlaps, CPS, offline media)
@@ -415,7 +415,7 @@ export async function runCli(argv: string[]): Promise<number> {
         const fpsFlag = typeof flags.fps === "string" ? flags.fps : undefined;
         if (!input || !fpsFlag) {
           throw new Error(
-            "Usage: cutbridge conform <input> --fps <24|25|29.97|30|50|60|23.976|59.94|1001/24000s> [-o <out>] [--to <fmt>] [--drop-frame|--ndf] [--json]"
+            "Usage: cutbridge conform <input> --fps <24|25|29.97|30|50|60|23.976|59.94|1001/24000s> [-o <out>] [--to <fmt>] [--drop-frame|--ndf] [--strict] [--json]"
           );
         }
         const { ir: sourceIr } = readTimelineFile(input, {
@@ -429,6 +429,7 @@ export async function runCli(argv: string[]): Promise<number> {
         const conformed = conformTimeline(sourceIr, {
           targetFps: fpsFlag,
           dropFrame: dropFrameOverride,
+          strict: Boolean(flags.strict),
         });
 
         const outFlag = typeof flags.out === "string" ? flags.out : undefined;
@@ -1020,6 +1021,10 @@ export async function runCli(argv: string[]): Promise<number> {
         throw new Error(`Unknown command "${cmd}". Run \`cutbridge --help\` for usage.`);
     }
   } catch (err) {
+    if (err instanceof ConformDriftError && flags.json) {
+      process.stdout.write(`${JSON.stringify({ error: err.message, diagnostics: err.diagnostics, writtenFiles: [] })}\n`);
+      return 1;
+    }
     process.stderr.write(`Error: ${err instanceof Error ? err.message : String(err)}\n`);
     return 1;
   }

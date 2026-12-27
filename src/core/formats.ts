@@ -4,19 +4,9 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve } from "node:path";
-import {
-  type CapCutDraftBundle,
-  EncryptedCapCutDraftError,
-  isEncryptedCapCutContent,
-  parseCapCutDraft,
-  serializeCapCutDraft,
-} from "../adapters/capcut.js";
-import { parseEdl, serializeEdl } from "../adapters/edl.js";
-import { parseFcpxml, serializeFcpxml } from "../adapters/fcpxml.js";
-import { parseShotManifest, serializeShotManifest } from "../adapters/manifest.js";
-import { parseOtio, serializeOtio } from "../adapters/otio.js";
-import { parseSubtitles, serializeAss, serializeSrt, serializeVtt } from "../adapters/subtitles.js";
-import { parseXmeml, serializeXmeml } from "../adapters/xmeml.js";
+import { EncryptedCapCutDraftError, isEncryptedCapCutContent } from "../adapters/capcut.js";
+import { decodeTimeline, encodeTimeline, type SerializedOutput } from "./codecs.js";
+export type { SerializedOutput } from "./codecs.js";
 import {
   type FidelityReport,
   applyDowngradeMarkers,
@@ -177,39 +167,7 @@ export function parseTimelineString(
     ? normalizeFormat(opts.format)
     : detectFormat(content, opts?.filePath);
 
-  let ir: TimelineIR;
-  switch (format) {
-    case "capcut":
-      ir = parseCapCutDraft(content, {
-        metaInfo: opts?.metaInfo,
-        name: opts?.name,
-        fallbackName: opts?.fallbackName,
-        filePath: opts?.filePath,
-      });
-      break;
-    case "fcpxml":
-      ir = parseFcpxml(content, { name: opts?.name });
-      break;
-    case "xmeml":
-      ir = parseXmeml(content, { name: opts?.name });
-      break;
-    case "otio":
-      ir = parseOtio(content, { name: opts?.name });
-      break;
-    case "edl":
-      ir = parseEdl(content, { fps: opts?.fps, name: opts?.name });
-      break;
-    case "manifest":
-      ir = parseShotManifest(content, { name: opts?.name });
-      break;
-    case "srt":
-    case "vtt":
-    case "ass":
-      ir = parseSubtitles(content, format, { name: opts?.name, fps: opts?.fps });
-      break;
-  }
-
-  return normalizeTimelineIR(ensureTimelineReelNames(ir));
+  return normalizeTimelineIR(ensureTimelineReelNames(decodeTimeline(content, format, opts)));
 }
 
 /** Read and parse a timeline file OR CapCut/Jianying draft directory from disk. */
@@ -275,54 +233,13 @@ export function readTimelineFile(
   return { ir, resolvedFilePath: abs };
 }
 
-export interface SerializedOutput {
-  format: TimelineFormat;
-  /** Primary serialized file content (for CapCut, this is `draft_content.json`). */
-  content: string;
-  /** Optional CapCut bundle containing both `draft_content.json` and `draft_meta_info.json`. */
-  capcutBundle?: CapCutDraftBundle;
-  /** Suggested default file extension. */
-  defaultExtension: string;
-}
-
 /** Serialize canonical `TimelineIR` to any supported target format. */
 export function serializeTimeline(
   ir: TimelineIR,
   targetFormat: FormatAlias,
   opts?: { sourceTool?: string }
 ): SerializedOutput {
-  const fmt = normalizeFormat(targetFormat);
-  switch (fmt) {
-    case "capcut": {
-      const bundle = serializeCapCutDraft(ir);
-      return {
-        format: "capcut",
-        content: `${JSON.stringify(bundle.draftContent, null, 2)}\n`,
-        capcutBundle: bundle,
-        defaultExtension: ".json",
-      };
-    }
-    case "fcpxml":
-      return { format: "fcpxml", content: serializeFcpxml(ir), defaultExtension: ".fcpxml" };
-    case "xmeml":
-      return { format: "xmeml", content: serializeXmeml(ir), defaultExtension: ".xml" };
-    case "otio":
-      return { format: "otio", content: serializeOtio(ir), defaultExtension: ".otio" };
-    case "edl":
-      return { format: "edl", content: serializeEdl(ir), defaultExtension: ".edl" };
-    case "manifest":
-      return {
-        format: "manifest",
-        content: serializeShotManifest(ir, { sourceTool: opts?.sourceTool }),
-        defaultExtension: ".json",
-      };
-    case "srt":
-      return { format: "srt", content: serializeSrt(ir), defaultExtension: ".srt" };
-    case "vtt":
-      return { format: "vtt", content: serializeVtt(ir), defaultExtension: ".vtt" };
-    case "ass":
-      return { format: "ass", content: serializeAss(ir), defaultExtension: ".ass" };
-  }
+  return encodeTimeline(ir, normalizeFormat(targetFormat), opts);
 }
 
 export interface ConvertOptions {
@@ -342,7 +259,7 @@ export interface ConvertResult {
   relink?: RelinkResult;
 }
 
-/** End-to-end pure conversion: optional relink → optional TC offset → Fidelity audit → downgrade markers → serialize. */
+/** End-to-end pure conversion: optional relink → optional TC offset → serialize → read-back audit → optional review markers. */
 export function convertTimeline(sourceIr: TimelineIR, opts: ConvertOptions): ConvertResult {
   const targetFormat = normalizeFormat(opts.to);
   let working = sourceIr;
@@ -357,15 +274,27 @@ export function convertTimeline(sourceIr: TimelineIR, opts: ConvertOptions): Con
     working = applyTimecodeOffset(working, opts.tcOffset, opts.tcOffsetTarget ?? "source");
   }
 
-  const report = auditConversionFidelity(working, targetFormat, {
+  let output = serializeTimeline(working, targetFormat, { sourceTool: opts.sourceTool });
+  let report = auditConversionFidelity(working, targetFormat, {
+    serialized: output.content,
+    injectDowngradeMarkers: opts.injectDowngradeMarkers,
     checkMediaExists: opts.checkMediaExists ?? Boolean(opts.relinkDir),
   });
 
-  if (opts.injectDowngradeMarkers !== false) {
+  if (report.generatedMarkers.length) {
     working = applyDowngradeMarkers(working, report);
+    output = serializeTimeline(working, targetFormat, { sourceTool: opts.sourceTool });
+    // Audit the final bytes too. A review marker can itself be moved, recolored
+    // or dropped by the destination format.
+    const generated = report.generatedMarkers;
+    report = auditConversionFidelity(working, targetFormat, {
+      serialized: output.content,
+      injectDowngradeMarkers: false,
+      checkMediaExists: opts.checkMediaExists ?? Boolean(opts.relinkDir),
+    });
+    report.generatedMarkers = generated;
+    report.summary.downgradedMarkersCount = generated.length;
   }
-
-  const output = serializeTimeline(working, targetFormat, { sourceTool: opts.sourceTool });
   return { ir: working, report, output, relink };
 }
 

@@ -23,6 +23,7 @@ import {
   type ClipKeyframes,
   type ClipTransform,
   type KeyframeChannel,
+  type ImportWarning,
   type MediaAsset,
   type ProprietaryEffect,
   type TimelineClip,
@@ -59,7 +60,7 @@ export class EncryptedCapCutDraftError extends Error {
       "CapCut / Jianying 6.x+ encrypts draft_content.json on disk in newer builds.",
       "1. Check the same draft folder for plaintext fallback files: `template.json`, `draft_content.json.bak`, or `draft_info.json`.",
       "2. Or open the draft in CapCut/Jianying 5.9 (or export an SRT / copy via plaintext draft template) and pass that folder to `cutbridge convert`.",
-      "3. Note: CutBridge ALWAYS writes plaintext CapCut/Jianying 5.9-compatible drafts that CapCut 6/7+ can still open directly!",
+      "3. Note: CutBridge writes plaintext drafts. Check import support in your installed editor before delivery.",
     ];
     super(
       `Encrypted CapCut/Jianying draft detected${target}: draft_content.json is not valid plaintext JSON.\n${guidance.join("\n")}`
@@ -248,7 +249,7 @@ function serializeCapCutKeyframes(kf: ClipKeyframes | undefined, newId: () => st
         id: hexId(newId),
         time_offset: Math.max(0, toMicroseconds(pt.offset)),
         values: [channel === "volumeDb" ? dbToGain(pt.value) : pt.value],
-        curveType: pt.interpolation === "bezier" ? "Bezier" : pt.interpolation === "ease" ? "Ease" : "Line",
+        curveType: pt.interpolation === "bezier" ? "Bezier" : pt.interpolation === "ease" ? "Ease" : pt.interpolation === "hold" ? "Hold" : "Line",
         graphID: "",
         left_control: { x: 0, y: 0 },
         right_control: { x: 0, y: 0 },
@@ -256,6 +257,25 @@ function serializeCapCutKeyframes(kf: ClipKeyframes | undefined, newId: () => st
     });
   }
   return out;
+}
+
+function mergeKeyframes(next: NativeObject, original?: NativeObject): NativeObject {
+  if (!original) return next;
+  const points = new Map(records(original.keyframe_list).map((pt) => [pt.time_offset, pt]));
+  return {
+    ...original,
+    keyframe_list: records(next.keyframe_list).map((pt) => {
+      const previous = points.get(pt.time_offset);
+      if (!previous) return pt;
+      const originalType = str(previous.curveType).toLowerCase();
+      const sameCurve = originalType.includes(str(pt.curveType).toLowerCase());
+      return {
+        ...previous,
+        curveType: sameCurve ? previous.curveType : pt.curveType,
+        values: [asArray(pt.values)[0], ...asArray(previous.values).slice(1)],
+      };
+    }),
+  };
 }
 
 function parseCapCutCrop(rawCrop: unknown): ClipCrop | undefined {
@@ -282,6 +302,32 @@ function parseTimerange(raw: unknown): { startUs: number; durationUs: number } |
   if (durationUs <= 0) return null;
   return { startUs, durationUs };
 }
+
+type NativeObject = Record<string, unknown>;
+
+function records(value: unknown): NativeObject[] {
+  return asArray(value).map(asRecord).filter((rec) => rec !== null);
+}
+
+function byId(value: unknown) {
+  return new Map(records(value).map((rec) => [str(rec.id), rec]));
+}
+
+const proprietaryBuckets: Array<{
+  key: string;
+  category: ProprietaryEffect["category"];
+}> = [
+  { key: "video_effects", category: "effect" },
+  { key: "effects", category: "filter" },
+  { key: "stickers", category: "sticker" },
+  { key: "material_animations", category: "animation" },
+  { key: "audio_effects", category: "audio_effect" },
+  { key: "text_templates", category: "text_template" },
+  { key: "hsl", category: "color" },
+  { key: "filters", category: "filter" },
+  { key: "plugin_effects", category: "effect" },
+  { key: "color_curves", category: "color" },
+];
 
 /** Parse a CapCut / Jianying `draft_content.json` string or object into canonical `TimelineIR`. */
 export function parseCapCutDraft(
@@ -343,6 +389,7 @@ export function parseCapCutDraft(
   const videoMatMap = new Map<string, Record<string, unknown>>();
   const audioMatMap = new Map<string, Record<string, unknown>>();
   const textMatMap = new Map<string, Record<string, unknown>>();
+  const importWarnings: ImportWarning[] = [];
   const speedMatMap = new Map<string, number>();
   const transitionMatMap = new Map<string, { name: string; durationUs: number }>();
   const audioFadeMatMap = new Map<string, AudioFade>();
@@ -433,6 +480,10 @@ export function parseCapCutDraft(
     const id = str(m.id);
     const speed = num(m.speed, 1);
     if (id && speed > 0) speedMatMap.set(id, speed);
+    if (m.curve_speed) importWarnings.push({
+      category: "speed", feature: "CapCut speed curve", preservedIn: "capcut",
+      message: `Speed material ${id} contains curve_speed. Other formats receive a constant speed.`,
+    });
   }
 
   for (const item of asArray(materials.transitions)) {
@@ -448,19 +499,6 @@ export function parseCapCutDraft(
   }
 
   // Index proprietary CapCut materials (video_effects, effects, stickers, animations, audio_effects, text_templates)
-  const proprietaryBuckets: Array<{
-    key: string;
-    category: ProprietaryEffect["category"];
-  }> = [
-    { key: "video_effects", category: "effect" },
-    { key: "effects", category: "filter" },
-    { key: "stickers", category: "sticker" },
-    { key: "material_animations", category: "animation" },
-    { key: "audio_effects", category: "audio_effect" },
-    { key: "text_templates", category: "text_template" },
-    { key: "hsl", category: "color" },
-  ];
-
   for (const bucket of proprietaryBuckets) {
     for (const item of asArray(materials[bucket.key])) {
       const m = asRecord(item);
@@ -478,7 +516,8 @@ export function parseCapCutDraft(
         name,
         category: bucket.category,
         sourceFormat: "capcut",
-        ...(m.value !== undefined ? { params: { value: m.value } } : {}),
+        params: { ...m },
+        capcutBucket: bucket.key,
       });
     }
   }
@@ -491,11 +530,21 @@ export function parseCapCutDraft(
     ...asArray(materials.time_marks),
     ...asArray(root.time_marks),
   ];
+  // Older drafts mirrored the very same records at both levels. Prefer the
+  // material entry, while retaining distinct IDs even at the same instant.
+  const seenMarks = new Set<string>();
+  const materialMarks = new Set<string>();
   for (let i = 0; i < rawTimeMarks.length; i++) {
     const tm = asRecord(rawTimeMarks[i]);
     if (!tm) continue;
     const timeUs = num(tm.time, num(tm.start, -1));
     if (timeUs < 0) continue;
+    const key = JSON.stringify([timeUs, tm.title ?? tm.name, tm.note ?? tm.content, tm.duration, tm.color]);
+    const id = str(tm.id);
+    const mirror = i >= asArray(materials.time_marks).length;
+    if (id ? seenMarks.has(id) : mirror && materialMarks.has(key)) continue;
+    if (id) seenMarks.add(id);
+    if (!mirror) materialMarks.add(key);
     const validColors = new Set([
       "blue",
       "cyan",
@@ -509,12 +558,13 @@ export function parseCapCutDraft(
     const colorRaw = str(tm.color, "blue").toLowerCase();
     const color = (validColors.has(colorRaw) ? colorRaw : "blue") as TimelineMarker["color"];
     markers.push({
-      id: str(tm.id, `m-${i + 1}`),
+      id: id || `m-${i + 1}`,
       name: str(tm.title) || str(tm.name, `Marker ${i + 1}`),
       note: str(tm.note) || str(tm.content, ""),
       time: fromMicroseconds(timeUs),
+      ...(typeof tm.duration === "number" ? { duration: fromMicroseconds(tm.duration) } : {}),
       color,
-      origin: str(tm.origin) === "cutbridge-downgrade" ? "cutbridge-downgrade" : "user",
+      origin: tm.origin === "cutbridge-downgrade" || tm.origin === "relink" ? tm.origin : "user",
     });
   }
 
@@ -554,12 +604,29 @@ export function parseCapCutDraft(
         pendingTrackEffects.push({
           startUs: tr.startUs,
           endUs: tr.startUs + tr.durationUs,
-          effect: eff,
+          effect: { ...eff, capcutPlacement: {
+            trackId: tId, segmentId: str(seg.id), startUs: tr.startUs, durationUs: tr.durationUs,
+          } },
         });
       }
       continue;
     }
 
+    if (!["video", "audio", "text"].includes(tType) && segments.length) {
+      importWarnings.push({ category: "tracks", feature: "Opaque CapCut track", preservedIn: "capcut",
+        message: `Track ${tId} (${tType}) has ${segments.length} segment(s) without an editable mapping.` });
+    }
+    for (const seg of records(segments)) {
+      for (const channel of records(seg.common_keyframes)) {
+        const property = str(channel.property_type);
+        const hasControls = records(channel.keyframe_list).some((pt) =>
+          [pt.left_control, pt.right_control].some((ctrl) => num(asRecord(ctrl)?.x) || num(asRecord(ctrl)?.y)));
+        if (!Object.hasOwn(CAPCUT_KF_TYPE_TO_CHANNEL, property) || hasControls) {
+          importWarnings.push({ category: "keyframes", feature: "CapCut keyframe data", preservedIn: "capcut",
+            clipId: str(seg.id), message: `${seg.id} ${property}: ${hasControls ? "curve handles" : "unknown channel"} require the original draft.` });
+        }
+      }
+    }
     if (tType === "video") {
       const clips: TimelineClip[] = [];
       for (const rawSeg of segments) {
@@ -754,6 +821,7 @@ export function parseCapCutDraft(
           opacity: clipObj ? Math.max(0, Math.min(1, num(clipObj.alpha, 1))) : 1,
           enabled: seg.visible !== false,
           text: extracted.text,
+          keyframes: parseCapCutKeyframes(seg.common_keyframes),
           textStyle: {
             ...(extracted.fontSize !== undefined ? { fontSize: extracted.fontSize } : {}),
             ...(extracted.color ? { color: extracted.color } : {}),
@@ -793,7 +861,9 @@ export function parseCapCutDraft(
         }
       }
     }
-    if (!attached) {
+    if (!attached && !markers.some((m) => m.id === `eff-marker-${item.effect.id}`)) {
+      importWarnings.push({ category: "effects", feature: "Unattached CapCut effect", preservedIn: "capcut",
+        message: `Standalone ${item.effect.name} has no overlapping primary clip and is represented by a marker.` });
       // Preserve unattached track-level effect as a marker so Fidelity Doctor still sees it
       markers.push({
         id: `eff-marker-${item.effect.id}`,
@@ -812,6 +882,7 @@ export function parseCapCutDraft(
     id: str(root.id, str(meta?.draft_id, randomUUID().toUpperCase())),
     name: draftName,
     sourceFormat: "capcut",
+    importWarnings,
     fps,
     width,
     height,
@@ -822,6 +893,8 @@ export function parseCapCutDraft(
     metadata: {
       ...(opts?.filePath ? { originalFilePath: opts.filePath } : {}),
       capcutVersion: str(root.new_version, "110.0.0"),
+      // Native fields stay local to this draft; other writers project only known IR fields.
+      capcutDraft: root,
     },
   };
 }
@@ -850,6 +923,43 @@ export function serializeCapCutDraft(
   opts?: { idGen?: () => string }
 ): CapCutDraftBundle {
   const newId = opts?.idGen ?? (() => randomUUID());
+  const original = asRecord(ir.metadata?.capcutDraft);
+  const oldMaterials = asRecord(original?.materials);
+  const oldTracks = byId(original?.tracks);
+  const oldSegments = byId(records(original?.tracks).flatMap((t) => records(t.segments)));
+  const oldVideos = byId(oldMaterials?.videos);
+  const oldAudios = byId(oldMaterials?.audios);
+  const oldTexts = byId(oldMaterials?.texts);
+  const oldMarks = byId([...records(original?.time_marks), ...records(oldMaterials?.time_marks)]);
+  const oldSpeeds = byId(oldMaterials?.speeds);
+  const oldTransitions = byId(oldMaterials?.transitions);
+  const oldFades = byId(oldMaterials?.audio_fades);
+  const fxBuckets = new Map(proprietaryBuckets.map(({ key }) => [key, byId(oldMaterials?.[key])]));
+  const originalFxIds = new Set([...fxBuckets.values()].flatMap((m) => [...m.keys()]));
+  const retainedPlacements = new Set<string>();
+
+  function refs(clip: TimelineClip) {
+    return asArray(oldSegments.get(clip.id)?.extra_material_refs).map((id) => str(id));
+  }
+
+  function effectRefs(clip: TimelineClip): string[] {
+    const preserved = refs(clip).filter((id) => !oldSpeeds.has(id) && !oldTransitions.has(id) &&
+      !oldFades.has(id) && !originalFxIds.has(id));
+    for (const effect of clip.effects ?? []) {
+      if (effect.sourceFormat !== "capcut") continue;
+      const bucket = fxBuckets.get(effect.capcutBucket ?? "");
+      if (bucket && effect.params) {
+        const params = { ...effect.params, id: effect.id };
+        bucket.set(effect.id, typeof effect.params.name === "string" ? { ...params, name: effect.name } : params);
+      }
+      if (effect.capcutPlacement && oldSegments.has(effect.capcutPlacement.segmentId)) {
+        retainedPlacements.add(effect.capcutPlacement.segmentId);
+      } else if (bucket?.has(effect.id)) {
+        preserved.push(effect.id);
+      }
+    }
+    return preserved;
+  }
   const totalDurUs = toMicroseconds(computeTimelineDuration(ir));
   const fpsNum = Math.round(frameRateToNumber(ir.fps) * 1000) / 1000;
 
@@ -860,8 +970,20 @@ export function serializeCapCutDraft(
   const speedMaterials: Record<string, unknown>[] = [];
   const transitionMaterials: Record<string, unknown>[] = [];
 
-  function registerAudioFade(fade?: AudioFade): string | null {
+  function registerSpeed(clip: TimelineClip, speed: number): string {
+    const old = refs(clip).map((id) => oldSpeeds.get(id)).find(Boolean);
+    if (old && num(old.speed, 1) === speed) return str(old.id);
+    const id = hexId(newId);
+    speedMaterials.push({ curve_speed: null, id, mode: 0, speed, type: "speed" });
+    return id;
+  }
+
+  function registerAudioFade(clip: TimelineClip): string | null {
+    const fade = clip.audioFade;
     if (!hasAudioFade(fade) || !fade) return null;
+    const old = refs(clip).map((id) => oldFades.get(id)).find(Boolean);
+    if (old && num(old.fade_in_duration) === (fade.fadeIn ? toMicroseconds(fade.fadeIn) : 0) &&
+        num(old.fade_out_duration) === (fade.fadeOut ? toMicroseconds(fade.fadeOut) : 0)) return str(old.id);
     const fadeId = hexId(newId);
     audioFadeMaterials.push({
       id: fadeId,
@@ -896,12 +1018,13 @@ export function serializeCapCutDraft(
     if (clip.assetId && assetMatIdMap.has(clip.assetId)) {
       return assetMatIdMap.get(clip.assetId)!;
     }
-    const key = clip.sourcePath || clip.name;
+    const key = clip.assetId || clip.sourcePath || clip.name;
     if (pathMatIdMap.has(`v:${key}`)) {
       return pathMatIdMap.get(`v:${key}`)!;
     }
     const asset = ir.assets.find((a) => a.id === clip.assetId);
-    const matId = hexId(newId);
+    const old = oldVideos.get(clip.assetId ?? "");
+    const matId = old ? str(old.id) : hexId(newId);
     const minDurUs = Math.max(
       toMicroseconds(clip.sourceOut),
       asset ? toMicroseconds(asset.duration) : 0,
@@ -915,13 +1038,14 @@ export function serializeCapCutDraft(
       crop: buildCapCutCrop(clip.crop),
       crop_ratio: "free",
       crop_scale: 1.0,
+      ...old,
       duration: minDurUs,
       height: asset?.height ?? ir.height,
       id: matId,
-      local_material_id: "",
-      material_id: matId,
+      local_material_id: old?.local_material_id ?? "",
+      material_id: old?.material_id ?? matId,
       material_name: asset?.name ?? clip.name,
-      media_path: "",
+      media_path: old?.media_path ? clip.sourcePath ?? asset?.path : "",
       path: clip.sourcePath ?? asset?.path ?? "",
       reel_name: clip.reelName ?? asset?.reelName ?? synthesizeReelName(clip.sourcePath || clip.name),
       type: asset?.mediaType === "image" ? "photo" : "video",
@@ -936,12 +1060,13 @@ export function serializeCapCutDraft(
     if (clip.assetId && assetMatIdMap.has(clip.assetId)) {
       return assetMatIdMap.get(clip.assetId)!;
     }
-    const key = clip.sourcePath || clip.name;
+    const key = clip.assetId || clip.sourcePath || clip.name;
     if (pathMatIdMap.has(`a:${key}`)) {
       return pathMatIdMap.get(`a:${key}`)!;
     }
     const asset = ir.assets.find((a) => a.id === clip.assetId);
-    const matId = hexId(newId);
+    const old = oldAudios.get(clip.assetId ?? "");
+    const matId = old ? str(old.id) : hexId(newId);
     const minDurUs = Math.max(
       toMicroseconds(clip.sourceOut),
       asset ? toMicroseconds(asset.duration) : 0,
@@ -952,13 +1077,14 @@ export function serializeCapCutDraft(
       category_id: "",
       category_name: "local",
       check_flag: 1,
+      ...old,
       duration: minDurUs,
       id: matId,
-      local_material_id: "",
-      music_id: "",
+      local_material_id: old?.local_material_id ?? "",
+      music_id: old?.music_id ?? "",
       name: asset?.name ?? clip.name,
       path: clip.sourcePath ?? asset?.path ?? "",
-      type: "extract_music",
+      type: old?.type ?? "extract_music",
     });
     if (clip.assetId) assetMatIdMap.set(clip.assetId, matId);
     pathMatIdMap.set(`a:${key}`, matId);
@@ -973,29 +1099,24 @@ export function serializeCapCutDraft(
       const segs: Record<string, unknown>[] = [];
       for (const clip of track.clips) {
         const matId = ensureVideoMaterial(clip);
-        const speedId = hexId(newId);
         const speed = clip.speed > 0 ? clip.speed : 1.0;
-        speedMaterials.push({
-          curve_speed: null,
-          id: speedId,
-          mode: 0,
-          speed,
-          type: "speed",
-        });
+        const speedId = registerSpeed(clip, speed);
 
-        const extraRefs = [speedId];
+        const extraRefs = [speedId, ...effectRefs(clip)];
         if (clip.transitionOut) {
-          const transId = hexId(newId);
-          transitionMaterials.push({
+          const old = refs(clip).map((id) => oldTransitions.get(id)).find(Boolean);
+          const unchanged = old && old.name === clip.transitionOut.type && old.duration === toMicroseconds(clip.transitionOut.duration);
+          const transId = unchanged ? str(old.id) : hexId(newId);
+          if (!unchanged) transitionMaterials.push({
             id: transId,
             name: clip.transitionOut.type,
-            duration: Math.max(100_000, toMicroseconds(clip.transitionOut.duration)),
+            duration: Math.max(1, toMicroseconds(clip.transitionOut.duration)),
             type: "transition",
             is_overlap: true,
           });
           extraRefs.push(transId);
         }
-        const fadeId = registerAudioFade(clip.audioFade);
+        const fadeId = registerAudioFade(clip);
         if (fadeId) extraRefs.push(fadeId);
 
         const tStart = toMicroseconds(clip.timelineIn);
@@ -1027,7 +1148,7 @@ export function serializeCapCutDraft(
           track_attribute: track.muted ? 1 : 0,
           track_render_index: renderIndex,
           visible: clip.enabled,
-          id: hexId(newId),
+          id: oldSegments.has(clip.id) ? clip.id : hexId(newId),
           material_id: matId,
           target_timerange: { start: tStart, duration: tDur },
           source_timerange: { start: sStart, duration: sDur },
@@ -1057,7 +1178,7 @@ export function serializeCapCutDraft(
       outTracks.push({
         attribute: track.muted ? 1 : 0,
         flag: 0,
-        id: hexId(newId),
+        id: oldTracks.has(track.id) ? track.id : hexId(newId),
         is_default_name: track.index === 0,
         name: track.name,
         segments: segs,
@@ -1071,15 +1192,8 @@ export function serializeCapCutDraft(
       const segs: Record<string, unknown>[] = [];
       for (const clip of track.clips) {
         const matId = ensureAudioMaterial(clip);
-        const speedId = hexId(newId);
         const speed = clip.speed > 0 ? clip.speed : 1.0;
-        speedMaterials.push({
-          curve_speed: null,
-          id: speedId,
-          mode: 0,
-          speed,
-          type: "speed",
-        });
+        const speedId = registerSpeed(clip, speed);
 
         const tStart = toMicroseconds(clip.timelineIn);
         const tDur = Math.max(1, toMicroseconds(clip.timelineOut) - tStart);
@@ -1092,12 +1206,12 @@ export function serializeCapCutDraft(
           am.duration = sStart + sDur;
         }
 
-        const audioExtraRefs = [speedId];
-        const aFadeId = registerAudioFade(clip.audioFade);
+        const audioExtraRefs = [speedId, ...effectRefs(clip)];
+        const aFadeId = registerAudioFade(clip);
         if (aFadeId) audioExtraRefs.push(aFadeId);
 
         segs.push({
-          id: hexId(newId),
+          id: oldSegments.has(clip.id) ? clip.id : hexId(newId),
           material_id: matId,
           target_timerange: { start: tStart, duration: tDur },
           source_timerange: { start: sStart, duration: sDur },
@@ -1115,7 +1229,7 @@ export function serializeCapCutDraft(
       outTracks.push({
         attribute: track.muted ? 1 : 0,
         flag: 0,
-        id: hexId(newId),
+        id: oldTracks.has(track.id) ? track.id : hexId(newId),
         is_default_name: false,
         name: track.name,
         segments: segs,
@@ -1129,12 +1243,16 @@ export function serializeCapCutDraft(
       for (const clip of track.clips) {
         const text = (clip.text ?? "").trim();
         if (!text) continue;
-        const matId = hexId(newId);
+        const oldText = oldTexts.get(str(oldSegments.get(clip.id)?.material_id));
+        const matId = oldText && !textMaterials.some((m) => m.id === oldText.id) ? str(oldText.id) : hexId(newId);
+        const parsed = extractCapCutText(oldText?.content);
+        const unchanged = oldText && parsed.text === text && parsed.fontSize === clip.textStyle?.fontSize &&
+          parsed.color === clip.textStyle?.color && parsed.bold === clip.textStyle?.bold;
         const rgb = parseHexToRgbFloat(clip.textStyle?.color);
         textMaterials.push({
           id: matId,
           type: "text",
-          content: JSON.stringify({
+          content: unchanged ? oldText.content : JSON.stringify({
             text,
             styles: [
               {
@@ -1161,18 +1279,20 @@ export function serializeCapCutDraft(
           line_feed: 1,
           line_max_width: 0.9,
           force_apply_line_max_width: false,
-          global_alpha: clip.opacity,
           check_flag: 7,
+          ...(unchanged ? { ...oldText, id: matId } : {}),
+          global_alpha: clip.opacity,
         });
 
         const tStart = toMicroseconds(clip.timelineIn);
         const tDur = Math.max(1, toMicroseconds(clip.timelineOut) - tStart);
         segs.push({
-          id: hexId(newId),
+          id: oldSegments.has(clip.id) ? clip.id : hexId(newId),
           material_id: matId,
           target_timerange: { start: tStart, duration: tDur },
           visible: clip.enabled,
-          extra_material_refs: [],
+          extra_material_refs: effectRefs(clip),
+          common_keyframes: serializeCapCutKeyframes(clip.keyframes, newId),
           render_index: 100 + renderIndex,
           clip: {
             alpha: clip.opacity,
@@ -1188,7 +1308,7 @@ export function serializeCapCutDraft(
         outTracks.push({
           attribute: 0,
           flag: 0,
-          id: hexId(newId),
+          id: oldTracks.has(track.id) ? track.id : hexId(newId),
           is_default_name: false,
           name: track.name || "Caption",
           segments: segs,
@@ -1198,7 +1318,49 @@ export function serializeCapCutDraft(
     }
   }
 
+  // Update known fields on their original owners. Opaque flags, rich curve
+  // controls, masks and material references have no equivalent in the flat IR.
+  for (const track of outTracks) {
+    const prev = oldTracks.get(str(track.id));
+    if (prev) Object.assign(track, { ...prev, ...track });
+    for (const seg of records(track.segments)) {
+      const old = oldSegments.get(str(seg.id));
+      if (!old) continue;
+      const updated = { ...seg, ...old };
+      for (const k of ["target_timerange", "source_timerange", "speed", "volume", "visible", "material_id"]) {
+        if (k in seg) updated[k] = seg[k];
+      }
+      if (seg.clip) updated.clip = { ...asRecord(old.clip), ...asRecord(seg.clip) };
+      const oldKeys = records(old.common_keyframes);
+      const newKeys = records(seg.common_keyframes);
+      updated.common_keyframes = [
+        ...oldKeys.filter((k) => !Object.hasOwn(CAPCUT_KF_TYPE_TO_CHANNEL, str(k.property_type))),
+        ...newKeys.map((k) => mergeKeyframes(k, oldKeys.find((o) => o.property_type === k.property_type))),
+      ];
+      const remaining = [...asArray(seg.extra_material_refs)];
+      const ordered = asArray(old.extra_material_refs).filter((id) => {
+        const index = remaining.indexOf(id);
+        if (index < 0) return false;
+        remaining.splice(index, 1);
+        return true;
+      });
+      updated.extra_material_refs = [...ordered, ...remaining];
+      Object.assign(seg, updated);
+    }
+  }
+  for (const track of oldTracks.values()) {
+    if (["video", "audio", "text"].includes(str(track.type))) continue;
+    if (!["effect", "filter", "sticker"].includes(str(track.type))) {
+      outTracks.push(track);
+      continue;
+    }
+    const segments = records(track.segments).filter((seg) => retainedPlacements.has(str(seg.id)) ||
+      ir.markers.some((m) => m.id === `eff-marker-${seg.material_id}`));
+    if (segments.length) outTracks.push({ ...track, segments });
+  }
   const timeMarks = ir.markers.map((m) => ({
+    ...oldMarks.get(m.id),
+    duration: m.duration ? toMicroseconds(m.duration) : undefined,
     id: m.id,
     title: m.name,
     note: m.note,
@@ -1207,13 +1369,8 @@ export function serializeCapCutDraft(
     origin: m.origin ?? "user",
   }));
 
-  const draftId = newId().toUpperCase();
+  const draftId = original ? ir.id : newId().toUpperCase();
   const draftContent: Record<string, unknown> = {
-    canvas_config: {
-      height: ir.height,
-      ratio: "original",
-      width: ir.width,
-    },
     color_space: 0,
     config: {
       adjust_max_index: 1,
@@ -1243,12 +1400,9 @@ export function serializeCapCutDraft(
     },
     cover: null,
     create_time: 0,
-    duration: totalDurUs,
     extra_info: null,
-    fps: fpsNum,
     free_render_index_mode_on: false,
     group_container: null,
-    id: draftId,
     keyframe_graph_list: [],
     keyframes: {
       adjusts: [],
@@ -1272,13 +1426,25 @@ export function serializeCapCutDraft(
       app_version: "5.9.0",
       os: "mac",
     },
+    mutable_config: null,
+    new_version: "110.0.0",
+    relationships: [],
+    render_index_track_mode_on: false,
+    retouch_cover: null,
+    source: "default",
+    static_cover_image_path: "",
+    update_time: 0,
+    version: 360000,
+    ...original,
+    canvas_config: { ratio: "original", ...asRecord(original?.canvas_config), width: ir.width, height: ir.height },
+    duration: totalDurUs,
+    fps: fpsNum,
+    id: draftId,
     materials: {
       ai_translates: [],
       audio_balances: [],
       audio_effects: [],
-      audio_fades: audioFadeMaterials,
       audio_track_indexes: [],
-      audios: audioMaterials,
       beats: [],
       canvases: [],
       chromas: [],
@@ -1306,31 +1472,26 @@ export function serializeCapCutDraft(
       smart_crops: [],
       smart_relights: [],
       sound_channel_mappings: [],
-      speeds: speedMaterials,
       stickers: [],
       tail_leaders: [],
       text_templates: [],
-      texts: textMaterials,
-      time_marks: timeMarks,
-      transitions: transitionMaterials,
       video_effects: [],
       video_trackings: [],
-      videos: videoMaterials,
       vocal_beautifys: [],
       vocal_separations: [],
+      ...oldMaterials,
+      ...Object.fromEntries([...fxBuckets].map(([key, bucket]) => [key, [...bucket.values()]])),
+      audio_fades: [...oldFades.values(), ...audioFadeMaterials],
+      audios: audioMaterials,
+      speeds: [...oldSpeeds.values(), ...speedMaterials],
+      texts: textMaterials,
+      time_marks: timeMarks,
+      transitions: [...oldTransitions.values(), ...transitionMaterials],
+      videos: videoMaterials,
     },
-    mutable_config: null,
     name: ir.name,
-    new_version: "110.0.0",
-    relationships: [],
-    render_index_track_mode_on: false,
-    retouch_cover: null,
-    source: "default",
-    static_cover_image_path: "",
-    time_marks: timeMarks.length > 0 ? timeMarks : null,
+    time_marks: null,
     tracks: outTracks,
-    update_time: 0,
-    version: 360000,
   };
 
   const draftMetaInfo: Record<string, unknown> = {

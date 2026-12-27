@@ -47,7 +47,7 @@ import { scanLocalDrafts } from "../core/scanner.js";
 import { type ReframeMode, concatTimelines, transformTimeline } from "../core/transform.js";
 
 export const MCP_PROTOCOL_VERSION = "2024-11-05";
-export const MCP_SERVER_VERSION = "0.3.0";
+export const MCP_SERVER_VERSION = "0.4.0";
 
 export interface JsonRpcRequest {
   jsonrpc?: string;
@@ -380,7 +380,7 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "conform_timeline",
     description:
-      "Conform any NLE timeline's frame rate (23.976, 24, 25, 29.97, 30, 50, 59.94, 60, or rational FCPXML durations like '1001/24000s', '1001/30000s', '1001/60000s') with exact frame-grid quantization across clips, keyframes, transitions, markers, subtitles, and assets — guaranteeing zero A/V drift and returning structured drift diagnostics.",
+      "Conform any NLE timeline's frame rate (23.976, 24, 25, 29.97, 30, 50, 59.94, 60, or rational FCPXML durations like '1001/24000s', '1001/30000s', '1001/60000s') with exact frame-grid quantization across clips, keyframes, transitions, markers and subtitles. Reports boundary shifts and drift between originally aligned events.",
     inputSchema: {
       type: "object",
       required: ["targetFps"],
@@ -400,6 +400,10 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
         targetFps: {
           type: "string",
           description: "Target frame rate (e.g. '24', '25', '29.97', '30', '50', '60', '23.976', '59.94', '1001/24000s').",
+        },
+        strict: {
+          type: "boolean",
+          description: "Refuse output for shifts over half a target frame or lost sync.",
         },
         dropFrame: {
           type: "boolean",
@@ -820,7 +824,7 @@ export async function executeCutBridgeTool(
             })();
 
       const dropFrame = typeof args.dropFrame === "boolean" ? args.dropFrame : undefined;
-      const conformed = conformTimeline(sourceIr, { targetFps: rawTargetFps, dropFrame });
+      const conformed = conformTimeline(sourceIr, { targetFps: rawTargetFps, dropFrame, strict: args.strict === true });
 
       const outPath = typeof args.outputPath === "string" && args.outputPath.trim() ? args.outputPath : undefined;
       const targetFormat = normalizeFormat(

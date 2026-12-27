@@ -11,9 +11,11 @@
  *   basic motion transform (`basic` motion filter), and sequence `<marker>` elements.
  */
 import { basename } from "node:path";
+import { vectorKeyframes } from "../core/keyframes.js";
 import {
   type AudioFade,
   type ClipCrop,
+  type ImportWarning,
   type ClipKeyframe,
   type ClipKeyframes,
   type ClipTransform,
@@ -330,6 +332,43 @@ export function parseXmeml(xmlSource: string, opts?: { name?: string }): Timelin
   const tracks: TimelineTrack[] = [];
   const markers: TimelineMarker[] = [];
 
+  const importWarnings: ImportWarning[] = [];
+  function inspectItem(item: XmlElement) {
+    const id = item.attrs.id ?? childText(item, "name") ?? "clipitem";
+    function warn(category: ImportWarning["category"], feature: string, message: string) {
+      importWarnings.push({ category, feature, clipId: id, message: `${id}: ${message}`,
+        severity: category === "cuts" ? "red" : "yellow" });
+    }
+    if (findChild(item, "sequence")) warn("cuts", "Nested sequence omitted", "Flatten the sequence before conversion.");
+    if (findChild(item, "link")) warn("tracks", "Clip links omitted", "Linked edits will be independent.");
+    const sourceTrack = childText(findChild(item, "sourcetrack"), "trackindex");
+    if (sourceTrack && sourceTrack !== "1") warn("audio", "Source channel routing changed", `Source track ${sourceTrack} is not mapped.`);
+    const audio = findChild(findChild(findChild(item, "file"), "media"), "audio");
+    const channels = Number(childText(audio, "channelcount"));
+    if (channels > 2) warn("audio", "Multichannel source", `${channels} channels are projected to stereo.`);
+    for (const m of findChildren(item, "marker")) warn("markers", "Clip marker omitted", childText(m, "name") ?? "unnamed marker");
+    for (const filter of findChildren(item, "filter")) {
+      const effect = findChild(filter, "effect");
+      const name = childText(effect, "effectid")?.toLowerCase() ?? "";
+      if (!["timeremap", "opacity", "audiolevels", "crop", "basic"].includes(name)) {
+        warn("effects", "xmeml filter omitted", name || childText(effect, "name") || "unnamed filter");
+      }
+      for (const param of findChildren(effect, "parameter")) {
+        const channel = childText(param, "parameterid") ?? "";
+        const points = findChildren(param, "keyframe");
+        if (points.length && (!["opacity", "level", "scale", "center", "rotation"].includes(channel) ||
+            points.some((pt) => findChild(pt, "interp") || findChild(pt, "inbez") || findChild(pt, "outbez")))) {
+          warn("keyframes", "xmeml animation simplified", `${name}.${channel} has ${points.length} unsupported or non-linear keys.`);
+        }
+      }
+    }
+  }
+  for (const medium of [videoEl, audioEl]) {
+    for (const track of findChildren(medium, "track")) {
+      for (const item of findChildren(track, "clipitem")) inspectItem(item);
+    }
+  }
+
   function registerFile(fileEl: XmlElement | undefined, defaultType: MediaAsset["mediaType"]): MediaAsset | undefined {
     if (!fileEl) return undefined;
     const fileId = fileEl.attrs.id ?? "";
@@ -351,7 +390,7 @@ export function parseXmeml(xmlSource: string, opts?: { name?: string }): Timelin
       name,
       path: filePath,
       reelName,
-      mediaType: defaultType,
+      mediaType: defaultType === "video" && /\.(png|jpe?g|webp|tiff?|heic|avif|bmp)$/i.test(filePath) ? "image" : defaultType,
       duration: fromFrames(durFrames, fileRate),
       fps: fileRate,
       width: defaultType === "video" ? width : undefined,
@@ -373,7 +412,7 @@ export function parseXmeml(xmlSource: string, opts?: { name?: string }): Timelin
     const clipItems = findChildren(trackEl, "clipitem");
     const genItems = findChildren(trackEl, "generatoritem");
 
-    if (genItems.length > 0 && clipItems.length === 0) {
+    if (genItems.length > 0) {
       const subClips: TimelineClip[] = [];
       for (const gen of genItems) {
         const startF = Number(childText(gen, "start") ?? "0");
@@ -410,7 +449,7 @@ export function parseXmeml(xmlSource: string, opts?: { name?: string }): Timelin
         });
         subIdx++;
       }
-      continue;
+      if (!clipItems.length) continue;
     }
 
     const clips: TimelineClip[] = [];
@@ -548,6 +587,7 @@ export function parseXmeml(xmlSource: string, opts?: { name?: string }): Timelin
     id: sequence.attrs.id || `xmeml-${Date.now()}`,
     name: opts?.name || childText(sequence, "name") || "Premiere Sequence",
     sourceFormat: "xmeml",
+    importWarnings,
     fps,
     width,
     height,
@@ -726,26 +766,12 @@ export function serializeXmeml(ir: TimelineIR): string {
           el("value", {}, String(pt.value)),
         ])
       );
-      const centerKfs: XmlElement[] = [];
-      if (kf?.positionX?.length || kf?.positionY?.length) {
-        const px = kf?.positionX ?? [];
-        const py = kf?.positionY ?? [];
-        const len = Math.max(px.length, py.length);
-        for (let i = 0; i < len; i++) {
-          const ptX = px[i] ?? px[px.length - 1];
-          const ptY = py[i] ?? py[py.length - 1];
-          const off = ptX?.offset ?? ptY?.offset ?? zeroTime(fps.num);
-          centerKfs.push(
-            el("keyframe", {}, [
-              el("when", {}, String(inF + toFrames(off, fps))),
-              el("value", {}, [
-                el("horiz", {}, String(ptX?.value ?? tr.x)),
-                el("vert", {}, String(ptY?.value ?? tr.y)),
-              ]),
-            ])
-          );
-        }
-      }
+      const centerKfs = vectorKeyframes(kf?.positionX ?? [], kf?.positionY ?? [], tr.x, tr.y).map((pt) =>
+        el("keyframe", {}, [
+          el("when", {}, String(inF + toFrames(pt.offset, fps))),
+          el("value", {}, [el("horiz", {}, String(pt.x)), el("vert", {}, String(pt.y))]),
+        ])
+      );
 
       filters.push(
         el("filter", {}, [

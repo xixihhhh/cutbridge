@@ -1,21 +1,16 @@
-/**
- * Conversion Fidelity Doctor & Auto-Downgrade Marker Generator.
- *
- * Audits any `TimelineIR` against a target NLE format and produces a Green / Yellow / Red
- * Fidelity Report:
- * - Green: cuts, multi-tracks, speed changes, audio gain, subtitles, basic transforms preserved
- * - Yellow: proprietary CapCut filters/stickers/AI effects or format-specific limits (e.g. EDL
- *   multi-track collapse) automatically downgraded into named, timecoded NLE Timeline Markers
- *   (`[CutBridge] Downgraded ...`) so editors NEVER silently lose track of edits!
- * - Red: missing/unlinked media paths or unsupported non-visual-only conversions
- */
+/** Structural read-back audit. This is not a render or an editor compatibility test. */
 import { existsSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
+import { decodeTimeline, encodeTimeline } from "./codecs.js";
 import {
+  type ClipTransition,
+  type KeyframeChannel,
+  type TimelineClip,
   type TimelineFormat,
   type TimelineIR,
   type TimelineMarker,
+  type TrackKind,
   cloneTimelineIR,
-  countClipKeyframes,
   flattenTrackClips,
   hasAudioFade,
   hasClipKeyframes,
@@ -28,16 +23,8 @@ export type FidelityLevel = "green" | "yellow" | "red";
 
 export interface FidelityItem {
   level: FidelityLevel;
-  category:
-    | "cuts"
-    | "tracks"
-    | "speed"
-    | "audio"
-    | "subtitles"
-    | "transforms"
-    | "effects"
-    | "media"
-    | "markers";
+  category: "cuts" | "tracks" | "speed" | "audio" | "subtitles" | "transforms" |
+    "effects" | "media" | "markers" | "transitions" | "keyframes" | "stills";
   feature: string;
   count: number;
   message: string;
@@ -51,469 +38,320 @@ export interface FidelityReport {
   targetFormat: TimelineFormat;
   score: number;
   grade: FidelityLevel;
-  summary: {
-    green: number;
-    yellow: number;
-    red: number;
-    downgradedMarkersCount: number;
-  };
+  summary: { green: number; yellow: number; red: number; downgradedMarkersCount: number };
   items: FidelityItem[];
   generatedMarkers: TimelineMarker[];
 }
 
 export interface AuditOptions {
-  /** Check whether referenced local media files exist on disk (default: false for pure memory runs). */
   checkMediaExists?: boolean;
+  /** Actual target bytes. If omitted (inspect), perform a dry-run export. */
+  serialized?: string;
+  injectDowngradeMarkers?: boolean;
 }
 
-const FORMAT_CAPABILITIES: Record<
-  TimelineFormat,
-  {
-    multiVideo: boolean;
-    multiAudio: boolean;
-    speed: boolean;
-    volume: boolean;
-    subtitles: boolean;
-    transforms: boolean;
-    markers: boolean;
-    proprietaryCapCutEffects: boolean;
-  }
-> = {
-  capcut: {
-    multiVideo: true,
-    multiAudio: true,
-    speed: true,
-    volume: true,
-    subtitles: true,
-    transforms: true,
-    markers: true,
-    proprietaryCapCutEffects: true,
-  },
-  fcpxml: {
-    multiVideo: true,
-    multiAudio: true,
-    speed: true,
-    volume: true,
-    subtitles: true,
-    transforms: true,
-    markers: true,
-    proprietaryCapCutEffects: false,
-  },
-  xmeml: {
-    multiVideo: true,
-    multiAudio: true,
-    speed: true,
-    volume: true,
-    subtitles: true,
-    transforms: true,
-    markers: true,
-    proprietaryCapCutEffects: false,
-  },
-  otio: {
-    multiVideo: true,
-    multiAudio: true,
-    speed: true,
-    volume: true,
-    subtitles: true,
-    transforms: true,
-    markers: true,
-    proprietaryCapCutEffects: false,
-  },
-  edl: {
-    multiVideo: false,
-    multiAudio: false,
-    speed: true,
-    volume: false,
-    subtitles: false,
-    transforms: false,
-    markers: true,
-    proprietaryCapCutEffects: false,
-  },
-  manifest: {
-    multiVideo: true,
-    multiAudio: true,
-    speed: true,
-    volume: true,
-    subtitles: true,
-    transforms: true,
-    markers: true,
-    proprietaryCapCutEffects: false,
-  },
-  srt: {
-    multiVideo: false,
-    multiAudio: false,
-    speed: false,
-    volume: false,
-    subtitles: true,
-    transforms: false,
-    markers: false,
-    proprietaryCapCutEffects: false,
-  },
-  vtt: {
-    multiVideo: false,
-    multiAudio: false,
-    speed: false,
-    volume: false,
-    subtitles: true,
-    transforms: false,
-    markers: false,
-    proprietaryCapCutEffects: false,
-  },
-  ass: {
-    multiVideo: false,
-    multiAudio: false,
-    speed: false,
-    volume: false,
-    subtitles: true,
-    transforms: false,
-    markers: false,
-    proprietaryCapCutEffects: false,
-  },
-};
-
-function makeDowngradeMarker(
-  id: string,
-  name: string,
-  note: string,
-  time: RationalTime,
-  color: TimelineMarker["color"] = "yellow"
-): TimelineMarker {
-  return {
-    id,
-    name,
-    note,
-    time,
-    color,
-    origin: "cutbridge-downgrade",
-  };
+function domain(kind: TrackKind) {
+  return kind === "voiceover" || kind === "bgm" ? "audio" : kind;
 }
 
-/** Audit a timeline for conversion into `targetFormat` and compute auto-downgrade markers. */
-export function auditConversionFidelity(
-  ir: TimelineIR,
+function near(a: number, b: number, epsilon = 0.000001): boolean {
+  return Math.abs(a - b) <= epsilon;
+}
+
+function sameTime(a?: RationalTime, b?: RationalTime): boolean {
+  return a && b ? near(toSeconds(a), toSeconds(b)) : a === b;
+}
+
+function sameTransition(a: ClipTransition, b?: ClipTransition): boolean {
+  return !!b && a.type === b.type && sameTime(a.duration, b.duration) &&
+    (!a.inOffset || sameTime(a.inOffset, b.inOffset)) &&
+    (!a.outOffset || sameTime(a.outOffset, b.outOffset));
+}
+
+function markerKey(m: TimelineMarker) {
+  return JSON.stringify([m.name, Math.round(toSeconds(m.time) * 1e6)]);
+}
+
+function scoreReport(
+  sourceFormat: TimelineFormat,
   targetFormat: TimelineFormat,
-  opts?: AuditOptions
+  items: FidelityItem[],
+  generatedMarkers: TimelineMarker[]
 ): FidelityReport {
-  const caps = FORMAT_CAPABILITIES[targetFormat];
-  const items: FidelityItem[] = [];
-  const generatedMarkers: TimelineMarker[] = [];
-
-  const allEntries = flattenTrackClips(ir);
-  const videoClips = allEntries.filter((e) => e.track.kind === "video" || e.track.kind === "overlay");
-  const audioClips = allEntries.filter(
-    (e) => e.track.kind === "audio" || e.track.kind === "voiceover" || e.track.kind === "bgm"
-  );
-  const subtitleClips = allEntries.filter((e) => e.track.kind === "subtitle");
-
-  const isSubOnly = targetFormat === "srt" || targetFormat === "vtt" || targetFormat === "ass";
-
-  // 1. Primary video cuts
-  if (videoClips.length > 0) {
-    if (isSubOnly) {
-      items.push({
-        level: "yellow",
-        category: "cuts",
-        feature: "Video cuts omitted in subtitle-only export",
-        count: videoClips.length,
-        message: `${videoClips.length} video clip(s) skipped because ${targetFormat.toUpperCase()} only stores subtitle tracks.`,
-      });
-    } else {
-      items.push({
-        level: "green",
-        category: "cuts",
-        feature: "Timeline cuts & rational timing",
-        count: videoClips.length,
-        message: `${videoClips.length} video cut(s) preserved with exact rational frame timing (${ir.fps.num}/${ir.fps.den} fps).`,
-      });
-    }
-  }
-
-  // 2. Multi-track overlays & audio
-  const overlayTracks = ir.tracks.filter((t) => t.kind === "overlay" && t.clips.length > 0);
-  const audioTracks = ir.tracks.filter(
-    (t) => (t.kind === "audio" || t.kind === "voiceover" || t.kind === "bgm") && t.clips.length > 0
-  );
-
-  if (overlayTracks.length > 0) {
-    if (caps.multiVideo) {
-      items.push({
-        level: "green",
-        category: "tracks",
-        feature: "Secondary video / B-roll overlay tracks",
-        count: overlayTracks.reduce((n, t) => n + t.clips.length, 0),
-        message: `${overlayTracks.length} overlay track(s) mapped to native connected lanes / tracks in ${targetFormat}.`,
-      });
-    } else if (targetFormat === "edl") {
-      const overlayClips = overlayTracks.flatMap((t) => t.clips);
-      items.push({
-        level: "yellow",
-        category: "tracks",
-        feature: "Overlay tracks flattened in CMX 3600 EDL",
-        count: overlayClips.length,
-        message: `CMX 3600 EDL supports 1 video track; ${overlayClips.length} overlay clip(s) noted as timeline markers.`,
-        action: "Use FCPXML v1.10 or Premiere xmeml for lossless multi-track overlays.",
-        clipIds: overlayClips.map((c) => c.id),
-      });
-      for (const clip of overlayClips) {
-        generatedMarkers.push(
-          makeDowngradeMarker(
-            `cb-overlay-${clip.id}`,
-            `[CutBridge] Overlay clip omitted in EDL: ${clip.name}`,
-            `Overlay clip "${clip.name}" (${formatTimecode(clip.timelineIn, ir.fps)} - ${formatTimecode(clip.timelineOut, ir.fps)}) cannot be represented on V1 in CMX 3600 EDL.`,
-            clip.timelineIn,
-            "orange"
-          )
-        );
-      }
-    }
-  }
-
-  if (audioClips.length > 0 && !isSubOnly) {
-    if (caps.multiAudio || audioTracks.length <= 1) {
-      items.push({
-        level: "green",
-        category: "audio",
-        feature: "Audio / Voiceover / BGM tracks",
-        count: audioClips.length,
-        message: `${audioTracks.length} audio track(s) (${audioClips.length} clips) preserved${caps.volume ? " with dB volume gain" : ""}.`,
-      });
-    } else {
-      items.push({
-        level: "yellow",
-        category: "audio",
-        feature: "Additional audio tracks limited in EDL",
-        count: audioTracks.length - 1,
-        message: `EDL exports primary audio track; ${audioTracks.length - 1} extra audio track(s) summarized as markers.`,
-        action: "Export to FCPXML or xmeml to retain all audio stems.",
-      });
-    }
-  }
-
-  // 3. Speed ramps / retiming
-  const retimedClips = allEntries.filter(({ clip }) => Math.abs(clip.speed - 1) > 0.001);
-  if (retimedClips.length > 0 && !isSubOnly) {
-    if (caps.speed) {
-      items.push({
-        level: "green",
-        category: "speed",
-        feature: "Speed changes / retiming",
-        count: retimedClips.length,
-        message: `${retimedClips.length} retimed clip(s) (${retimedClips.map((e) => `${e.clip.speed}x`).join(", ")}) mapped natively.`,
-      });
-    }
-  }
-
-  // 4. Subtitles
-  if (subtitleClips.length > 0) {
-    if (caps.subtitles) {
-      items.push({
-        level: "green",
-        category: "subtitles",
-        feature: "Subtitle / Caption track",
-        count: subtitleClips.length,
-        message: `${subtitleClips.length} caption cue(s) preserved cleanly in ${targetFormat}.`,
-      });
-    } else {
-      items.push({
-        level: "yellow",
-        category: "subtitles",
-        feature: "Subtitles require sidecar SRT in EDL",
-        count: subtitleClips.length,
-        message: `CMX 3600 EDL does not embed subtitle text (${subtitleClips.length} cues).`,
-        action: "Run `cutbridge subtitles <input> -o captions.srt` to export sidecar SRT alongside EDL.",
-      });
-    }
-  }
-
-  // 5. Transforms, crops, keyframes & audio fades
-  const transformedClips = videoClips.filter(
-    ({ clip }) =>
-      isNonIdentityTransform(clip.transform) ||
-      isNonIdentityCrop(clip.crop) ||
-      clip.opacity < 0.999
-  );
-  if (transformedClips.length > 0 && !isSubOnly) {
-    if (caps.transforms) {
-      items.push({
-        level: "green",
-        category: "transforms",
-        feature: "Position / Scale / Rotation / Crop / Opacity",
-        count: transformedClips.length,
-        message: `${transformedClips.length} clip transform(s) / crop / blend adjustments preserved.`,
-      });
-    } else {
-      items.push({
-        level: "yellow",
-        category: "transforms",
-        feature: "Transforms downgraded to markers",
-        count: transformedClips.length,
-        message: `${targetFormat.toUpperCase()} cannot represent clip scale/position/crop/opacity; added markers.`,
-      });
-      for (const { clip } of transformedClips) {
-        generatedMarkers.push(
-          makeDowngradeMarker(
-            `cb-transform-${clip.id}`,
-            `[CutBridge] Downgraded transform on ${clip.name}`,
-            `Original transform scale=(${clip.transform?.scaleX ?? 1}, ${clip.transform?.scaleY ?? 1}) opacity=${clip.opacity} not supported by ${targetFormat}.`,
-            clip.timelineIn,
-            "yellow"
-          )
-        );
-      }
-    }
-  }
-
-  const keyframedClips = allEntries.filter(
-    ({ clip }) => hasClipKeyframes(clip.keyframes) || hasAudioFade(clip.audioFade)
-  );
-  if (keyframedClips.length > 0 && !isSubOnly) {
-    const kfTotal = keyframedClips.reduce((sum, e) => sum + countClipKeyframes(e.clip.keyframes), 0);
-    const fadeCount = keyframedClips.filter((e) => hasAudioFade(e.clip.audioFade)).length;
-    if (caps.transforms) {
-      items.push({
-        level: "green",
-        category: "transforms",
-        feature: "Keyframes & audio fade ramps",
-        count: keyframedClips.length,
-        message: `${kfTotal} animation keyframe(s) and ${fadeCount} audio fade(s) preserved natively across ${targetFormat}.`,
-      });
-    } else {
-      items.push({
-        level: "yellow",
-        category: "transforms",
-        feature: "Keyframes & fades downgraded to markers",
-        count: keyframedClips.length,
-        message: `${targetFormat.toUpperCase()} does not support parameter keyframes/fades; added review markers.`,
-      });
-    }
-  }
-
-  // 6. Proprietary NLE effects (CapCut beauty filters, stickers, AI effects, animations)
-  const proprietaryRefs: Array<{ clip: TimelineIR["tracks"][number]["clips"][number]; effect: NonNullable<TimelineIR["tracks"][number]["clips"][number]["effects"]>[number] }> = [];
-  for (const { clip } of allEntries) {
-    for (const eff of clip.effects ?? []) {
-      proprietaryRefs.push({ clip, effect: eff });
-    }
-  }
-
-  if (proprietaryRefs.length > 0) {
-    if (caps.proprietaryCapCutEffects && ir.sourceFormat === "capcut") {
-      items.push({
-        level: "green",
-        category: "effects",
-        feature: "Native CapCut effects/filters",
-        count: proprietaryRefs.length,
-        message: `${proprietaryRefs.length} CapCut effect(s) retained natively.`,
-      });
-    } else {
-      const names = proprietaryRefs.map((r) => `${r.effect.category}: ${r.effect.name}`);
-      items.push({
-        level: "yellow",
-        category: "effects",
-        feature: "Proprietary effects auto-downgraded to NLE Markers",
-        count: proprietaryRefs.length,
-        message: `${proprietaryRefs.length} proprietary ${ir.sourceFormat} effect(s) (${names.join(", ")}) converted into named, timecoded markers.`,
-        action: `Review yellow [CutBridge] markers in ${targetFormat.toUpperCase()} to re-apply native equivalents.`,
-        clipIds: proprietaryRefs.map((r) => r.clip.id),
-        timecode: formatTimecode(proprietaryRefs[0]!.clip.timelineIn, ir.fps),
-      });
-
-      for (const { clip, effect } of proprietaryRefs) {
-        generatedMarkers.push(
-          makeDowngradeMarker(
-            `cb-fx-${effect.id}-${clip.id}`,
-            `[CutBridge] Downgraded ${effect.sourceFormat} ${effect.category}: ${effect.name}`,
-            `Clip "${clip.name}" at ${formatTimecode(clip.timelineIn, ir.fps)} (${toSeconds(clip.timelineIn).toFixed(2)}s) used proprietary ${effect.sourceFormat} ${effect.category} "${effect.name}". Re-apply native equivalent in ${targetFormat}.`,
-            clip.timelineIn,
-            "yellow"
-          )
-        );
-      }
-    }
-  }
-
-  // 7. Media path health check
-  const missingMediaAssets: string[] = [];
-  for (const asset of ir.assets) {
-    if (!asset.path) {
-      missingMediaAssets.push(asset.name);
-      continue;
-    }
-    if (opts?.checkMediaExists && !/^https?:\/\//i.test(asset.path) && !existsSync(asset.path)) {
-      missingMediaAssets.push(asset.path);
-    }
-  }
-
-  if (missingMediaAssets.length > 0) {
-    items.push({
-      level: "red",
-      category: "media",
-      feature: "Unlinked / Missing local media paths",
-      count: missingMediaAssets.length,
-      message: `${missingMediaAssets.length} media asset(s) not found on disk: ${missingMediaAssets.slice(0, 3).join(", ")}${missingMediaAssets.length > 3 ? "…" : ""}`,
-      action: "Run `cutbridge convert ... --relink <media-dir>` to auto-relink files by basename.",
-    });
-  } else if (ir.assets.length > 0) {
-    items.push({
-      level: "green",
-      category: "media",
-      feature: "Media asset references",
-      count: ir.assets.length,
-      message: `${ir.assets.length} media asset reference(s) indexed cleanly.`,
-    });
-  }
-
-  // 8. Markers
-  if (ir.markers.length > 0 && caps.markers) {
-    items.push({
-      level: "green",
-      category: "markers",
-      feature: "Timeline markers",
-      count: ir.markers.length,
-      message: `${ir.markers.length} existing timeline marker(s) preserved.`,
-    });
-  }
-
   const green = items.filter((i) => i.level === "green").length;
   const yellow = items.filter((i) => i.level === "yellow").length;
   const red = items.filter((i) => i.level === "red").length;
-
-  let score = 100;
-  score -= yellow * 8;
-  score -= red * 22;
-  score = Math.max(0, Math.min(100, score));
-
-  const grade: FidelityLevel = red > 0 ? "red" : yellow > 0 ? "yellow" : "green";
-
+  // Keep every concrete occurrence but avoid penalizing long edits for their length.
+  const penalties = new Map<string, number>();
+  for (const item of items) {
+    const penalty = item.level === "red" ? 22 : item.level === "yellow" ? 8 : 0;
+    penalties.set(item.category, Math.max(penalties.get(item.category) ?? 0, penalty));
+  }
+  const score = Math.max(0, 100 - [...penalties.values()].reduce((sum, n) => sum + n, 0));
   return {
-    sourceFormat: ir.sourceFormat,
-    targetFormat,
-    score,
-    grade,
-    summary: {
-      green,
-      yellow,
-      red,
-      downgradedMarkersCount: generatedMarkers.length,
-    },
-    items,
-    generatedMarkers,
+    sourceFormat, targetFormat, score, grade: red ? "red" : yellow ? "yellow" : "green",
+    summary: { green, yellow, red, downgradedMarkersCount: generatedMarkers.length },
+    items, generatedMarkers,
   };
 }
 
-/** Return a cloned TimelineIR with auto-downgrade markers injected (deduplicated by name + time). */
-export function applyDowngradeMarkers(ir: TimelineIR, report: FidelityReport): TimelineIR {
-  if (report.generatedMarkers.length === 0) return ir;
-  const out = cloneTimelineIR(ir);
-  const existingKeys = new Set(
-    out.markers.map((m) => `${m.name}@${Math.round(toSeconds(m.time) * 100)}`)
-  );
-  for (const marker of report.generatedMarkers) {
-    const key = `${marker.name}@${Math.round(toSeconds(marker.time) * 100)}`;
-    if (!existingKeys.has(key)) {
-      out.markers.push(marker);
-      existingKeys.add(key);
+/** Compare actual serialized features, including when source and target formats match. */
+export function auditConversionFidelity(
+  ir: TimelineIR,
+  targetFormat: TimelineFormat,
+  opts: AuditOptions = {}
+): FidelityReport {
+  const items: FidelityItem[] = [];
+  const generatedMarkers: TimelineMarker[] = [];
+  const subOnly = ["srt", "vtt", "ass"].includes(targetFormat);
+  const isPrivate = targetFormat === "manifest" || targetFormat === "otio";
+  const markerKeys = new Set(ir.markers.map(markerKey));
+  const passes = new Map<FidelityItem["category"], { feature: string; count: number }>();
+
+  function pass(category: FidelityItem["category"], feature: string) {
+    passes.set(category, { feature, count: (passes.get(category)?.count ?? 0) + 1 });
+  }
+  function loss(
+    category: FidelityItem["category"], feature: string, message: string,
+    clip?: TimelineClip, level: "yellow" | "red" = "yellow", action?: string
+  ) {
+    items.push({
+      category, feature, message, level, count: 1, action,
+      ...(clip ? { clipIds: [clip.id], timecode: formatTimecode(clip.timelineIn, ir.fps) } : {}),
+    });
+  }
+
+  function review(id: string, name: string, note: string, time: RationalTime, color: TimelineMarker["color"] = "yellow") {
+    if (subOnly || opts.injectDowngradeMarkers === false) return;
+    const m: TimelineMarker = { id, name, note, time, color, origin: "cutbridge-downgrade" };
+    const key = markerKey(m);
+    if (markerKeys.has(key)) return;
+    generatedMarkers.push(m);
+    markerKeys.add(key);
+  }
+
+  for (const w of ir.importWarnings ?? []) {
+    if (w.preservedIn === targetFormat) continue;
+    items.push({
+      level: w.severity ?? "yellow", category: w.category, feature: w.feature, message: w.message,
+      count: 1, ...(w.clipId ? { clipIds: [w.clipId] } : {}),
+    });
+  }
+  for (const asset of ir.assets) {
+    if (!asset.path || asset.missing || (opts.checkMediaExists && !/^https?:\/\//i.test(asset.path) && !existsSync(asset.path))) {
+      loss("media", "Unlinked / missing media", asset.path || asset.name, undefined, "red",
+        "Relink the source media before delivery.");
     }
+  }
+
+  let back: TimelineIR;
+  try {
+    back = decodeTimeline(opts.serialized ?? encodeTimeline(ir, targetFormat).content, targetFormat, { fps: ir.fps });
+  } catch (err) {
+    loss("cuts", "Target read-back failed", err instanceof Error ? err.message : String(err), undefined, "red");
+    return scoreReport(ir.sourceFormat, targetFormat, items, generatedMarkers);
+  }
+
+  function auditMarkers(input: TimelineMarker[], actual: TimelineMarker[], owner?: TimelineClip) {
+    const remaining = [...actual];
+    for (const m of input) {
+      const i = remaining.findIndex((other) => markerKey(m) === markerKey(other));
+      const found = i < 0 ? undefined : remaining.splice(i, 1)[0];
+      const changes = !found ? ["missing or moved"] : [
+        ...(m.note !== found.note ? ["note"] : []),
+        ...(m.color !== found.color ? ["color"] : []),
+        ...(m.duration && !sameTime(m.duration, found.duration) ? ["duration"] : []),
+      ];
+      if (changes.length) {
+        loss("markers", owner ? "Clip marker changed" : "Timeline marker changed",
+          `"${m.name}" (${m.id}) at ${formatTimecode(m.time, ir.fps)}: ${changes.join(", ")}.`, owner);
+      } else pass("markers", "Markers");
+    }
+    for (const m of remaining) {
+      loss("markers", "Unexpected marker", `Extra marker "${m.name}" at ${formatTimecode(m.time, ir.fps)}.`, owner);
+    }
+  }
+  auditMarkers(ir.markers, back.markers);
+  for (const track of ir.tracks) {
+    if (!track.markers?.length) continue;
+    const target = back.tracks.find((t) => t.id === track.id) ??
+      back.tracks.find((t) => t.kind === track.kind && t.index === track.index);
+    auditMarkers(track.markers, target?.markers ?? []);
+  }
+  if (ir.startTimecode && !/^00:00:00[:;]00$/.test(ir.startTimecode) && ir.startTimecode !== back.startTimecode) {
+    loss("cuts", "Sequence start timecode changed", `${ir.startTimecode} → ${back.startTimecode ?? "unset"}.`);
+  }
+
+  const sourceAssets = new Map(ir.assets.map((a) => [a.id, a]));
+  const targetAssets = new Map(back.assets.map((a) => [a.id, a]));
+  const candidates = flattenTrackClips(back);
+  const taken = new Set<TimelineClip>();
+  // An adapter may regenerate IDs. Limit fallbacks to the same media domain
+  // and consume each output instance at most once, even for repeated shots.
+  const byId = new Map(candidates.map((e) => [e.clip.id, e]));
+  const byTime = new Map<string, typeof candidates>();
+  const byMedia = new Map<string, typeof candidates>();
+  const timeKey = (c: TimelineClip) => toSeconds(c.timelineIn).toFixed(6);
+  for (const e of candidates) {
+    const time = timeKey(e.clip);
+    const media = e.clip.sourcePath || e.clip.text || e.clip.name;
+    if (!byTime.has(time)) byTime.set(time, []);
+    if (!byMedia.has(media)) byMedia.set(media, []);
+    byTime.get(time)!.push(e);
+    byMedia.get(media)!.push(e);
+  }
+  for (const { track, clip } of flattenTrackClips(ir)) {
+    const kind = domain(track.kind);
+    const sameKind = (e: typeof candidates[number]) => !taken.has(e.clip) && domain(e.track.kind) === kind;
+    const idMatch = byId.get(clip.id);
+    const timed = byTime.get(timeKey(clip)) ?? [];
+    const media = byMedia.get(clip.sourcePath || clip.text || clip.name) ?? [];
+    const match = idMatch && sameKind(idMatch) ? idMatch :
+      timed.find((e) => sameKind(e) && e.clip.sourcePath === clip.sourcePath && e.clip.text === clip.text) ??
+      media.find(sameKind) ?? timed.find(sameKind);
+    const out = match?.clip;
+    if (out) taken.add(out);
+    const still = sourceAssets.get(clip.assetId ?? "")?.mediaType === "image" || clip.metadata?.media_kind === "image";
+    const category = kind === "subtitle" ? "subtitles" : kind === "audio" ? "audio" : kind === "overlay" ? "tracks" : "cuts";
+    const label = `"${clip.name}" (${clip.id})`;
+    const timeChanged = !out || !sameTime(clip.timelineIn, out.timelineIn) || !sameTime(clip.timelineOut, out.timelineOut);
+    if (still) {
+      if (timeChanged || (targetAssets.get(out?.assetId ?? "")?.mediaType !== "image" && out?.metadata?.media_kind !== "image") ||
+          clip.sourcePath !== out?.sourcePath) {
+        loss("stills", "Still image missing or degraded", `${label} no longer has its original image, media type or duration.`,
+          clip, !out && !subOnly && kind === "video" ? "red" : "yellow");
+      } else pass("stills", "Still images");
+    }
+    if (!out) {
+      const feature = targetFormat === "edl" && kind === "overlay" ? "Overlay tracks flattened in CMX 3600 EDL" :
+        targetFormat === "edl" && kind === "subtitle" ? "Subtitles require sidecar SRT in EDL" : "Clip omitted";
+      loss(category, feature, `${label} on ${track.name} is absent from ${targetFormat}.`, clip,
+        !subOnly && targetFormat !== "edl" && (kind === "video" || kind === "audio") ? "red" : "yellow");
+      if (kind === "overlay" && targetFormat === "edl") {
+        review(`cb-overlay-${clip.id}`, `[CutBridge] Overlay clip omitted in EDL: ${clip.name}`,
+          `Rebuild the overlay on ${track.name}.`, clip.timelineIn, "orange");
+      }
+    } else {
+      if (timeChanged) {
+        loss(category, "Clip timing changed", `${label} ${toSeconds(clip.timelineIn)}–${toSeconds(clip.timelineOut)}s became ${toSeconds(out.timelineIn)}–${toSeconds(out.timelineOut)}s.`, clip);
+      } else pass(category, "Clip intervals");
+      if (clip.text && clip.text !== out.text) loss("subtitles", "Caption changed", `${label} lost or changed its text.`, clip);
+      if (Boolean(track.muted) !== Boolean(match?.track.muted) || clip.enabled !== out.enabled) {
+        loss("tracks", "Mute or visibility changed", label, clip);
+      }
+      if (clip.sourcePath && clip.sourcePath !== out.sourcePath) {
+        loss("media", "Source reference changed", `${label} ${clip.sourcePath} → ${out.sourcePath || "unlinked"}.`, clip, out.sourcePath ? "yellow" : "red");
+      }
+      if (targetFormat === "otio" && clip.metadata?.otioMediaReferences &&
+          (!isDeepStrictEqual(clip.metadata.otioMediaReferences, out.metadata?.otioMediaReferences) ||
+           clip.metadata.activeMediaReferenceKey !== out.metadata?.activeMediaReferenceKey)) {
+        loss("media", "OTIO media references changed", `${label} active key or reference payload changed.`, clip);
+      }
+      if (kind !== "subtitle" && !still && (!sameTime(clip.sourceIn, out.sourceIn) || !sameTime(clip.sourceOut, out.sourceOut))) {
+        loss("cuts", "Source range changed", `${label} source ${toSeconds(clip.sourceIn)}–${toSeconds(clip.sourceOut)}s became ${toSeconds(out.sourceIn)}–${toSeconds(out.sourceOut)}s.`, clip);
+      }
+    }
+
+    if ((!out && clip.speed !== 1) || (out && !near(clip.speed, out.speed))) {
+      loss("speed", "Playback speed changed", `${label} ${clip.speed}× → ${out ? out.speed + "×" : "omitted"}.`, clip);
+    }
+    if (clip.speedPoints?.length && !isDeepStrictEqual(clip.speedPoints, out?.speedPoints)) {
+      loss("speed", "Speed curve changed", `${label} lost or changed its ${clip.speedPoints.length} speed points.`, clip);
+    }
+    for (const side of ["transitionIn", "transitionOut"] as const) {
+      const tr = clip[side];
+      if (!tr) continue;
+      if (!sameTransition(tr, out?.[side])) {
+        const offsets = tr.inOffset && tr.outOffset ? `, offsets ${toSeconds(tr.inOffset)}/${toSeconds(tr.outOffset)}s` : "";
+        loss("transitions", "Transition missing or changed", `${label} ${side} "${tr.type}" (${toSeconds(tr.duration)}s${offsets}).`, clip);
+      } else pass("transitions", "Transition type and duration");
+    }
+    const remainingEffects = [...(out?.effects ?? [])];
+    for (const effect of clip.effects ?? []) {
+      const i = remainingEffects.findIndex((other) => other.id === effect.id && other.name === effect.name &&
+        other.category === effect.category && other.sourceFormat === effect.sourceFormat &&
+        other.capcutBucket === effect.capcutBucket && isDeepStrictEqual(other.capcutPlacement, effect.capcutPlacement) &&
+        isDeepStrictEqual(other.params, effect.params));
+      if (i >= 0) remainingEffects.splice(i, 1);
+      const opaque = isPrivate && ir.sourceFormat !== targetFormat;
+      if (i < 0 || opaque) {
+        const description = `${label} used ${effect.category} "${effect.name}" (${effect.id}).`;
+        loss("effects", i < 0 ? "Effect missing or changed" : "Effect stored as metadata",
+          `${description} ${i < 0 ? "Original effect was not recovered." : "The target editor may ignore it."}`, clip,
+          "yellow", "Reapply the effect or render it into the source.");
+        if (targetFormat !== "manifest" || i < 0) {
+          review(`cb-fx-${effect.id}-${clip.id}`, `[CutBridge] Downgraded ${effect.sourceFormat} ${effect.category}: ${effect.name}`,
+            `${description} Re-apply a native equivalent in ${targetFormat}.`, clip.timelineIn);
+        }
+      } else pass("effects", "Effect references and parameters");
+    }
+    for (const effect of remainingEffects) {
+      loss("effects", "Unexpected effect", `${label} now has ${effect.name} (${effect.id}).`, clip);
+    }
+
+    const privateOnly = isPrivate && ir.sourceFormat !== targetFormat;
+    if (hasClipKeyframes(clip.keyframes)) {
+      for (const channel of Object.keys(clip.keyframes!) as KeyframeChannel[]) {
+        const original = clip.keyframes![channel] ?? [];
+        const actual = out?.keyframes?.[channel] ?? [];
+        const changed: string[] = [];
+        for (let i = 0; i < Math.max(original.length, actual.length); i++) {
+          const a = original[i];
+          const b = actual[i];
+          if (!a || !b || !sameTime(a.offset, b.offset) || !near(a.value, b.value, 0.00001) ||
+              (a.interpolation ?? "linear") !== (b.interpolation ?? "linear")) {
+            const point = (p: typeof a) => p ? `${toSeconds(p.offset)}s=${p.value} ${p.interpolation ?? "linear"}` : "absent";
+            changed.push(`#${i + 1} ${point(a)} → ${point(b)}`);
+          }
+        }
+        if (changed.length || privateOnly) {
+          loss("keyframes", "Keyframes & audio fade audit",
+            `${label} ${channel}: ${changed.length ? changed.join(", ") : "keyframes held only in metadata.cutbridge"}.`, clip);
+        } else pass("keyframes", "Keyframes & audio fades");
+      }
+    }
+    if (hasAudioFade(clip.audioFade) && (privateOnly ||
+        !sameTime(clip.audioFade?.fadeIn, out?.audioFade?.fadeIn) ||
+        !sameTime(clip.audioFade?.fadeOut, out?.audioFade?.fadeOut))) {
+      loss("audio", "Keyframes & audio fade audit", `${label} fades changed or are metadata only.`, clip);
+    }
+    if (clip.volumeDb && (privateOnly || !out || !near(clip.volumeDb, out.volumeDb, 0.01))) {
+      loss("audio", "Audio level changed or stored as metadata", `${label} gain ${clip.volumeDb} dB.`, clip);
+    }
+    if (isNonIdentityTransform(clip.transform) || isNonIdentityCrop(clip.crop) || clip.opacity !== 1) {
+      const different = !out || !near(clip.opacity, out.opacity) ||
+        (["x", "y", "scaleX", "scaleY", "rotation", "flipH", "flipV"] as const).some((key) => {
+          const fallback = key === "scaleX" || key === "scaleY" ? 1 : 0;
+          return !near(Number(clip.transform?.[key] ?? fallback), Number(out.transform?.[key] ?? fallback));
+        }) ||
+        (["left", "right", "top", "bottom"] as const).some((key) => !near(clip.crop?.[key] ?? 0, out.crop?.[key] ?? 0));
+      if (different || privateOnly) {
+        loss("transforms", "Transform, opacity or crop changed or stored as metadata", label, clip);
+        if (different && targetFormat === "edl") {
+          review(`cb-transform-${clip.id}`, `[CutBridge] Downgraded transform on ${clip.name}`,
+            `Rebuild the transform on ${label}.`, clip.timelineIn);
+        }
+      } else pass("transforms", "Transforms, opacity and crop");
+    }
+    auditMarkers(clip.markers ?? [], out?.markers ?? [], clip);
+  }
+
+  for (const [category, { feature, count }] of passes) {
+    if (items.some((i) => i.category === category)) continue;
+    items.push({ level: "green", category, feature, count, message: `${count} matched on CutBridge read-back.` });
+  }
+  return scoreReport(ir.sourceFormat, targetFormat, items, generatedMarkers);
+}
+
+/** Return a clone with the requested, idempotent review markers added. */
+export function applyDowngradeMarkers(ir: TimelineIR, report: FidelityReport): TimelineIR {
+  if (!report.generatedMarkers.length) return ir;
+  const out = cloneTimelineIR(ir);
+  const keys = new Set(out.markers.map(markerKey));
+  for (const m of report.generatedMarkers) {
+    if (keys.has(markerKey(m))) continue;
+    out.markers.push(m);
+    keys.add(markerKey(m));
   }
   return out;
 }

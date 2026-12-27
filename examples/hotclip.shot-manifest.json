@@ -1,0 +1,51 @@
+{
+  "schema_version": "1.0",
+  "source_tool": "hotclip",
+  "generated_at": "2026-12-27T02:58:07.480Z",
+  "fps": 30,
+  "aspect_ratio": "9:16",
+  "tracks": [
+    { "id": "v1", "kind": "video" },
+    { "id": "a1", "kind": "audio" },
+    { "id": "s1", "kind": "subtitle" }
+  ],
+  "warnings": [],
+  "shots": [
+    {
+      "id": "h_seg_1",
+      "title": "h_seg_1",
+      "source_uri": "/api/files/p/input.mp4",
+      "source_in_s": 10,
+      "source_out_s": 12,
+      "timeline_in_s": 0,
+      "timeline_out_s": 2,
+      "speed": 1,
+      "transition_in": "cut",
+      "transition_out": "cut",
+      "prompt": null,
+      "hook": null,
+      "score": null,
+      "subtitles": [{ "start_s": 0.5, "end_s": 1, "text": "first" }]
+    },
+    {
+      "id": "h_seg_2",
+      "title": "h_seg_2",
+      "source_uri": "/api/files/p/input.mp4",
+      "source_in_s": 30,
+      "source_out_s": 32,
+      "timeline_in_s": 2,
+      "timeline_out_s": 4,
+      "speed": 1,
+      "transition_in": "cut",
+      "transition_out": "cut",
+      "prompt": null,
+      "hook": null,
+      "score": null,
+      "subtitles": [{ "start_s": 2.5, "end_s": 3, "text": "second" }]
+    }
+  ],
+  "project_id": "probe-hotclip",
+  "title": "hotclip manifest",
+  "created_at": "2026-12-27T02:58:07.512Z",
+  "metadata": { "scriptId": "7e86acad-f1ce-442e-bf69-d5429f6b8d1d", "scriptVersion": 1 }
+}

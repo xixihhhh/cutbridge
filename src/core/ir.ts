@@ -1,13 +1,14 @@
 /**
- * Canonical Lossless Timeline Intermediate Representation (TimelineIR v1.0).
+ * Canonical Timeline Intermediate Representation (TimelineIR v1.0).
  *
  * Every NLE format adapter (CapCut/Jianying, FCPXML v1.10, Premiere xmeml v4,
  * OpenTimelineIO, CMX 3600 EDL, shot-manifest.json v1.0, SRT/VTT) compiles to
- * and from this single lossless graph with exact RationalTime arithmetic.
+ * and from this shared graph with exact RationalTime arithmetic.
  */
 import {
   type FrameRate,
   type RationalTime,
+  addRational,
   compareRational,
   maxRational,
   subRational,
@@ -113,6 +114,9 @@ export interface AudioFade {
 
 export interface ClipTransition {
   type: string;
+  /** OTIO offsets relative to the edit point. They need not be symmetric. */
+  inOffset?: RationalTime;
+  outOffset?: RationalTime;
   duration: RationalTime;
 }
 
@@ -146,6 +150,9 @@ export interface ProprietaryEffect {
     | "text_template";
   sourceFormat: TimelineFormat;
   params?: Record<string, unknown>;
+  /** Native CapCut material table and optional standalone effect placement. */
+  capcutBucket?: string;
+  capcutPlacement?: { trackId: string; segmentId: string; startUs: number; durationUs: number };
 }
 
 export interface TimelineMarker {
@@ -169,7 +176,7 @@ export interface TimelineClip {
   sourceOut: RationalTime;
   timelineIn: RationalTime;
   timelineOut: RationalTime;
-  /** Playback speed multiplier (1.0 = normal, 2.0 = 2x fast, 0.5 = slow-mo). */
+  /** Playback multiplier (1 = normal, 2 = double, 0 = OTIO freeze frame). */
   speed: number;
   speedPoints?: SpeedPoint[];
   /** Audio volume offset in decibels (0 dB = unity gain). */
@@ -202,10 +209,25 @@ export interface TimelineTrack {
   locked?: boolean;
   volumeDb?: number;
   clips: TimelineClip[];
+  /** Explicit empty tail (e.g. a final OTIO Gap). */
+  trailingGap?: RationalTime;
+  markers?: TimelineMarker[];
   metadata?: Record<string, unknown>;
 }
 
+/** Source features that could only be approximated or carried as opaque data. */
+export interface ImportWarning {
+  category: "cuts" | "effects" | "keyframes" | "markers" | "media" | "speed" | "tracks" | "transitions" | "audio" | "subtitles";
+  feature: string;
+  message: string;
+  clipId?: string;
+  /** Opaque payloads can still survive export back to their owning format. */
+  preservedIn?: TimelineFormat;
+  severity?: "yellow" | "red";
+}
+
 export interface TimelineIR {
+  importWarnings?: ImportWarning[];
   schemaVersion: "1.0";
   id: string;
   name: string;
@@ -225,11 +247,8 @@ export interface TimelineIR {
 export function computeTimelineDuration(ir: TimelineIR): RationalTime {
   let maxEnd = zeroTime(ir.fps.num);
   for (const track of ir.tracks) {
-    for (const clip of track.clips) {
-      if (compareRational(clip.timelineOut, maxEnd) > 0) {
-        maxEnd = clip.timelineOut;
-      }
-    }
+    const end = maxClipEnd(track.clips, ir.fps.num);
+    maxEnd = maxRational(maxEnd, track.trailingGap ? addRational(end, track.trailingGap) : end);
   }
   return maxEnd;
 }

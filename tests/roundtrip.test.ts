@@ -47,7 +47,7 @@ describe("Bidirectional NLE adapters & full 6-format round-trip chain", () => {
     expect(allFx.some((f) => f.name === "Viral Arrow Bounce" && f.category === "sticker")).toBe(true);
   });
 
-  it("completes lossless multi-hop round-trip: capcut → fcpxml → xmeml → otio → manifest → capcut", () => {
+  it("completes multi-hop round-trip: capcut → fcpxml → xmeml → otio → manifest → capcut", () => {
     const { ir: startIr } = readTimelineFile(SAMPLE_CAPCUT_DIR);
 
     // 1. CapCut -> FCPXML v1.10 (with auto-downgrade markers)
@@ -84,7 +84,7 @@ describe("Bidirectional NLE adapters & full 6-format round-trip chain", () => {
     const step4 = convertTimeline(irFromOtio, { to: "manifest" });
     const parsedManifest = JSON.parse(step4.output.content) as Record<string, unknown>;
     expect(parsedManifest.schema_version).toBe("1.0");
-    expect(parsedManifest.source_tool).toBe("hotclip");
+    expect(parsedManifest.source_tool).toBe("cutbridge");
     expect(parsedManifest.aspect_ratio).toBe("16:9");
     expect(Array.isArray(parsedManifest.shots)).toBe(true);
     expect((parsedManifest.shots as unknown[]).length).toBe(5);

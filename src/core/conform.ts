@@ -2,11 +2,11 @@
  * Exact Frame-Rate Conform Engine (`cutbridge conform <in> --fps <rate> -o <out>`).
  *
  * Re-times every clip start/duration/in/out, keyframe timestamp, speed point,
- * transition duration, audio fade, clip/timeline marker, subtitle cue, asset
- * duration/fps, and sequence start timecode across arbitrary frame rates
+ * transition duration, audio fade, clip/timeline marker, subtitle cue,
+ * and sequence start timecode across arbitrary frame rates
  * (23.976, 24, 25, 29.97, 30, 50, 59.94, 60, or rational FCPXML durations like
  * `1001/24000s`, `1001/30000s`, `1001/60000s`) using BigInt rational arithmetic
- * and absolute-boundary frame-grid quantization so A/V sync drift is strictly 0.
+ * and absolute-boundary frame-grid quantization. Native media is left intact.
  */
 import {
   type AudioFade,
@@ -44,6 +44,8 @@ export interface ConformOptions {
   targetFps: string | FrameRate;
   /** Optional explicit SMPTE drop-frame override (valid for 29.97 / 59.94 fps). */
   dropFrame?: boolean;
+  /** Reject instead of writing a result with excessive shift or broken sync. */
+  strict?: boolean;
 }
 
 export interface ConformDriftDiagnostics {
@@ -53,11 +55,19 @@ export interface ConformDriftDiagnostics {
   durationAfterSec: number;
   /** Signed total duration difference (`after - before`) in milliseconds. */
   totalDurationDriftMs: number;
-  /** Maximum single edit-point quantization shift across all tracks (ms, strictly <= half target frame). */
+  /** This strategy keeps each cut at least one frame long, even on a coarser grid. */
+  strategy: "preserve-cuts";
+  withinHalfFrame: boolean;
+  maxBoundaryShiftFrames: number;
+  worstBoundary?: { id: string; edge: "in" | "out" | "marker"; beforeSec: number; afterSec: number };
+  minimumFrameClips: string[];
+  alignedEventPairs: number;
+  warnings: string[];
+  /** Observed maximum single edit-point shift across all tracks, in ms. */
   maxBoundaryShiftMs: number;
   /** Theoretical half-frame quantization bound at targetFps (ms). */
   halfFrameBoundMs: number;
-  /** Maximum A/V desynchronization across originally aligned video/audio/subtitle/marker timestamps (ms). */
+  /** Maximum drift across video and audio/subtitle/marker edits originally within 0.5 ms. */
   maxAvDriftMs: number;
   /** Total clips conformed across all tracks. */
   clipsConformed: number;
@@ -71,6 +81,13 @@ export interface ConformDriftDiagnostics {
   subtitlesConformed: number;
   /** Count of edit boundaries falling off the target frame grid after conform (always 0). */
   offGridAfter: number;
+}
+
+export class ConformDriftError extends Error {
+  constructor(readonly diagnostics: ConformDriftDiagnostics) {
+    super(`Conform refused before export. ${diagnostics.warnings.join(" ")}`);
+    this.name = "ConformDriftError";
+  }
 }
 
 export interface ConformResult {
@@ -198,7 +215,7 @@ function conformClipMarkers(
 
 /**
  * Conform a `TimelineIR` to a target frame rate with exact rational frame-grid
- * quantization across clips, keyframes, transitions, markers, subtitles, and assets.
+ * quantization across clips, keyframes, transitions, markers and subtitles.
  */
 export function conformTimeline(sourceIr: TimelineIR, opts: ConformOptions): ConformResult {
   const sourceFps: FrameRate = { ...sourceIr.fps };
@@ -217,10 +234,21 @@ export function conformTimeline(sourceIr: TimelineIR, opts: ConformOptions): Con
   let markersConformed = 0;
   let subtitlesConformed = 0;
 
-  // Track (origSec -> newSec) pairs by domain for zero-drift A/V verification
+  const minimumFrameClips: string[] = [];
+  let worstBoundary: ConformDriftDiagnostics["worstBoundary"];
+  function observe(id: string, edge: "in" | "out" | "marker", before: RationalTime, after: RationalTime) {
+    const beforeSec = toSeconds(before), afterSec = toSeconds(after);
+    const shift = Math.abs(afterSec - beforeSec) * 1000;
+    if (shift > maxBoundaryShiftMs) {
+      maxBoundaryShiftMs = shift;
+      worstBoundary = { id, edge, beforeSec, afterSec };
+    }
+    return { origSec: beforeSec, newSec: afterSec };
+  }
+  // Keep both clocks. Independent edits can be on grid but no longer synchronized.
   const videoEvents: Array<{ origSec: number; newSec: number }> = [];
   const syncEvents: Array<{ origSec: number; newSec: number }> = [];
-  const maxSourceOutByAsset = new Map<string, RationalTime>();
+
 
   for (const track of out.tracks) {
     track.clips.sort((a, b) => {
@@ -228,6 +256,7 @@ export function conformTimeline(sourceIr: TimelineIR, opts: ConformOptions): Con
       return cmp !== 0 ? cmp : compareRational(a.timelineOut, b.timelineOut);
     });
 
+    if (track.trailingGap) track.trailingGap = snapNonNegative(track.trailingGap, targetFps);
     const isVideoDomain = track.kind === "video" || track.kind === "overlay";
     const isSubtitle = track.kind === "subtitle";
 
@@ -257,23 +286,14 @@ export function conformTimeline(sourceIr: TimelineIR, opts: ConformOptions): Con
       }
 
       if (compareRational(nextOut, nextIn) <= 0) {
+        minimumFrameClips.push(clip.id);
         nextOut = addRational(nextIn, oneFrame);
       }
 
       const nextTlDur = subRational(nextOut, nextIn);
 
-      const inShiftMs = Math.abs(toSeconds(nextIn) - toSeconds(origIn)) * 1000;
-      const outShiftMs = Math.abs(toSeconds(nextOut) - toSeconds(origOut)) * 1000;
-      if (inShiftMs > maxBoundaryShiftMs) maxBoundaryShiftMs = inShiftMs;
-      if (outShiftMs > maxBoundaryShiftMs) maxBoundaryShiftMs = outShiftMs;
-
-      if (isVideoDomain) {
-        videoEvents.push({ origSec: toSeconds(origIn), newSec: toSeconds(nextIn) });
-        videoEvents.push({ origSec: toSeconds(origOut), newSec: toSeconds(nextOut) });
-      } else {
-        syncEvents.push({ origSec: toSeconds(origIn), newSec: toSeconds(nextIn) });
-        syncEvents.push({ origSec: toSeconds(origOut), newSec: toSeconds(nextOut) });
-      }
+      const events = isVideoDomain ? videoEvents : syncEvents;
+      events.push(observe(clip.id, "in", origIn, nextIn), observe(clip.id, "out", origOut, nextOut));
 
       clip.timelineIn = nextIn;
       clip.timelineOut = nextOut;
@@ -303,14 +323,6 @@ export function conformTimeline(sourceIr: TimelineIR, opts: ConformOptions): Con
 
         clip.sourceIn = nextSrcIn;
         clip.sourceOut = nextSrcOut;
-
-        if (clip.assetId) {
-          const prevMax = maxSourceOutByAsset.get(clip.assetId);
-          maxSourceOutByAsset.set(
-            clip.assetId,
-            prevMax ? maxRational(prevMax, nextSrcOut) : nextSrcOut
-          );
-        }
       }
 
       // Conform keyframes
@@ -337,18 +349,16 @@ export function conformTimeline(sourceIr: TimelineIR, opts: ConformOptions): Con
       }
 
       // Conform transitions
-      if (clip.transitionIn) {
-        clip.transitionIn = {
-          ...clip.transitionIn,
-          duration: snapPositiveDuration(clip.transitionIn.duration, targetFps),
-        };
-        transitionsConformed++;
-      }
-      if (clip.transitionOut) {
-        clip.transitionOut = {
-          ...clip.transitionOut,
-          duration: snapPositiveDuration(clip.transitionOut.duration, targetFps),
-        };
+      for (const side of ["transitionIn", "transitionOut"] as const) {
+        const transition = clip[side];
+        if (!transition) continue;
+        const duration = snapPositiveDuration(transition.duration, targetFps);
+        const next = { ...transition, duration };
+        if (transition.inOffset && transition.outOffset) {
+          next.inOffset = minRational(duration, snapNonNegative(transition.inOffset, targetFps));
+          next.outOffset = subRational(duration, next.inOffset);
+        }
+        clip[side] = next;
         transitionsConformed++;
       }
 
@@ -370,13 +380,11 @@ export function conformTimeline(sourceIr: TimelineIR, opts: ConformOptions): Con
     }
   }
 
-  // Conform timeline-level markers
-  for (const m of out.markers) {
+  // Conform timeline and track markers
+  for (const m of [...out.markers, ...out.tracks.flatMap((t) => t.markers ?? [])]) {
     const origTime = m.time;
     const nextTime = snapNonNegative(origTime, targetFps);
-    const mShiftMs = Math.abs(toSeconds(nextTime) - toSeconds(origTime)) * 1000;
-    if (mShiftMs > maxBoundaryShiftMs) maxBoundaryShiftMs = mShiftMs;
-    syncEvents.push({ origSec: toSeconds(origTime), newSec: toSeconds(nextTime) });
+    syncEvents.push(observe(m.id, "marker", origTime, nextTime));
 
     m.time = nextTime;
     if (m.duration && compareRational(m.duration, zero) > 0) {
@@ -385,19 +393,7 @@ export function conformTimeline(sourceIr: TimelineIR, opts: ConformOptions): Con
     markersConformed++;
   }
 
-  // Conform assets (duration + native fps metadata so conformed sequence passes lint cleanly)
-  for (const asset of out.assets) {
-    let nextDur = snapPositiveDuration(asset.duration, targetFps);
-    const required = maxSourceOutByAsset.get(asset.id);
-    if (required && compareRational(required, nextDur) > 0) {
-      nextDur = required;
-    }
-    asset.duration = nextDur;
-    if (asset.fps) {
-      asset.fps = { ...targetFps };
-    }
-  }
-
+  // A new sequence rate does not change the native media fps or duration.
   // Conform optional sequence start timecode
   if (out.startTimecode) {
     try {
@@ -420,12 +416,17 @@ export function conformTimeline(sourceIr: TimelineIR, opts: ConformOptions): Con
 
   // Measure A/V drift across originally synchronized video & audio/subtitle/marker timestamps
   let maxAvDriftMs = 0;
+  let alignedEventPairs = 0;
+  videoEvents.sort((a, b) => a.origSec - b.origSec);
+  syncEvents.sort((a, b) => a.origSec - b.origSec);
+  let first = 0;
   for (const ve of videoEvents) {
-    for (const se of syncEvents) {
-      if (Math.abs(ve.origSec - se.origSec) < 0.0005) {
-        const avDeltaMs = Math.abs(ve.newSec - se.newSec) * 1000;
-        if (avDeltaMs > maxAvDriftMs) maxAvDriftMs = avDeltaMs;
-      }
+    while (first < syncEvents.length && syncEvents[first]!.origSec < ve.origSec - 0.0005) first++;
+    for (let j = first; j < syncEvents.length; j++) {
+      const se = syncEvents[j]!;
+      if (se.origSec > ve.origSec + 0.0005) break;
+      alignedEventPairs++;
+      maxAvDriftMs = Math.max(maxAvDriftMs, Math.abs(ve.newSec - se.newSec) * 1000);
     }
   }
 
@@ -446,26 +447,31 @@ export function conformTimeline(sourceIr: TimelineIR, opts: ConformOptions): Con
   const durAfterSec = toSeconds(durationAfter);
   const halfFrameBoundMs = (0.5 / targetFpsNum) * 1000;
 
+  const withinHalfFrame = maxBoundaryShiftMs <= halfFrameBoundMs + 1e-7;
+  const warnings: string[] = [];
+  if (!withinHalfFrame) {
+    warnings.push(`Maximum shift ${round3(maxBoundaryShiftMs)} ms at ${worstBoundary?.id} (${worstBoundary?.edge}) exceeds the half-frame limit of ${round3(halfFrameBoundMs)} ms.`);
+  }
+  if (maxAvDriftMs > 1e-7) warnings.push(`Originally aligned edits diverge by up to ${round3(maxAvDriftMs)} ms.`);
+  if (warnings.length) {
+    warnings.push("Keeping every cut can extend the edit. Use a higher frame rate or merge short clips first. Use --strict to refuse this output.");
+  }
+  const diagnostics: ConformDriftDiagnostics = {
+    durationBeforeSec: round3(durBeforeSec),
+    durationAfterSec: round3(durAfterSec),
+    totalDurationDriftMs: round3((durAfterSec - durBeforeSec) * 1000),
+    maxBoundaryShiftMs: round3(maxBoundaryShiftMs),
+    maxBoundaryShiftFrames: round3((maxBoundaryShiftMs * targetFpsNum) / 1000),
+    halfFrameBoundMs: round3(halfFrameBoundMs),
+    maxAvDriftMs: round3(maxAvDriftMs),
+    strategy: "preserve-cuts", withinHalfFrame, worstBoundary, minimumFrameClips, alignedEventPairs, warnings,
+    clipsConformed, keyframesConformed, transitionsConformed, markersConformed, subtitlesConformed, offGridAfter,
+  };
+  if (opts.strict && warnings.length) throw new ConformDriftError(diagnostics);
   return {
-    ir: normalized,
-    sourceFps,
-    targetFps,
+    ir: normalized, sourceFps, targetFps, diagnostics,
     sourceFrameDuration: formatFcpxmlFrameDuration(sourceFps),
     targetFrameDuration: formatFcpxmlFrameDuration(targetFps),
-    diagnostics: {
-      durationBeforeSec: round3(durBeforeSec),
-      durationAfterSec: round3(durAfterSec),
-      totalDurationDriftMs: round3((durAfterSec - durBeforeSec) * 1000),
-      maxBoundaryShiftMs: round3(maxBoundaryShiftMs),
-      halfFrameBoundMs: round3(halfFrameBoundMs),
-      maxAvDriftMs: round3(maxAvDriftMs),
-      clipsConformed,
-      keyframesConformed,
-      transitionsConformed,
-      markersConformed,
-      subtitlesConformed,
-      offGridAfter,
-    },
   };
 }
 
@@ -479,9 +485,10 @@ export function formatConformTerminal(
   const dstDec = round3(frameRateToNumber(res.targetFps));
   const d = res.diagnostics;
   const lines = [
-    `✓ Conformed ${srcDec} fps (${res.sourceFrameDuration}) → ${dstDec} fps (${res.targetFrameDuration}, ${res.targetFps.dropFrame ? "DF" : "NDF"}) → ${targetFormat}`,
+    `${d.warnings.length ? "⚠" : "✓"} Conformed ${srcDec} fps (${res.sourceFrameDuration}) → ${dstDec} fps (${res.targetFrameDuration}, ${res.targetFps.dropFrame ? "DF" : "NDF"}) → ${targetFormat}`,
     `  Duration:    ${d.durationBeforeSec.toFixed(3)}s → ${d.durationAfterSec.toFixed(3)}s (delta ${d.totalDurationDriftMs >= 0 ? "+" : ""}${d.totalDurationDriftMs.toFixed(2)}ms)`,
-    `  Drift Audit: max boundary shift ${d.maxBoundaryShiftMs.toFixed(2)}ms (≤ ${d.halfFrameBoundMs.toFixed(2)}ms ½-frame bound) · A/V drift ${d.maxAvDriftMs.toFixed(2)}ms · off-grid ${d.offGridAfter}`,
+    `  Drift Audit: max boundary shift ${d.maxBoundaryShiftMs.toFixed(2)}ms (${d.maxBoundaryShiftFrames} frames, ${d.withinHalfFrame ? "within" : "EXCEEDS"} half-frame limit ${d.halfFrameBoundMs.toFixed(2)}ms) · A/V drift ${d.alignedEventPairs ? d.maxAvDriftMs.toFixed(2) + "ms" : "not measured (no aligned pairs)"} · off-grid ${d.offGridAfter}`,
+    ...d.warnings.map((w) => `  Warning: ${w}`),
     `  Re-timed:    ${d.clipsConformed} clip(s), ${d.keyframesConformed} keyframe(s), ${d.transitionsConformed} transition(s), ${d.markersConformed} marker(s), ${d.subtitlesConformed} subtitle(s)`,
     ...writtenFiles.map((f) => `  Output:      ${f}`),
   ];

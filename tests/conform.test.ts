@@ -1,9 +1,9 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
-import { conformTimeline } from "../src/core/conform.js";
+import { conformTimeline, formatConformTerminal } from "../src/core/conform.js";
 import { parseTimelineString, readTimelineFile, serializeTimeline } from "../src/core/formats.js";
 import { type TimelineIR, computeTimelineDuration, getSubtitleClips } from "../src/core/ir.js";
 import { lintTimeline } from "../src/core/linter.js";
@@ -253,10 +253,11 @@ describe("Frame-Rate Conform Engine (`cutbridge conform`)", () => {
     expect(step30.diagnostics.markersConformed).toBe(2);
     expect(step30.diagnostics.subtitlesConformed).toBe(2);
 
-    // Conformed 30fps timeline passes pre-delivery linter cleanly with 0 errors and 0 mixed-framerate warnings
+    // Native 24 fps assets stay 24 fps. Mixed-rate lint remains useful after conform.
     const lint30 = lintTimeline(step30.ir);
     expect(lint30.errorCount).toBe(0);
-    expect(lint30.issues.some((i) => i.ruleId === "mixed-framerate")).toBe(false);
+    expect(lint30.issues.some((i) => i.ruleId === "mixed-framerate")).toBe(true);
+    expect(step30.ir.assets).toEqual(src24.assets);
 
     // Round-trip back 30 -> 24fps: EVERY frame boundary recovers identically!
     const back24 = conformTimeline(step30.ir, { targetFps: "24" });
@@ -535,4 +536,47 @@ describe("Frame-Rate Conform Engine (`cutbridge conform`)", () => {
     expect(fromXml.tracks[0]!.clips[0]!.transitionOut?.type).toBe("Cross Dissolve");
     expect(toFrames(fromXml.tracks[0]!.clips[0]!.transitionOut!.duration, fromXml.fps)).toBe(15);
   });
+});
+
+it("reports 250 ms drift for ten adjacent 60 fps cuts at 24 fps and rejects unsafe exports on request", async () => {
+  const source = buildRichTimeline(FPS_PRESETS["60"]!);
+  const f = (i: number) => fromFrames(i, source.fps);
+  const [video, audio] = source.tracks;
+  const makeClip = (id: string, start: number, end: number) => ({
+    id, name: id, sourcePath: "/" + id + ".mov",
+    timelineIn: f(start), timelineOut: f(end), sourceIn: f(start), sourceOut: f(end),
+    speed: 1, volumeDb: 0, opacity: 1, enabled: true,
+  });
+  video!.clips = Array.from({ length: 10 }, (_, i) => makeClip("short-" + i, i, i + 1));
+  audio!.clips = [makeClip("sound", 0, 10)];
+  source.tracks = [video!, audio!];
+  source.markers = [];
+  const result = conformTimeline(source, { targetFps: "24" });
+  expect(result.diagnostics).toMatchObject({
+    strategy: "preserve-cuts", withinHalfFrame: false, maxBoundaryShiftMs: 250, maxBoundaryShiftFrames: 6,
+    maxAvDriftMs: 250, totalDurationDriftMs: 250, halfFrameBoundMs: 20.833, offGridAfter: 0,
+    worstBoundary: { id: "short-9", edge: "out" },
+  });
+  expect(result.diagnostics.minimumFrameClips).toHaveLength(10);
+  expect(result.ir.assets).toEqual(source.assets);
+  const summary = formatConformTerminal(result, "otio", []);
+  expect(summary).toContain("EXCEEDS");
+  expect(summary).toContain("250.00ms");
+  expect(summary).not.toContain("≤");
+  expect(() => conformTimeline(source, { targetFps: "24", strict: true })).toThrow(/250 ms/);
+  const dir = mkdtempSync(join(tmpdir(), "cutbridge-short-cuts-"));
+  try {
+    const input = join(dir, "source.otio");
+    const output = join(dir, "result.otio");
+    writeFileSync(input, serializeTimeline(source, "otio").content);
+    const args = ["conform", input, "--fps", "24", "-o", output];
+    expect(await runCli([...args, "--strict", "--json"])).toBe(1);
+    expect(existsSync(output)).toBe(false);
+    expect(await runCli(args)).toBe(0);
+    const back = readTimelineFile(output).ir;
+    expect(toFrames(back.tracks[0]!.clips.at(-1)!.timelineOut, back.fps)).toBe(10);
+    expect(toFrames(back.tracks[1]!.clips[0]!.timelineOut, back.fps)).toBe(4);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -12,6 +12,7 @@
  *   clips/markers/subtitles left by `-|delta|`, and guaranteeing all timestamps >= 0
  *   and all surviving clip durations > 0.
  */
+import { keyframeSampler } from "./keyframes.js";
 import {
   type AudioFade,
   type ClipKeyframe,
@@ -70,6 +71,7 @@ export interface RippleStats {
   subtitlesAffected: number;
   markersShifted: number;
   markersDeleted: number;
+  warnings?: string[];
 }
 
 export interface RippleResult {
@@ -95,7 +97,9 @@ function sliceKeyframes(
   kf: ClipKeyframes | undefined,
   windowStart: RationalTime,
   windowEnd: RationalTime,
-  fps: FrameRate
+  fps: FrameRate,
+  clip: TimelineClip,
+  warnings: Set<string>
 ): ClipKeyframes | undefined {
   if (!kf) return undefined;
   const zero = zeroTime(fps.num);
@@ -113,6 +117,17 @@ function sliceKeyframes(
           offset: compareRational(shifted, zero) < 0 ? zero : shifted,
         });
       }
+    }
+    // Include the value on both sides of an edit, even if no original key
+    // lands in the retained window. Never duplicate an authored endpoint.
+    const sample = keyframeSampler(points, 0);
+    const duration = subRational(clip.timelineOut, clip.timelineIn);
+    for (const edge of [windowStart, windowEnd]) {
+      if (compareRational(edge, zero) <= 0 || compareRational(edge, duration) >= 0 ||
+          points.some((pt) => compareRational(pt.offset, edge) === 0)) continue;
+      const { value, interpolation, approximate } = sample(edge);
+      if (approximate) warnings.add(`${clip.id} ${channel} at ${toSeconds(edge)}s: ${interpolation} curve sampled linearly because handles are unavailable.`);
+      kept.push({ offset: subRational(edge, windowStart), value, interpolation });
     }
     if (kept.length > 0) {
       kept.sort((a, b) => compareRational(a.offset, b.offset));
@@ -158,6 +173,7 @@ function clampFadeForRightPiece(fade: AudioFade | undefined, keptDur: RationalTi
 }
 
 function makeSubClip(
+  warnings: Set<string>,
   clip: TimelineClip,
   isSubtitle: boolean,
   fps: FrameRate,
@@ -176,6 +192,30 @@ function makeSubClip(
   const newDur = subRational(params.newTimelineOut, params.newTimelineIn);
   const speed = clip.speed > 0 ? clip.speed : 1;
 
+  let speedPoints = clip.speedPoints;
+  let srcOffsetStart = sourceSpanForTimelineDur(params.relStartInOrig, speed, fps);
+  let srcOffsetEnd = sourceSpanForTimelineDur(params.relEndInOrig, speed, fps);
+  if (speedPoints?.length) {
+    const map = speedPoints.map((pt) => ({ offset: pt.timelineOffset, value: toSeconds(pt.sourceOffset) }));
+    const duration = subRational(clip.timelineOut, clip.timelineIn);
+    if (!map.some((p) => compareRational(p.offset, zero) === 0)) map.push({ offset: zero, value: 0 });
+    if (!map.some((p) => compareRational(p.offset, duration) === 0)) {
+      map.push({ offset: duration, value: toSeconds(subRational(clip.sourceOut, clip.sourceIn)) });
+    }
+    const sample = keyframeSampler(map, 0);
+    srcOffsetStart = fromSeconds(sample(params.relStartInOrig).value);
+    srcOffsetEnd = fromSeconds(sample(params.relEndInOrig).value);
+    speedPoints = [
+      { timelineOffset: zero, sourceOffset: zero },
+      ...speedPoints.filter((pt) => compareRational(pt.timelineOffset, params.relStartInOrig) > 0 &&
+        compareRational(pt.timelineOffset, params.relEndInOrig) < 0).map((pt) => ({
+          timelineOffset: subRational(pt.timelineOffset, params.relStartInOrig),
+          sourceOffset: subRational(pt.sourceOffset, srcOffsetStart),
+        })),
+      { timelineOffset: newDur, sourceOffset: subRational(srcOffsetEnd, srcOffsetStart) },
+    ];
+  }
+
   let newSourceIn: RationalTime;
   let newSourceOut: RationalTime;
 
@@ -183,8 +223,6 @@ function makeSubClip(
     newSourceIn = zero;
     newSourceOut = newDur;
   } else {
-    const srcOffsetStart = sourceSpanForTimelineDur(params.relStartInOrig, speed, fps);
-    const srcOffsetEnd = sourceSpanForTimelineDur(params.relEndInOrig, speed, fps);
     newSourceIn = params.keepLeftEdges
       ? clip.sourceIn
       : minRational(addRational(clip.sourceIn, srcOffsetStart), maxRational(clip.sourceIn, subRational(clip.sourceOut, oneFrame)));
@@ -205,7 +243,7 @@ function makeSubClip(
     audioFade = clampFadeForRightPiece(clip.audioFade, newDur);
   }
 
-  const nextKf = sliceKeyframes(clip.keyframes, params.relStartInOrig, params.relEndInOrig, fps);
+  const nextKf = sliceKeyframes(clip.keyframes, params.relStartInOrig, params.relEndInOrig, fps, clip, warnings);
   const nextClipMarkers = sliceClipMarkers(clip.markers, params.relStartInOrig, params.relEndInOrig, fps);
 
   return {
@@ -216,6 +254,7 @@ function makeSubClip(
     sourceIn: newSourceIn,
     sourceOut: newSourceOut,
     keyframes: nextKf,
+    speedPoints,
     audioFade,
     transitionIn: params.keepLeftEdges ? clip.transitionIn : undefined,
     transitionOut: params.keepRightEdges ? clip.transitionOut : undefined,
@@ -240,6 +279,7 @@ export function rippleTimeline(sourceIr: TimelineIR, opts: RippleOptions): Rippl
   }
 
   const out = cloneTimelineIR(sourceIr);
+  const warnings = new Set<string>();
   const fps = out.fps;
   const zero = zeroTime(fps.num);
   const oneFrame = fromFrames(1, fps);
@@ -354,7 +394,7 @@ export function rippleTimeline(sourceIr: TimelineIR, opts: RippleOptions): Rippl
             clipsTrimmed++;
           } else {
             // Default `"split"`: cleanly razor-split at `atTime` and insert gap between halves
-            const leftPiece = makeSubClip(clip, isSubtitle, fps, {
+            const leftPiece = makeSubClip(warnings, clip, isSubtitle, fps, {
               idSuffix: "-L",
               newTimelineIn: clip.timelineIn,
               newTimelineOut: atTime,
@@ -363,7 +403,7 @@ export function rippleTimeline(sourceIr: TimelineIR, opts: RippleOptions): Rippl
               keepLeftEdges: true,
               keepRightEdges: false,
             });
-            const rightPiece = makeSubClip(clip, isSubtitle, fps, {
+            const rightPiece = makeSubClip(warnings, clip, isSubtitle, fps, {
               idSuffix: "-R",
               newTimelineIn: addRational(atTime, absDelta),
               newTimelineOut: addRational(clip.timelineOut, absDelta),
@@ -436,7 +476,7 @@ export function rippleTimeline(sourceIr: TimelineIR, opts: RippleOptions): Rippl
           const keptDur = subRational(delStart, cIn);
           if (compareRational(keptDur, zero) > 0) {
             nextClips.push(
-              makeSubClip(clip, isSubtitle, fps, {
+              makeSubClip(warnings, clip, isSubtitle, fps, {
                 newTimelineIn: cIn,
                 newTimelineOut: delStart,
                 relStartInOrig: zero,
@@ -457,7 +497,7 @@ export function rippleTimeline(sourceIr: TimelineIR, opts: RippleOptions): Rippl
           const keptDur = subRational(cOut, delEnd);
           if (compareRational(keptDur, zero) > 0) {
             nextClips.push(
-              makeSubClip(clip, isSubtitle, fps, {
+              makeSubClip(warnings, clip, isSubtitle, fps, {
                 newTimelineIn: delStart,
                 newTimelineOut: addRational(delStart, keptDur),
                 relStartInOrig: trimmedHead,
@@ -477,7 +517,7 @@ export function rippleTimeline(sourceIr: TimelineIR, opts: RippleOptions): Rippl
           const leftDur = subRational(delStart, cIn);
           const rightSkip = subRational(delEnd, cIn);
           const rightDur = subRational(cOut, delEnd);
-          const leftPiece = makeSubClip(clip, isSubtitle, fps, {
+          const leftPiece = makeSubClip(warnings, clip, isSubtitle, fps, {
             idSuffix: "-L",
             newTimelineIn: cIn,
             newTimelineOut: delStart,
@@ -486,7 +526,7 @@ export function rippleTimeline(sourceIr: TimelineIR, opts: RippleOptions): Rippl
             keepLeftEdges: true,
             keepRightEdges: false,
           });
-          const rightPiece = makeSubClip(clip, isSubtitle, fps, {
+          const rightPiece = makeSubClip(warnings, clip, isSubtitle, fps, {
             idSuffix: "-R",
             newTimelineIn: delStart,
             newTimelineOut: addRational(delStart, rightDur),
@@ -544,6 +584,9 @@ export function rippleTimeline(sourceIr: TimelineIR, opts: RippleOptions): Rippl
     out.markers = nextMarkers;
   }
 
+  for (const message of warnings) {
+    (out.importWarnings ??= []).push({ category: "keyframes", feature: "Ripple curve approximation", message });
+  }
   const normalized = normalizeTimelineIR(out);
   const durationAfter = computeTimelineDuration(normalized);
   const durBeforeSec = toSeconds(durationBefore);
@@ -568,6 +611,7 @@ export function rippleTimeline(sourceIr: TimelineIR, opts: RippleOptions): Rippl
       subtitlesAffected,
       markersShifted,
       markersDeleted,
+      ...(warnings.size ? { warnings: [...warnings] } : {}),
     },
   };
 }
@@ -590,6 +634,7 @@ export function formatRippleTerminal(
     `  Duration: ${s.durationBeforeSec.toFixed(3)}s → ${s.durationAfterSec.toFixed(3)}s (${s.durationDeltaSec >= 0 ? "+" : ""}${s.durationDeltaSec.toFixed(3)}s)`,
     `  Clips:    ${s.clipsUntouched} untouched · ${s.clipsShifted} shifted · ${s.clipsSplit} split · ${s.clipsTrimmed} trimmed · ${s.clipsDeleted} deleted`,
     `  Sync:     ${s.tracksAffected} track(s) · ${s.subtitlesAffected} subtitle(s) · ${s.markersShifted} marker(s) shifted, ${s.markersDeleted} deleted`,
+    ...(s.warnings ?? []).map((warning) => `  Warning: ${warning}`),
     ...writtenFiles.map((f) => `  Output:   ${f}`),
   ];
   return lines.join("\n");

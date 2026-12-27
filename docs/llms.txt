@@ -16,32 +16,52 @@
 # Install via Homebrew (macOS / Linux)
 brew install xixihhhh/tap/cutbridge
 
-# Or run directly from the v0.3.0 GitHub Release tarball
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge --help
+# Or run directly from the v0.4.0 GitHub Release tarball
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge --help
 
 # Auto-discover local CapCut / Jianying drafts & convert to DaVinci Resolve FCPXML v1.10
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge scan
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge convert ./examples/sample-capcut-draft --to fcpxml -o ./resolve.fcpxml
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge scan
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge convert ./examples/sample-capcut-draft --to fcpxml -o ./resolve.fcpxml
 
-# Exact rational frame-rate conform (0.00ms A/V drift) & multi-track ripple edit
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --json
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge ripple ./resolve.fcpxml --at 4.5 --delta -3.0 -o ./trimmed.fcpxml --json
+# Frame-rate conform with measured drift & multi-track ripple edit
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --json
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge ripple ./resolve.fcpxml --at 4.5 --delta -3.0 -o ./trimmed.fcpxml --json
 
 # Pre-delivery NLE linter, programmatic transform & visual git diff
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge lint ./resolve.fcpxml --check-media --strict
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps -o ./vertical.fcpxml
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge diff ./examples/sample-capcut-draft ./examples/sample-edited.fcpxml --html ./diff.html
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge lint ./resolve.fcpxml --check-media --strict
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps -o ./vertical.fcpxml
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge diff ./examples/sample-capcut-draft ./examples/sample-edited.fcpxml --html ./diff.html
 
 # Launch local Cinema Grading Suite Web Studio (http://127.0.0.1:7878)
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.3.0/cutbridge-0.3.0.tgz cutbridge ui
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.4.0/cutbridge-0.4.0.tgz cutbridge ui
 ```
 
-## Core Capabilities (v0.3.0)
+## CutBridge v0.4.0 compatibility by direction
 
-- **Exact Rational Frame-Rate Conform Engine (`cutbridge conform`)**: Re-times every clip start/duration/in/out, keyframe timestamp, transition duration, audio fade, marker, subtitle cue, asset duration/fps, and sequence timecode across `23.976` (`1001/24000s`), `24`, `25`, `29.97` (`1001/30000s`), `30`, `50`, `59.94` (`1001/60000s`), and `60` fps with exact frame-grid quantization, `0.00ms` A/V drift, `-o` extension format auto-detection, and `--json` drift diagnostics.
-- **Frame-Accurate Timeline Ripple Edit (`cutbridge ripple`)**: Inserts gaps (`--delta +sec`) or performs ripple deletes (`--delta -sec`) across video, overlay, audio, voiceover, BGM, subtitle, and marker tracks simultaneously — splitting or trimming spanning clips cleanly, dropping fully-covered clips, keeping tracks contiguous and clamped `>= 0`.
-- **Bidirectional NLE Conversion**: Lossless BigInt rational timecode conversion across CapCut/Jianying Desktop, DaVinci Resolve / FCPXML v1.10, Premiere Pro FCP7 xmeml v4, OpenTimelineIO (`.otio`), CMX 3600 EDL, `shot-manifest.json` v1.0, SRT/VTT/ASS subtitles, and Resolve Marker CSV.
-- **Keyframes, Crop, Audio Fades, Transitions & DaVinci Resolve Reel Name Synthesis**: Round-trips position/scale/rotation keyframes, crop rects, opacity ramps, audio fades, transitions, and deterministic Reel Names (`com.apple.proapps.studio.reel`) to prevent `"Clip Not Found"`.
+| Format / CLI | Read into CutBridge | Write from CutBridge | Limits and review |
+| --- | --- | --- | --- |
+| CapCut / Jianying · capcut | Plaintext draft, microsecond cuts, text, selected effect references and keys | 5.9-style plaintext bundle. Same-draft export retains native filter and sticker records | Encrypted drafts require a readable fallback. Render unavailable effects before switching editors. |
+| OpenTimelineIO · otio | Clip.1 and Clip.2, active and alternate media, gaps, markers, freeze frames and asymmetric transitions | Clip.2, Marker.2, LinearTimeWarp and FreezeFrame. Python OpenTimelineIO 0.18.1 reads the fixtures | Nested stacks become flat tracks. Private keyframes, gain and effects may be ignored by other readers. |
+| Shot manifest v1.0 · manifest | Video and image shots, edited-time subtitles and source namespaces | One public visual sequence plus nested cues. Preserves source, extensions and metadata on a direct round trip | Extra tracks use metadata.cutbridge. Other apps must interpret their own fields. Media files are not embedded. |
+| FCPXML 1.10 · fcpxml | Spine cuts, lanes, titles, markers and positive constant speed | Asset references, connected lanes, selected keys and fades | Flatten compound clips first. Review non-linear time maps, surround audio, handles and anchors. |
+| FCP7 XML v4 · xmeml | Clip items, generators, basic motion, gain and sequence markers | Flat tracks, reel names, titles and selected effects | No native .prproj support. Nested sequences, links, channel routing and easing can change. |
+| CMX 3600 · edl | Reels, cuts, M2 speeds and marker comments | One primary video and audio track, eight-character reels | Export subtitles separately. Rebuild overlays and transforms. |
+| SRT, VTT, ASS · srt / vtt / ass | Subtitle cues, basic ASS styling | Caption files for extraction and reinjection | No media edits, effects or timeline markers. Complex styling can change. |
+| Resolve CSV · markers | Import or merge markers | Export marker rows | Marker exchange only. |
+
+Run `inspect --to` for a dry run and review `convert --json` before delivery. Fidelity Doctor compares input and serialized read-back, including source import warnings. Each affected category costs 8 points for yellow or 22 for red, using its highest severity. A score of 100 covers only the checked structure. Check media with `--check-media`, open the project in the target editor and review rendered frames and audio. Desktop editor versions have not been certified.
+
+The bundled CapCut draft kept **one marker and two effects in each of four cycles**. Its OTIO export opened in Python OpenTimelineIO 0.18.1 with 24 seconds, 14 clips and three markers including two effect reminders. A 2× clip occupies five seconds and samples ten. The reverse 11-second fixture retained four active media URLs, an alternate reference, an 86,400-frame start, a freeze and 6/12-frame transition offsets. Nested grouping was flattened and flagged.
+
+The [HotClip fixture](https://github.com/xixihhhh/cutbridge/blob/v0.4.0/examples/hotclip.shot-manifest.json) came through ClipForge storage. Both edited-time cues survive at 0.5–1 and 2.5–3 seconds. A still remains an image. Incoming `source_tool` takes precedence, followed by a string `source`. New manifests default to `cutbridge`. Keep `start_s` and `end_s` in edited timeline seconds. Convert source-clock captions upstream.
+
+`conform` keeps each cut at least one target frame long. Ten adjacent one-frame cuts at 60 fps need ten frames at 24 fps, where the original duration fits four. This test reports **250 ms** of boundary shift and A/V drift. Native asset fps and duration stay unchanged. Use `--strict` to refuse output above half a frame or when previously aligned events separate. Check `alignedEventPairs` before interpreting a zero drift value.
+
+## Other commands
+
+- `ripple` inserts gaps or removes intervals. Linear and hold cuts are sampled on both sides. Unsupported curve handles produce a warning.
+- `diff` compares keyframe times, values, interpolation and speed points.
+
 - **Deterministic Pre-Delivery Linter (`cutbridge lint`)**: Detects 1–3 frame flash gaps, same-track overlaps, out-of-bounds trims, mixed frame rates, muted master tracks, offline media, and unreadable subtitles (`>25 CPS` or `<0.6s`).
 - **Programmatic Pipeline (`transform`, `concat`, `batch`, `inject-subs`, `markers`)**: 16:9 → 9:16 reframe, gap ripple-delete, track isolation, multi-timeline concat, batch conversion, subtitle injection, and Resolve Marker CSV round-trip.
 - **Local Cinema Grading Suite Studio (`cutbridge ui`)**: Zoomable 25%–400% timeline ruler, draggable `#F97316` playhead with live SMPTE readout, per-track `M`/`S`/`V` toggles, Lint Overlay, editable Subtitle Table with live CPS meter, Fidelity Doctor, Visual Diff, and 1-click export to 10 formats.

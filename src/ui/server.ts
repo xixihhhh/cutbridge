@@ -974,7 +974,7 @@ function buildUiHtml(initialPayload: unknown): string {
     <div class="brand-title">
       <span>CutBridge</span>
       <span class="brand-sep">/</span>
-      <span class="brand-sub">CINEMA GRADING SUITE · v0.3.0 · 100% LOCAL</span>
+      <span class="brand-sub">CINEMA GRADING SUITE · v0.4.0 · 100% LOCAL</span>
     </div>
   </div>
   <div class="tabs">
@@ -1828,7 +1828,7 @@ export async function startUiServer(opts?: UiServerOptions): Promise<RunningUiSe
       const pathname = reqUrl.pathname;
 
       if (req.method === "GET" && pathname === "/api/health") {
-        sendJson(res, 200, { ok: true, service: "cutbridge-ui", version: "0.3.0" });
+        sendJson(res, 200, { ok: true, service: "cutbridge-ui", version: "0.4.0" });
         return;
       }
 

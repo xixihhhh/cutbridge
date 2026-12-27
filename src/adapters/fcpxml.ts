@@ -10,9 +10,11 @@
  * - Generates DaVinci Resolve & Final Cut Pro compliant `<fcpxml version="1.10">`.
  */
 import { basename } from "node:path";
+import { vectorKeyframes } from "../core/keyframes.js";
 import {
   type AudioFade,
   type ClipCrop,
+  type ImportWarning,
   type ClipKeyframe,
   type ClipKeyframes,
   type ClipTransform,
@@ -318,15 +320,8 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
     const filePath = fileUrlToPath(rawSrc);
     const hasVideo = assetEl.attrs.hasVideo === "1" || assetEl.attrs.hasVideo === "true";
     const hasAudio = assetEl.attrs.hasAudio === "1" || assetEl.attrs.hasAudio === "true";
-    const mediaType: MediaAsset["mediaType"] = hasVideo
-      ? "video"
-      : hasAudio
-        ? "audio"
-        : /\.(mp3|wav|m4a|aac|flac|ogg)$/i.test(filePath)
-          ? "audio"
-          : /\.(png|jpe?g|webp|tiff?)$/i.test(filePath)
-            ? "image"
-            : "video";
+    const mediaType: MediaAsset["mediaType"] = /\.(png|jpe?g|webp|tiff?|heic|avif|bmp)(?:[?#]|$)/i.test(filePath)
+      ? "image" : !hasVideo && (hasAudio || /\.(mp3|wav|m4a|aac|flac|ogg)$/i.test(filePath)) ? "audio" : "video";
 
     const duration = assetEl.attrs.duration
       ? parseFcpxmlTime(assetEl.attrs.duration)
@@ -374,6 +369,49 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
   if (!spine) {
     throw new Error("FCPXML <sequence> does not contain a <spine> element");
   }
+
+  const importWarnings: ImportWarning[] = [];
+  if ((sequence.attrs.audioLayout && sequence.attrs.audioLayout !== "stereo") ||
+      (sequence.attrs.audioRate && !["48k", "48000"].includes(sequence.attrs.audioRate))) {
+    importWarnings.push({ category: "audio", feature: "Sequence audio layout",
+      message: `FCPXML ${sequence.attrs.audioLayout ?? ""} ${sequence.attrs.audioRate ?? ""} is projected to 48 kHz stereo.` });
+  }
+  for (const asset of findChildren(resources, "asset")) {
+    if (Number(asset.attrs.audioChannels) > 2) importWarnings.push({
+      category: "audio", feature: "Multichannel source", message: `${asset.attrs.id}: ${asset.attrs.audioChannels} channels have no routing in the flat timeline.`,
+    });
+  }
+  if (toSeconds(tcStart)) importWarnings.push({ category: "cuts", feature: "Sequence timecode",
+    message: `FCPXML sequence start ${sequence.attrs.tcStart} is normalized to zero.` });
+  function inspectNative(node: XmlElement, owner: string) {
+    const label = node.attrs.name || node.attrs.ref || owner;
+    if (["ref-clip", "mc-clip", "sync-clip", "audition"].includes(node.tag)) {
+      importWarnings.push({ category: "cuts", feature: "Unsupported compound clip", severity: "red",
+        message: `${node.tag} ${label} (${node.attrs.duration ?? "unknown duration"}) cannot be expanded. Render or flatten it first.` });
+    }
+    if (node.tag === "timeMap") {
+      const points = findChildren(node, "timept");
+      if (points.length !== 2 || points.some((pt) => pt.attrs.interp && pt.attrs.interp !== "linear") ||
+          toSeconds(parseFcpxmlTime(points[1]?.attrs.value)) <= toSeconds(parseFcpxmlTime(points[0]?.attrs.value))) {
+        importWarnings.push({ category: "speed", feature: "Nonlinear or non-forward timeMap",
+          message: `${owner}: ${points.length} time points reduced to one forward rate.` });
+      }
+    }
+    if (["filter-video", "filter-audio", "filter-video-mask"].includes(node.tag)) {
+      importWarnings.push({ category: "effects", feature: "FCPXML filter omitted", message: `${owner}: ${node.tag} ${label}.` });
+    }
+    if (node.tag === "keyframe" && ((node.attrs.curve && !["linear", "smooth"].includes(node.attrs.curve)) ||
+        node.attrs.interp || node.attrs.inTime || node.attrs.outTime)) {
+      importWarnings.push({ category: "keyframes", feature: "FCPXML interpolation simplified",
+        message: `${owner} at ${node.attrs.time}: curve controls are not represented.` });
+    }
+    if (node.tag === "param" && findChild(node, "keyframeAnimation") &&
+        !["position", "scale", "rotation", "volume", "opacity"].includes((node.attrs.name ?? "").toLowerCase())) {
+      importWarnings.push({ category: "keyframes", feature: "FCPXML animation omitted", message: `${owner}: ${label}.` });
+    }
+    for (const child of node.children) inspectNative(child, label);
+  }
+  inspectNative(spine, "spine");
 
   const laneBuckets = new Map<string, { kind: TrackKind; laneNum: number; name: string; clips: TimelineClip[] }>();
   const markers: TimelineMarker[] = [];
@@ -635,6 +673,7 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
     id: project?.attrs.uid ?? `fcpxml-${Date.now()}`,
     name: opts?.name || project?.attrs.name || event?.attrs.name || "FCPXML Timeline",
     sourceFormat: "fcpxml",
+    importWarnings,
     fps: seqFormat.fps,
     width: seqFormat.width,
     height: seqFormat.height,
@@ -699,7 +738,7 @@ export function serializeFcpxml(ir: TimelineIR): string {
             fps
           ),
           hasVideo: isAudio ? undefined : "1",
-          hasAudio: "1",
+          hasAudio: asset?.mediaType === "image" ? undefined : "1",
           format: isAudio ? undefined : "r1",
           audioSources: "1",
           audioChannels: "2",
@@ -783,42 +822,24 @@ export function serializeFcpxml(ir: TimelineIR): string {
       const transformParams: XmlElement[] = [];
 
       if (kf?.positionX?.length || kf?.positionY?.length) {
-        const px = kf?.positionX ?? [];
-        const py = kf?.positionY ?? [];
-        const len = Math.max(px.length, py.length);
-        const kfNodes: XmlElement[] = [];
-        for (let i = 0; i < len; i++) {
-          const ptX = px[i] ?? px[px.length - 1];
-          const ptY = py[i] ?? py[py.length - 1];
-          const off = ptX?.offset ?? ptY?.offset ?? zeroTime(fps.num);
-          kfNodes.push(
-            el("keyframe", {
-              time: formatFcpxmlTime(addRational(srcIn, off), fps),
-              value: `${ptX?.value ?? tr.x} ${ptY?.value ?? tr.y}`,
-              curve: ptX?.interpolation === "ease" ? "smooth" : "linear",
-            })
-          );
-        }
+        const kfNodes = vectorKeyframes(kf.positionX ?? [], kf.positionY ?? [], tr.x, tr.y).map((pt) =>
+          el("keyframe", {
+            time: formatFcpxmlTime(addRational(srcIn, pt.offset), fps),
+            value: `${pt.x} ${pt.y}`,
+            curve: pt.interpolation === "ease" ? "smooth" : "linear",
+          })
+        );
         transformParams.push(el("param", { name: "position" }, [el("keyframeAnimation", {}, kfNodes)]));
       }
 
       if (kf?.scaleX?.length || kf?.scaleY?.length) {
-        const sx = kf?.scaleX ?? [];
-        const sy = kf?.scaleY ?? [];
-        const len = Math.max(sx.length, sy.length);
-        const kfNodes: XmlElement[] = [];
-        for (let i = 0; i < len; i++) {
-          const ptX = sx[i] ?? sx[sx.length - 1];
-          const ptY = sy[i] ?? sy[sy.length - 1];
-          const off = ptX?.offset ?? ptY?.offset ?? zeroTime(fps.num);
-          kfNodes.push(
-            el("keyframe", {
-              time: formatFcpxmlTime(addRational(srcIn, off), fps),
-              value: `${ptX?.value ?? tr.scaleX} ${ptY?.value ?? ptX?.value ?? tr.scaleY}`,
-              curve: ptX?.interpolation === "ease" ? "smooth" : "linear",
-            })
-          );
-        }
+        const kfNodes = vectorKeyframes(kf.scaleX ?? [], kf.scaleY ?? [], tr.scaleX, tr.scaleY).map((pt) =>
+          el("keyframe", {
+            time: formatFcpxmlTime(addRational(srcIn, pt.offset), fps),
+            value: `${pt.x} ${pt.y}`,
+            curve: pt.interpolation === "ease" ? "smooth" : "linear",
+          })
+        );
         transformParams.push(el("param", { name: "scale" }, [el("keyframeAnimation", {}, kfNodes)]));
       }
 

@@ -6,11 +6,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
+### Fixed
+
+- CapCut plaintext drafts retain native effect materials, references and standalone sticker placement. Four round trips of the bundled draft each kept one marker and two effects.
+- OTIO emits `Marker.2` and `Clip.2`. The official Python OpenTimelineIO 0.18.1 reader verifies the 24-second sample and 5-second 2× edit. Reverse tests cover alternate references, freeze frames, timecode and asymmetric offsets. Nested stacks are flattened with a warning.
+- Shot manifests retain primary images, source fields, producer extensions, metadata and both edited-time HotClip captions. New manifests default to `cutbridge`. Existing producer names are preserved.
+- Independent XML animation channels are sampled at the union of their timestamps. Diff detects same-count edits and speed points. Ripple splits sample linear and hold boundaries and warn on unsupported curve interpolation.
+
+### Changed
+
+- Fidelity Doctor checks serialized output and source import warnings, identifies specific losses and scores affected categories. See the [read/write limitations](README.md#compatibility-by-direction).
+- Conform preserves native media properties and reports actual drift and the worst boundary. Ten 60 fps one-frame cuts converted to 24 fps shift by 250 ms when preserving every cut. `--strict` or MCP `strict: true` refuses excessive shift or broken sync before export.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added
 - **Exact Rational Frame-Rate Conform Engine (`cutbridge conform <in> --fps 24|25|29.97|30|50|60 -o <out>`)**:
-  - Precisely re-times every clip start/duration/in/out, keyframe timestamp (anchored in absolute timeline time), speed point, transition duration, audio fade, clip/timeline marker, subtitle cue, asset duration/fps, and sequence start timecode across integer and NTSC rational timebases (`1001/24000s`, `1001/30000s`, `1001/60000s`, CapCut microseconds, Premiere frames) with exact frame-grid quantization and `0.00ms` A/V drift.
+  - Precisely re-times every clip start/duration/in/out, keyframe timestamp (anchored in absolute timeline time), speed point, transition duration, audio fade, clip/timeline marker, subtitle cue, asset duration/fps, and sequence start timecode across integer and NTSC rational timebases (`1001/24000s`, `1001/30000s`, `1001/60000s`, CapCut microseconds, Premiere frames) with frame-grid quantization. See the 0.4.0 correction for dense cuts.
   - Auto-detects output format from `-o` extension (or explicit `--to`), updates sequence/project fps metadata properly across FCPXML, Premiere xmeml, CapCut, OTIO, EDL, and `shot-manifest.json`, and emits structured `--json` drift diagnostics.
 - **Frame-Accurate Multi-Track Timeline Ripple Edit (`cutbridge ripple <in> --at <sec> --delta <+sec|-sec> -o <out>`)**:
   - Performs gap insertion (`--delta +sec`) and ripple deletion (`--delta -sec` over `[at, at+|delta|]`) across video, overlay, audio, voiceover, BGM, subtitle, and marker tracks in lockstep.
@@ -47,6 +61,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Initial release of CutBridge (MIT, pure TypeScript, zero native addons): bidirectional NLE timeline converter across CapCut/Jianying drafts, DaVinci Resolve / Final Cut Pro FCPXML v1.10, Adobe Premiere Pro xmeml v4, OpenTimelineIO (`.otio`), CMX 3600 EDL, `shot-manifest.json` v1.0, and SRT/VTT/ASS subtitles.
 - Conversion Fidelity Doctor with timecoded `[CutBridge]` downgrade markers, Media Relinker (`--relink`), local CapCut/Jianying draft auto-scanner (`cutbridge scan`), cross-format visual `git diff` engine (`cutbridge diff --html`), interactive Web Studio, and local stdio MCP server.
 
-[Unreleased]: https://github.com/xixihhhh/cutbridge/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/xixihhhh/cutbridge/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.4.0
 [0.3.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.3.0
 [0.2.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.2.0
