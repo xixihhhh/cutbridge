@@ -5,17 +5,20 @@
  * directory), inspects draft metadata, duration, clip counts, and detects whether
  * `draft_content.json` is plaintext or encrypted (checking for `template.json` fallback).
  */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readTimelineFile } from "./formats.js";
+import { computeTimelineDuration } from "./ir.js";
+import { toSeconds, frameRateToNumber } from "./rational.js";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { isEncryptedCapCutContent } from "../adapters/capcut.js";
 
 export interface ScannedDraft {
   name: string;
-  app: "CapCut" | "Jianying" | "Custom";
+  app: "CapCut" | "Jianying" | "Custom" | "Final Cut Pro";
   folderPath: string;
   contentPath: string;
-  status: "ready" | "encrypted_with_fallback" | "encrypted";
+  status: "ready" | "encrypted_with_fallback" | "encrypted" | "unreadable";
   fallbackPath?: string;
   durationSec?: number;
   fps?: number;
@@ -97,6 +100,19 @@ function inspectDraftFolder(
   folderPath: string,
   app: ScannedDraft["app"]
 ): ScannedDraft | null {
+  if (/\.fcpxmld$/i.test(folderPath)) {
+    const info = {
+      name: basename(folderPath), folderPath, app: "Final Cut Pro" as const,
+      contentPath: join(folderPath, "Info.fcpxml"), modifiedAt: statSync(folderPath).mtime.toISOString(),
+    };
+    try {
+      const { ir } = readTimelineFile(folderPath);
+      return { ...info, status: "ready", durationSec: toSeconds(computeTimelineDuration(ir)),
+        fps: frameRateToNumber(ir.fps), trackCount: ir.tracks.length };
+    } catch {
+      return { ...info, status: "unreadable" };
+    }
+  }
   const contentPath = join(folderPath, "draft_content.json");
   if (!existsSync(contentPath)) return null;
 
@@ -229,7 +245,7 @@ export function scanLocalDrafts(customRoot?: string): {
       if (entry.startsWith(".")) continue;
       const sub = join(root.path, entry);
       try {
-        if (!statSync(sub).isDirectory()) continue;
+        if (!lstatSync(sub).isDirectory()) continue;
       } catch {
         continue;
       }

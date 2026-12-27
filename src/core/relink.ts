@@ -5,8 +5,10 @@
  * moving a CapCut/Jianying draft across machines or into DaVinci Resolve / Premiere,
  * and 01:00:00:00 vs 00:00:00:00 source timecode offset mismatches).
  */
-import { readdirSync, statSync } from "node:fs";
-import { basename, extname, join, resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { closeSync, lstatSync, openSync, readSync, readdirSync } from "node:fs";
+import { basename, extname, join, relative, resolve, sep } from "node:path";
 import { type TimelineIR, cloneTimelineIR } from "./ir.js";
 import {
   addRational,
@@ -16,120 +18,145 @@ import {
   zeroTime,
 } from "./rational.js";
 
+export interface MediaCandidate {
+  relativePath: string;
+  bytes: number;
+  sha256: string;
+  durationSec: number | null;
+  resolution: string | null;
+}
+export type RelinkMap = Record<string, string | { relativePath: string; sha256?: string }>;
 export interface RelinkResult {
   ir: TimelineIR;
   relinkedCount: number;
   unresolvedPaths: string[];
+  ambiguous: Array<{ from: string; candidates: MediaCandidate[] }>;
   mappings: Array<{ from: string; to: string }>;
 }
 
-/** Recursively index files under `rootDir` by lowercase basename and stem. */
-function indexMediaFiles(rootDir: string, maxDepth = 6): {
-  byBasename: Map<string, string>;
-  byStem: Map<string, string>;
-} {
-  const byBasename = new Map<string, string>();
-  const byStem = new Map<string, string>();
+export function relinkSummary({ relinkedCount, unresolvedPaths, ambiguous, mappings }: RelinkResult) {
+  return { relinkedCount, unresolvedPaths, ambiguous, mappings };
+}
 
-  function walk(dir: string, depth: number): void {
-    if (depth > maxDepth) return;
-    let entries: string[];
-    try {
-      entries = readdirSync(dir);
-    } catch {
-      return;
-    }
-    for (const name of entries) {
+const key = (name: string) => name.normalize("NFC").toLowerCase();
+const stem = (name: string) => key(basename(name, extname(name)));
+const portable = (path: string) => path.split(sep).join("/");
+
+function indexMediaFiles(root: string) {
+  const byName = new Map<string, string[]>();
+  const byStem = new Map<string, string[]>();
+  const paths = new Map<string, string>();
+  function add(index: Map<string, string[]>, name: string, file: string) {
+    const list = index.get(name) ?? [];
+    list.push(file);
+    index.set(name, list);
+  }
+  function walk(dir: string) {
+    // Never treat an incomplete (unreadable or depth-limited) scan as a unique match.
+    for (const name of readdirSync(dir).sort()) {
       if (name.startsWith(".") || name === "node_modules") continue;
-      const full = join(dir, name);
-      let st;
-      try {
-        st = statSync(full);
-      } catch {
-        continue;
-      }
-      if (st.isDirectory()) {
-        walk(full, depth + 1);
-      } else if (st.isFile()) {
-        const lowerBase = name.toLowerCase();
-        if (!byBasename.has(lowerBase)) {
-          byBasename.set(lowerBase, resolve(full));
-        }
-        const stem = name.slice(0, name.length - extname(name).length).toLowerCase();
-        if (stem && !byStem.has(stem)) {
-          byStem.set(stem, resolve(full));
-        }
-      }
+      const path = join(dir, name);
+      const st = lstatSync(path);
+      if (st.isDirectory()) walk(path);
+      if (!st.isFile()) continue; // includes symlinks and devices
+      paths.set(portable(relative(root, path)), path);
+      add(byName, key(name), path);
+      add(byStem, stem(name), path);
     }
   }
-
-  walk(resolve(rootDir), 0);
-  return { byBasename, byStem };
+  if (!lstatSync(root).isDirectory()) throw new Error("Choose a local media folder.");
+  walk(root);
+  return { byName, byStem, paths };
 }
 
-function extractBasenameCrossPlatform(filePath: string): string {
-  const normalized = filePath.replace(/\\/g, "/");
-  return basename(normalized);
+function describe(root: string, path: string): MediaCandidate {
+  const hash = createHash("sha256");
+  const chunk = Buffer.allocUnsafe(1024 * 1024);
+  const fd = openSync(path, "r");
+  let bytes = 0;
+  try {
+    for (;;) {
+      const count = readSync(fd, chunk);
+      if (!count) break;
+      hash.update(chunk.subarray(0, count));
+      bytes += count;
+    }
+  } finally {
+    closeSync(fd);
+  }
+  const result: MediaCandidate = {
+    relativePath: portable(relative(root, path)), bytes, sha256: hash.digest("hex"),
+    durationSec: null, resolution: null,
+  };
+  const probe = spawnSync("ffprobe", ["-v", "error", "-protocol_whitelist", "file",
+    "-format_whitelist", "mov,matroska,webm,avi,wav,mp3,flac,ogg,aac,mpeg,mpegts,mxf,image2",
+    "-show_entries", "stream=width,height:format=duration", "-of", "json", path],
+    { encoding: "utf8", timeout: 10000, maxBuffer: 256 * 1024, windowsHide: true });
+  if (probe.status === 0) {
+    try {
+      const info = JSON.parse(probe.stdout);
+      const video = info.streams?.find((v: { width?: number; height?: number }) => v.width && v.height);
+      if (video) result.resolution = String(video.width) + "x" + video.height;
+      const duration = Number(info.format?.duration);
+      if (Number.isFinite(duration)) result.durationSec = duration;
+    } catch { /* Keep unknown metadata explicit; never break a tie by probe order. */ }
+  }
+  return result;
 }
 
-/** Scan `mediaDir` recursively and relink broken or cross-OS media paths by filename / stem. */
-export function relinkTimelineMedia(ir: TimelineIR, mediaDir: string): RelinkResult {
+/** Map exact original paths to an indexed, project-relative choice. Never guess between cards. */
+export function relinkTimelineMedia(ir: TimelineIR, mediaDir: string, map: RelinkMap = {}): RelinkResult {
+  if (!map || typeof map !== "object" || Array.isArray(map)) throw new Error("Expected a relink map object.");
   const out = cloneTimelineIR(ir);
-  const { byBasename, byStem } = indexMediaFiles(mediaDir);
-
-  const mappings: Array<{ from: string; to: string }> = [];
+  const root = resolve(mediaDir);
+  const { byName, byStem, paths } = indexMediaFiles(root);
+  const cache = new Map<string, MediaCandidate>();
+  const describeOnce = (path: string) => {
+    if (!cache.has(path)) cache.set(path, describe(root, path));
+    return cache.get(path)!;
+  };
+  const mappings: RelinkResult["mappings"] = [];
+  const ambiguous: RelinkResult["ambiguous"] = [];
   const unresolvedPaths: string[] = [];
-  const pathRemap = new Map<string, string>();
-
-  function tryResolve(origPath: string): string | null {
-    if (!origPath) return null;
-    if (pathRemap.has(origPath)) return pathRemap.get(origPath)!;
-    const base = extractBasenameCrossPlatform(origPath);
-    const exact = byBasename.get(base.toLowerCase());
-    if (exact) {
-      pathRemap.set(origPath, exact);
-      return exact;
+  const pathRemap = new Map<string, string | null>();
+  function match(from: string) {
+    if (pathRemap.has(from)) return pathRemap.get(from)!;
+    let selected: string | undefined;
+    if (Object.hasOwn(map, from)) {
+      const choice = map[from];
+      const path = typeof choice === "string" ? choice : choice?.relativePath;
+      selected = path && paths.get(path);
+      if (!selected) throw new Error("Choose an indexed relative media path for " + from);
+      if (typeof choice === "object" && choice.sha256 !== undefined && describeOnce(selected).sha256 !== choice.sha256)
+        throw new Error("The chosen media changed. Review the candidates again: " + from);
+    } else {
+      const name = basename(from.replace(/\\/g, "/"));
+      const candidates = byName.get(key(name)) ?? byStem.get(stem(name)) ?? [];
+      if (candidates.length === 1) selected = candidates[0];
+      if (candidates.length > 1) ambiguous.push({ from, candidates: candidates.map(describeOnce) });
     }
-    const stem = base.slice(0, base.length - extname(base).length).toLowerCase();
-    const fuzzy = stem ? byStem.get(stem) : undefined;
-    if (fuzzy) {
-      pathRemap.set(origPath, fuzzy);
-      return fuzzy;
-    }
-    return null;
+    if (!selected) unresolvedPaths.push(from);
+    else if (selected !== from) mappings.push({ from, to: selected });
+    pathRemap.set(from, selected ?? null);
+    return selected ?? null;
   }
 
   for (const asset of out.assets) {
     if (!asset.path) continue;
-    const matched = tryResolve(asset.path);
-    if (matched) {
-      if (matched !== asset.path) {
-        mappings.push({ from: asset.path, to: matched });
-        asset.path = matched;
-      }
-      asset.missing = false;
-    } else {
-      asset.missing = true;
-      unresolvedPaths.push(asset.path);
-    }
+    const candidate = match(asset.path);
+    asset.missing = !candidate;
+    if (candidate) asset.path = candidate;
   }
-
   for (const track of out.tracks) {
     for (const clip of track.clips) {
-      if (!clip.sourcePath) continue;
-      const matched = tryResolve(clip.sourcePath);
-      if (matched) {
-        clip.sourcePath = matched;
-      }
+      if (clip.sourcePath) clip.sourcePath = match(clip.sourcePath) ?? clip.sourcePath;
     }
   }
-
-  return {
-    ir: out,
-    relinkedCount: mappings.length,
-    unresolvedPaths: Array.from(new Set(unresolvedPaths)),
-    mappings,
-  };
+  for (const item of ambiguous) {
+    (out.importWarnings ??= []).push({ category: "media", severity: "red",
+      feature: "Ambiguous media", message: item.from + " has multiple candidates. Choose one with --relink-map." });
+  }
+  return { ir: out, relinkedCount: mappings.length, unresolvedPaths, ambiguous, mappings };
 }
 
 /**

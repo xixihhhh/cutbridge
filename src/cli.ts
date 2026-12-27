@@ -20,7 +20,7 @@
  */
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
-import { basename, extname, resolve } from "node:path";
+import { basename, extname, join, resolve } from "node:path";
 import { importMarkersCsv, serializeMarkersCsv } from "./adapters/markers-csv.js";
 import {
   type SubtitleFormat,
@@ -30,6 +30,7 @@ import {
   serializeSrt,
   serializeVtt,
 } from "./adapters/subtitles.js";
+import { exportChapters, type ChapterFormat } from "./core/chapters.js";
 import { ConformDriftError, conformTimeline, formatConformTerminal } from "./core/conform.js";
 import { diffTimelines, formatDiffTerminal, renderDiffHtml } from "./core/diff.js";
 import { auditConversionFidelity, type FidelityReport } from "./core/fidelity.js";
@@ -50,10 +51,13 @@ import {
   formatRippleTerminal,
   rippleTimeline,
 } from "./core/ripple.js";
+import { type RelinkMap, relinkSummary } from "./core/relink.js";
 import { scanLocalDrafts } from "./core/scanner.js";
 import {
   type ReframeMode,
   batchConvertDirectory,
+  doctorDirectory,
+  freshOutputDirectory,
   concatTimelines,
   transformTimeline,
 } from "./core/transform.js";
@@ -67,14 +71,16 @@ cutbridge v${VERSION} — Pandoc + git diff + Conform/Ripple + Pre-Delivery Lint
 
 Usage:
   cutbridge inspect <input> [options]                    Inspect tracks, clips, Reel Names & Fidelity Doctor
-  cutbridge convert <input> --to <fmt> -o <out>          Convert bidirectionally between NLE timeline formats
+  cutbridge convert <input> --to <fmt> -o <out>          Convert timelines [--relink <dir> --relink-map <json>]
   cutbridge conform <input> --fps <rate> -o <out>        Measure drift, refuse excessive shift with --strict
   cutbridge ripple <input> --at <s> --delta <±s> -o <o>  Frame-accurate ripple gap insert (+s) or delete (-s)
   cutbridge diff <old> <new> [options]                   Visual & terminal git diff across ANY two timelines
   cutbridge lint <input> [options]                       Pre-delivery NLE linter (flash gaps, overlaps, CPS, offline media)
   cutbridge transform <input> [options]                  Conform FPS, reframe aspect (fill/letterbox), ripple gaps, filter tracks
   cutbridge concat <a..> -o <out> [options]              Merge multiple timelines end-to-end with exact timecode math
-  cutbridge batch <dir> --to <fmt> --out-dir <d>         Batch-convert a directory of drafts/timelines with report
+  cutbridge doctor <dir> --plan [--to otio] [--relink <dir>] [--json]   Preview media, losses and collisions
+  cutbridge batch <dir> --to <fmt> [--out-dir <d>] [--strict]         Batch-convert a directory of drafts/timelines with report
+  cutbridge chapters <input> [--format youtube|bilibili|json] [--from-clips] [--strict] [-o <out>]
   cutbridge subtitles <input> [--format srt|vtt|ass] [-o <out>]
   cutbridge inject-subs <timeline> <subs> [-o <out>] [--to <fmt>] [--mode replace|append]
   cutbridge markers export|import|list <input> [csv] [-o <out>] [--mode merge|replace]
@@ -84,7 +90,7 @@ Usage:
 
 Supported Formats (--from / --to):
   capcut (jianying)   CapCut / Jianying Desktop draft folder (draft_content.json + draft_meta_info.json)
-  fcpxml (resolve)    DaVinci Resolve & Final Cut Pro FCPXML v1.10 (.fcpxml)
+  fcpxml (resolve)    DaVinci Resolve & Final Cut Pro FCPXML v1.10 (.fcpxml or .fcpxmld bundle)
   xmeml  (premiere)   Adobe Premiere Pro & DaVinci Resolve FCP7 XML (.xml)
   otio                OpenTimelineIO JSON (.otio)
   edl                 CMX 3600 EDL (.edl)
@@ -122,6 +128,8 @@ function parseArgv(argv: string[]): ParsedArgs {
     "no-color",
     "check-media",
     "strict",
+    "plan",
+    "from-clips",
     "ripple-gaps",
     "lint",
     "no-recursive",
@@ -211,7 +219,9 @@ function formatFidelityTerminal(report: FidelityReport, useColor: boolean): stri
 function inferDefaultOutputPath(inputPath: string, targetFormat: FormatAlias, suffix = ""): string {
   const fmt = normalizeFormat(targetFormat);
   const base = basename(inputPath, extname(inputPath)) || "timeline";
-  if (fmt === "capcut") return resolve(`${base}${suffix}-capcut-draft`);
+  const dir = freshOutputDirectory(process.cwd());
+  if (targetFormat.toLowerCase() === "fcpxmld") return join(dir, base + suffix + ".fcpxmld");
+  if (fmt === "capcut") return join(dir, `${base}${suffix}-capcut-draft`);
   const extMap: Record<string, string> = {
     fcpxml: ".fcpxml",
     xmeml: ".xml",
@@ -222,7 +232,7 @@ function inferDefaultOutputPath(inputPath: string, targetFormat: FormatAlias, su
     vtt: ".vtt",
     ass: ".ass",
   };
-  return resolve(`${base}${suffix}${extMap[fmt] ?? ".out"}`);
+  return join(dir, `${base}${suffix}${extMap[fmt] ?? ".out"}`);
 }
 
 function splitCsvFlag(val: string | boolean | undefined): string[] | undefined {
@@ -266,6 +276,17 @@ function expandRippleTrackFilter(tokens: string[] | undefined): TrackKind[] | un
     }
   }
   return Array.from(out);
+}
+
+function relinkOptions(flags: ParsedArgs["flags"]) {
+  const map = flags["relink-map"] ?? flags.map;
+  if ((map || flags.relink) && typeof flags.relink !== "string")
+    throw new Error("Pass --relink <media directory> with your mapping file.");
+  if (map && typeof map !== "string") throw new Error("Pass --relink-map <file.json>.");
+  return {
+    relinkDir: typeof flags.relink === "string" ? flags.relink : undefined,
+    relinkMap: typeof map === "string" ? JSON.parse(readFileSync(map, "utf8")) as RelinkMap : undefined,
+  };
 }
 
 export async function runCli(argv: string[]): Promise<number> {
@@ -348,7 +369,8 @@ export async function runCli(argv: string[]): Promise<number> {
 
       case "convert": {
         const input = positional[1];
-        const toFlag = typeof flags.to === "string" ? flags.to : undefined;
+        const toFlag = typeof flags.to === "string" ? flags.to :
+          inferFormatFromOutputPath(typeof flags.out === "string" ? flags.out : undefined);
         if (!input || !toFlag) {
           throw new Error(
             "Usage: cutbridge convert <input> --to <capcut|fcpxml|xmeml|otio|edl|manifest|srt|vtt|ass> [-o <output>]"
@@ -360,7 +382,7 @@ export async function runCli(argv: string[]): Promise<number> {
         const result = convertTimeline(sourceIr, {
           to: toFlag as FormatAlias,
           injectDowngradeMarkers: !flags["no-markers"],
-          relinkDir: typeof flags.relink === "string" ? flags.relink : undefined,
+          ...relinkOptions(flags),
           tcOffset: typeof flags["tc-offset"] === "string" ? flags["tc-offset"] : undefined,
           checkMediaExists: Boolean(flags["check-media"] || flags.relink),
           sourceTool: typeof flags["source-tool"] === "string" ? flags["source-tool"] : undefined,
@@ -370,7 +392,8 @@ export async function runCli(argv: string[]): Promise<number> {
           typeof flags.out === "string"
             ? flags.out
             : inferDefaultOutputPath(input, toFlag as FormatAlias);
-        const written = await writeSerializedOutput(result.output, outPath);
+        const blocked = Boolean(result.relink?.ambiguous.length);
+        const written = blocked ? [] : await writeSerializedOutput(result.output, outPath);
 
         if (flags.json) {
           process.stdout.write(
@@ -379,19 +402,19 @@ export async function runCli(argv: string[]): Promise<number> {
                 sourceFormat: sourceIr.sourceFormat,
                 targetFormat: result.output.format,
                 writtenFiles: written,
-                relink: result.relink
-                  ? {
-                      relinkedCount: result.relink.relinkedCount,
-                      unresolvedPaths: result.relink.unresolvedPaths,
-                    }
-                  : undefined,
+                relink: result.relink && relinkSummary(result.relink),
                 fidelityReport: result.report,
               },
               null,
               2
             )}\n`
           );
-          return 0;
+          return blocked ? 1 : 0;
+        }
+        if (blocked) {
+          process.stderr.write("Ambiguous media. Choose a candidate with --relink-map. No output written.\n" +
+            JSON.stringify(result.relink!.ambiguous, null, 2) + "\n");
+          return 1;
         }
 
         process.stdout.write(
@@ -548,7 +571,7 @@ export async function runCli(argv: string[]): Promise<number> {
 
         if (typeof flags.html === "string") {
           const htmlOut = resolve(flags.html);
-          await writeFile(htmlOut, renderDiffHtml(diff), "utf8");
+          await writeFile(htmlOut, renderDiffHtml(diff), { flag: "wx" });
           if (!flags.json) {
             process.stdout.write(`✓ Wrote visual HTML diff: ${htmlOut}\n\n`);
           }
@@ -700,6 +723,7 @@ export async function runCli(argv: string[]): Promise<number> {
         return 0;
       }
 
+      case "doctor":
       case "batch": {
         const inputDir = positional[1];
         const toFlag = typeof flags.to === "string" ? flags.to : undefined;
@@ -709,7 +733,20 @@ export async function runCli(argv: string[]): Promise<number> {
             : typeof flags.out === "string"
               ? flags.out
               : undefined;
-        if (!inputDir || !toFlag || !outDir) {
+        if (cmd === "doctor") {
+          if (!inputDir || !flags.plan) throw new Error("Usage: cutbridge doctor <dir> --plan [--to otio] [--json]");
+          const plan = await doctorDirectory(inputDir, { to: toFlag ?? "otio", outDir,
+            recursive: !flags["no-recursive"], ...relinkOptions(flags) });
+          if (flags.json) process.stdout.write(JSON.stringify(plan, null, 2) + "\n");
+          else {
+            process.stdout.write("Read-only plan · " + plan.total + " timelines · " + plan.needsReview + " for review\n");
+            for (const c of plan.collisions) process.stdout.write("Collision: " + c.path + " (" + c.inputs.join(", ") + ")\n");
+            for (const item of plan.items) process.stdout.write(item.status + " " + item.relativeInput + " → " + item.outputPath +
+              "\n" + JSON.stringify(item, null, 2) + "\n");
+          }
+          return flags.strict && (plan.collisions.length || plan.needsReview) ? 1 : 0;
+        }
+        if (!inputDir || !toFlag) {
           throw new Error(
             "Usage: cutbridge batch <inputDir> --to <fmt> --out-dir <outputDir> [--relink <dir>] [--fps 30] [--aspect 9:16] [--ripple-gaps] [--lint] [--json]"
           );
@@ -717,9 +754,10 @@ export async function runCli(argv: string[]): Promise<number> {
 
         const report = await batchConvertDirectory(inputDir, {
           to: toFlag,
+          strict: Boolean(flags.strict),
           outDir,
           recursive: !flags["no-recursive"],
-          relinkDir: typeof flags.relink === "string" ? flags.relink : undefined,
+          ...relinkOptions(flags),
           tcOffset: typeof flags["tc-offset"] === "string" ? flags["tc-offset"] : undefined,
           runLint: Boolean(flags.lint),
           transform: {
@@ -740,7 +778,9 @@ export async function runCli(argv: string[]): Promise<number> {
         const lines = [
           `Batch Convert (${report.targetFormat}): ${report.succeeded}/${report.total} succeeded, ${report.failed} failed (${report.durationMs}ms)`,
         ];
+        for (const c of report.collisions) lines.push("  Collision: " + c.path + " (" + c.inputs.join(", ") + ")");
         for (const item of report.items) {
+          if (item.relink?.ambiguous.length) lines.push(JSON.stringify(item.relink.ambiguous, null, 2));
           if (item.status === "ok") {
             const lintPart =
               item.lintErrors !== undefined
@@ -755,6 +795,21 @@ export async function runCli(argv: string[]): Promise<number> {
         }
         process.stdout.write(`${lines.join("\n")}\n`);
         return report.failed > 0 ? 1 : 0;
+      }
+
+      case "chapters": {
+        const input = positional[1];
+        if (!input) throw new Error("Usage: cutbridge chapters <file> [--format youtube|bilibili|json] [--from-clips]");
+        const format = (flags.format ?? "youtube") as ChapterFormat;
+        const { ir } = readTimelineFile(input, { format: flags.from as FormatAlias | undefined });
+        const result = exportChapters(ir, format, Boolean(flags["from-clips"]));
+        const content = flags.json || format === "json" ? JSON.stringify(result, null, 2) + "\n" : result.text;
+        for (const warning of result.warnings) process.stderr.write("Warning: " + warning + "\n");
+        const blocked = Boolean(flags.strict && !result.valid);
+        if (typeof flags.out === "string") {
+          if (!blocked) await writeFile(flags.out, content, { flag: "wx" });
+        } else process.stdout.write(content);
+        return blocked || !result.chapters.length ? 1 : 0;
       }
 
       case "subtitles": {
@@ -776,7 +831,7 @@ export async function runCli(argv: string[]): Promise<number> {
 
         if (typeof flags.out === "string") {
           const outAbs = resolve(flags.out);
-          await writeFile(outAbs, content, "utf8");
+          await writeFile(outAbs, content, { flag: "wx" });
           process.stdout.write(
             `✓ Extracted ${getSubtitleClips(ir).length} ${fmt.toUpperCase()} cue(s) → ${outAbs}\n`
           );
@@ -856,7 +911,7 @@ export async function runCli(argv: string[]): Promise<number> {
           const csv = serializeMarkersCsv(ir);
           if (typeof flags.out === "string") {
             const outAbs = resolve(flags.out);
-            await writeFile(outAbs, csv, "utf8");
+            await writeFile(outAbs, csv, { flag: "wx" });
             process.stdout.write(`✓ Exported ${ir.markers.length} marker(s) → ${outAbs}\n`);
           } else {
             process.stdout.write(csv);
@@ -949,7 +1004,7 @@ export async function runCli(argv: string[]): Promise<number> {
         const csv = serializeMarkersCsv(ir);
         if (typeof flags.out === "string") {
           const outAbs = resolve(flags.out);
-          await writeFile(outAbs, csv, "utf8");
+          await writeFile(outAbs, csv, { flag: "wx" });
           process.stdout.write(`✓ Exported ${ir.markers.length} marker(s) → ${outAbs}\n`);
         } else {
           process.stdout.write(csv);
@@ -977,7 +1032,7 @@ export async function runCli(argv: string[]): Promise<number> {
               ? "READY"
               : d.status === "encrypted_with_fallback"
                 ? "ENCRYPTED (template.json fallback)"
-                : "ENCRYPTED";
+                : d.status === "unreadable" ? "UNREADABLE" : "ENCRYPTED";
           const meta = [
             d.app,
             d.durationSec !== undefined ? `${d.durationSec}s` : undefined,
@@ -1039,6 +1094,6 @@ const isMain =
 
 if (isMain) {
   runCli(process.argv.slice(2)).then((code) => {
-    if (code !== 0) process.exit(code);
+    if (code !== 0) process.exitCode = code;
   });
 }

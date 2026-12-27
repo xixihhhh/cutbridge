@@ -16,6 +16,7 @@
  * 11. `ripple_timeline`
  */
 import { readFileSync } from "node:fs";
+import { relinkSummary, type RelinkMap } from "../core/relink.js";
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
@@ -129,6 +130,7 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
           type: "string",
           description: "Optional path to write converted file (or CapCut draft folder). When omitted, returns serialized content inline.",
         },
+        relinkMap: { type: "object", description: "Map original paths to choices relative to relinkDir." },
         relinkDir: {
           type: "string",
           description: "Optional local directory to scan recursively and relink broken media paths by filename.",
@@ -548,12 +550,16 @@ export async function executeCutBridgeTool(
 
       const result = convertTimeline(sourceIr, {
         to: targetFormat,
+        relinkMap: args.relinkMap as RelinkMap | undefined,
         relinkDir: typeof args.relinkDir === "string" ? args.relinkDir : undefined,
         tcOffset: typeof args.tcOffset === "string" ? args.tcOffset : undefined,
         injectDowngradeMarkers:
           typeof args.injectDowngradeMarkers === "boolean" ? args.injectDowngradeMarkers : true,
       });
 
+      if (result.relink?.ambiguous.length) {
+        return JSON.stringify({ status: "ambiguous", relink: relinkSummary(result.relink), writtenFiles: [], fidelityReport: result.report });
+      }
       let writtenFiles: string[] | undefined;
       if (typeof args.outputPath === "string" && args.outputPath.trim()) {
         writtenFiles = await writeSerializedOutput(result.output, args.outputPath);
@@ -564,12 +570,7 @@ export async function executeCutBridgeTool(
           sourceFormat: sourceIr.sourceFormat,
           targetFormat: result.output.format,
           writtenFiles,
-          relink: result.relink
-            ? {
-                relinkedCount: result.relink.relinkedCount,
-                unresolvedPaths: result.relink.unresolvedPaths,
-              }
-            : undefined,
+          relink: result.relink && relinkSummary(result.relink),
           fidelityReport: result.report,
           ...(writtenFiles ? {} : { content: result.output.content }),
         },
@@ -591,7 +592,7 @@ export async function executeCutBridgeTool(
       let htmlWrittenPath: string | undefined;
       if (typeof args.htmlOutputPath === "string" && args.htmlOutputPath.trim()) {
         htmlWrittenPath = resolve(args.htmlOutputPath);
-        await writeFile(htmlWrittenPath, renderDiffHtml(diff), "utf8");
+        await writeFile(htmlWrittenPath, renderDiffHtml(diff), { flag: "wx" });
       }
 
       return JSON.stringify(
@@ -622,7 +623,7 @@ export async function executeCutBridgeTool(
       let writtenPath: string | undefined;
       if (typeof args.outputPath === "string" && args.outputPath.trim()) {
         writtenPath = resolve(args.outputPath);
-        await writeFile(writtenPath, text, "utf8");
+        await writeFile(writtenPath, text, { flag: "wx" });
       }
 
       return JSON.stringify(

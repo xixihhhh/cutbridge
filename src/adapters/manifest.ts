@@ -2,6 +2,7 @@
  * shot-manifest.json v1.0. The public shots carry edited timeline seconds.
  * Preserve producer namespaces separately from CutBridge's editable projection.
  */
+import { projectDialogues, restoreDialogues, type Dialogues } from "./dialogues.js";
 import { basename } from "node:path";
 import {
   type AudioFade,
@@ -16,7 +17,6 @@ import {
   type TrackKind,
   computeAspectRatio,
   dimensionsFromAspectRatio,
-  getSubtitleClips,
 } from "../core/ir.js";
 import {
   compareRational,
@@ -46,6 +46,8 @@ export interface ShotManifestTrack {
 }
 
 export interface ShotManifestSubtitle {
+  dialogue_id?: string;
+  fragment_index?: number;
   start_s: number;
   end_s: number;
   text: string;
@@ -84,6 +86,7 @@ export interface UnifiedShotManifest {
   aspect_ratio: string;
   tracks: ShotManifestTrack[];
   shots: ShotManifestShot[];
+  dialogues?: Dialogues;
   metadata?: Record<string, unknown>;
 }
 
@@ -112,7 +115,7 @@ function asRec(v: unknown): Record<string, unknown> | null {
 
 function normalizeManifestKind(raw: unknown): { kind: ShotManifestTrackKind; role?: string } {
   const s = typeof raw === "string" ? raw.trim().toLowerCase() : "video";
-  if (s === "video" || s === "visual") return { kind: "video" };
+  if (["video", "visual", "image", "photo", "still"].includes(s)) return { kind: "video" };
   if (s === "audio") return { kind: "audio" };
   if (["voiceover", "bgm", "music", "sfx", "dialogue", "narration"].includes(s)) {
     return { kind: "audio", role: s };
@@ -123,7 +126,7 @@ function normalizeManifestKind(raw: unknown): { kind: ShotManifestTrackKind; rol
   if (["overlay", "overlays", "graphics", "sticker"].includes(s)) {
     return { kind: "overlay" };
   }
-  return { kind: "video" };
+  throw new Error("Unknown manifest track kind: " + s);
 }
 
 /** Parse a `shot-manifest.json` v1.0 string or object into canonical `TimelineIR`. */
@@ -184,6 +187,8 @@ export function parseShotManifest(
   // Parse primary visual shots
   const rawTracks = records(obj.tracks);
   const trackById = new Map(rawTracks.map((t) => [trackId(t), t]));
+  if (trackById.size !== rawTracks.length) throw new Error("Duplicate manifest track ID.");
+  const shotIds = new Set<string>();
   const main = rawTracks.find((t) => trackKind(t).kind === "video");
   const subTrack = rawTracks.find((t) => trackKind(t).kind === "subtitle");
   const rawShots = records(obj.shots);
@@ -194,19 +199,24 @@ export function parseShotManifest(
   for (let i = 0; i < rawShots.length; i++) {
     const s = asRec(rawShots[i]);
     if (!s) continue;
-    const assigned = trackById.get(String(s.track_id ?? ""));
-    const kinds = [s.kind, s.track_kind, s.type, s.media_kind];
+    const ref = s.track_id ?? s.trackId ?? s.track;
+    const assigned = trackById.get(String(ref ?? ""));
+    if (ref && rawTracks.length && !assigned) throw new Error("Unknown shot track reference: " + ref);
+    const kinds = [s.kind, s.track_kind, s.type, s.track_type, s.media_kind];
     if ((assigned && trackKind(assigned).kind !== "video") ||
         kinds.some((k) => normalizeManifestKind(k).kind !== "video")) continue;
     const isStill = kinds.some((k) => k === "image" || k === "photo" || k === "still");
 
     const id = typeof s.id === "string" && s.id.trim() ? s.id.trim() : `shot-${String(i + 1).padStart(3, "0")}`;
+    if (shotIds.has(id)) throw new Error("Duplicate shot ID: " + id);
+    shotIds.add(id);
     const title = typeof s.title === "string" && s.title.trim() ? s.title.trim() : id;
     const sourceUri = typeof s.source_uri === "string" ? s.source_uri.trim() : "";
     const sourceInSec = Number(s.source_in_s ?? 0);
     const sourceOutSec = Number(s.source_out_s ?? 0);
     const timelineInSec = Number(s.timeline_in_s ?? 0);
     const timelineOutSec = Number(s.timeline_out_s ?? 0);
+    if (timelineInSec < 0 || sourceInSec < 0) throw new Error("Negative shot time: " + id);
     if (!Number.isFinite(timelineInSec) || !Number.isFinite(timelineOutSec) || timelineOutSec <= timelineInSec) {
       continue;
     }
@@ -273,7 +283,11 @@ export function parseShotManifest(
           opacity: 1,
           enabled: true,
           text,
-          metadata: { manifestSubtitle: sub },
+          metadata: { shotId: id, manifestSubtitle: {
+            ...sub,
+            ...(sub.dialogue_id === undefined && s.subtitles.length === 1 && typeof s.dialogue_id === "string"
+              ? { dialogue_id: s.dialogue_id } : {}),
+          } },
           textStyle: {
             ...(typeof sub.speaker === "string" ? { speaker: sub.speaker } : {}),
             ...(typeof sub.language === "string" ? { language: sub.language } : {}),
@@ -403,7 +417,11 @@ export function parseShotManifest(
   // interval and text: an empty/partial extraTracks array must not hide them.
   const cueKey = (c: TimelineClip) => JSON.stringify([toSeconds(c.timelineIn), toSeconds(c.timelineOut), c.text]);
   const restored = tracks.filter((t) => t.kind === "subtitle");
-  const cues = new Map(restored.flatMap((t) => t.clips.map((c) => [cueKey(c), c] as const)));
+  const cues = new Map<string, TimelineClip[]>();
+  for (const c of restored.flatMap((t) => t.clips)) {
+    const key = cueKey(c);
+    cues.set(key, [...(cues.get(key) ?? []), c]);
+  }
   const subtitles = restored[0] ?? {
     id: subTrack && trackId(subTrack) || "t1",
     name: typeof subTrack?.name === "string" ? subTrack.name : "Subtitles",
@@ -411,14 +429,13 @@ export function parseShotManifest(
     index: 0,
     clips: [] as TimelineClip[],
   };
-  for (const sub of collectedSubtitles) {
-    const existing = cues.get(cueKey(sub));
+  for (const sub of restoreDialogues(obj.dialogues, collectedSubtitles)) {
+    const existing = cues.get(cueKey(sub))?.shift();
     if (existing) {
       existing.metadata = sub.metadata;
       continue;
     }
     subtitles.clips.push(sub);
-    cues.set(cueKey(sub), sub);
   }
   if (!restored.length && subtitles.clips.length) tracks.push(subtitles);
 
@@ -485,10 +502,9 @@ export function serializeShotManifest(
 
   const primaryVideo =
     ir.tracks.find((t) => t.kind === "video" && t.index === 0) ??
-    ir.tracks.find((t) => t.kind === "video") ??
-    ir.tracks.find((t) => t.kind === "overlay");
+    ir.tracks.find((t) => t.kind === "video");
 
-  const allSubs = getSubtitleClips(ir);
+  const { dialogues, subtitles } = projectDialogues(ir, primaryVideo?.clips ?? []);
 
   const shotExtras: Record<string, unknown> = Object.create(null);
   const shots: ShotManifestShot[] = (primaryVideo?.clips ?? []).map((clip, idx) => {
@@ -498,21 +514,7 @@ export function serializeShotManifest(
     const srcOut = toSeconds(clip.sourceOut);
     const id = clip.id || `shot-${String(idx + 1).padStart(3, "0")}`;
 
-    // Attach subtitles overlapping this shot's timeline window
-    const overlappingSubs: ShotManifestSubtitle[] = allSubs
-      .filter((sub) => {
-        const sIn = toSeconds(sub.timelineIn);
-        const sOut = toSeconds(sub.timelineOut);
-        return sOut > tlIn && sIn < tlOut;
-      })
-      .map((sub) => ({
-        ...asRec(sub.metadata?.manifestSubtitle),
-        start_s: toSeconds(sub.timelineIn),
-        end_s: toSeconds(sub.timelineOut),
-        text: (sub.text ?? "").trim(),
-        ...(sub.textStyle?.speaker ? { speaker: sub.textStyle.speaker } : {}),
-        ...(sub.textStyle?.language ? { language: sub.textStyle.language } : {}),
-      }));
+    const overlappingSubs = subtitles.get(clip) ?? [];
 
     shotExtras[id] = {
       ...asRec(oldExtras?.[id]),
@@ -647,6 +649,7 @@ export function serializeShotManifest(
     aspect_ratio: aspectRatio,
     tracks: manifestTracks,
     shots,
+    dialogues,
     metadata: {
       ...origMeta,
       cutbridge: {

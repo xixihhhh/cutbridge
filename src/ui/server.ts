@@ -15,6 +15,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { exportChapters } from "../core/chapters.js";
 import { serializeMarkersCsv } from "../adapters/markers-csv.js";
 import { diffTimelines, renderDiffHtml } from "../core/diff.js";
 import { auditConversionFidelity } from "../core/fidelity.js";
@@ -1066,6 +1067,8 @@ function buildUiHtml(initialPayload: unknown): string {
                 <button class="export-btn" data-fmt="srt">SubRip Captions<span>.srt</span></button>
                 <button class="export-btn" data-fmt="vtt">WebVTT Captions<span>.vtt</span></button>
                 <button class="export-btn" data-fmt="ass">ASS Styled Subs<span>.ass</span></button>
+                <button class="export-btn" data-fmt="youtube">YouTube chapters<span>.txt</span></button>
+                <button class="export-btn" data-fmt="bilibili">Bilibili timestamps<span>.txt</span></button>
                 <button class="export-btn" data-fmt="markers-csv">Resolve Markers<span>.csv</span></button>
               </div>
             </div>
@@ -1675,6 +1678,23 @@ document.getElementById("btn-apply-subs").addEventListener("click", async () => 
 
 async function triggerExport(fmt) {
   if (!STATE.rawContent) return;
+  if (fmt === "youtube" || fmt === "bilibili") {
+    const fromClips = !STATE.data?.summary?.markerCount;
+    const response = await fetch("/api/chapters", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: STATE.rawContent, fileName: STATE.fileName, format: fmt, fromClips })
+    });
+    const result = await response.json();
+    if (!response.ok) { alert(result.error || "Chapter export failed"); return; }
+    if (!result.chapters.length) { alert(result.warnings[0]); return; }
+    if (!result.valid && !confirm(result.warnings.join("\\n") + "\\nDownload a draft anyway?")) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([result.text], { type: "text/plain;charset=utf-8" }));
+    a.download = fmt + "-chapters.txt";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    return;
+  }
   if (fmt === "markers-csv") {
     const res = await fetch("/api/markers-csv", {
       method: "POST",
@@ -1961,6 +1981,13 @@ export async function startUiServer(opts?: UiServerOptions): Promise<RunningUiSe
             ir.sourceFormat === "capcut" ? "draft_content.json" : `edited${reserialized.defaultExtension}`,
           inspected: serializeIrForUi(ir, targetFormat),
         });
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/chapters") {
+        const body = await readJsonBody(req);
+        const ir = parseTimelineString(String(body.content ?? ""), { filePath: String(body.fileName ?? "") });
+        sendJson(res, 200, exportChapters(ir, body.format === "bilibili" ? "bilibili" : "youtube", body.fromClips === true));
         return;
       }
 

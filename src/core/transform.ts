@@ -6,8 +6,8 @@
  * - `concatTimelines`: merge multiple timelines end-to-end with exact rational timecode recalculation.
  * - `batchConvertDirectory`: batch-convert a directory of timelines / CapCut drafts with summary report.
  */
-import { existsSync, readdirSync, statSync } from "node:fs";
-import { basename, extname, join, relative, resolve } from "node:path";
+import { existsSync, readdirSync, lstatSync } from "node:fs";
+import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import {
   type TimelineIR,
   type TimelineTrack,
@@ -18,6 +18,7 @@ import {
   dimensionsFromAspectRatio,
   normalizeTimelineIR,
 } from "./ir.js";
+import { relinkSummary, type RelinkMap } from "./relink.js";
 import { conformTimeline } from "./conform.js";
 import {
   type FrameRate,
@@ -467,6 +468,8 @@ export interface BatchItemReport {
   lintErrors?: number;
   lintWarnings?: number;
   error?: string;
+  relink?: ReturnType<typeof relinkSummary>;
+  readBack?: boolean;
 }
 
 export interface BatchConvertReport {
@@ -478,157 +481,174 @@ export interface BatchConvertReport {
   failed: number;
   durationMs: number;
   items: BatchItemReport[];
+  collisions: OutputCollision[];
 }
 
 const BATCH_TIMELINE_EXTS = new Set([".fcpxml", ".xml", ".otio", ".edl", ".srt", ".vtt", ".ass"]);
 
 /** Discover timeline files & CapCut draft folders inside `rootDir`. */
-export function discoverBatchInputs(rootDir: string, recursive = true): string[] {
-  const absRoot = resolve(rootDir);
-  if (!existsSync(absRoot)) {
-    throw new Error(`Batch input directory does not exist: ${absRoot}`);
-  }
+export function discoverBatchInputs(rootDir: string, recursive = true, exclude?: string): string[] {
+  const root = resolve(rootDir);
+  if (!lstatSync(root, { throwIfNoEntry: false })?.isDirectory())
+    throw new Error("Choose a local batch input directory: " + root);
   const found: string[] = [];
-
-  function walk(dir: string): void {
-    const entries = readdirSync(dir);
-    // If this directory itself is a CapCut draft folder, treat folder as one input
-    if (
-      existsSync(join(dir, "draft_content.json")) ||
-      existsSync(join(dir, "template.json"))
-    ) {
-      found.push(dir);
-      return;
-    }
-
-    for (const name of entries.sort()) {
+  const project = (dir: string) => /\.fcpxmld$/i.test(dir) ||
+    ["draft_content.json", "draft_info.json", "template.json", "draft_content.json.bak"]
+      .some((name) => existsSync(join(dir, name)));
+  function walk(dir: string) {
+    if (project(dir)) { found.push(dir); return; }
+    for (const name of readdirSync(dir).sort()) {
       if (name.startsWith(".") || name === "node_modules" || name === "dist") continue;
       const full = join(dir, name);
-      let st;
-      try {
-        st = statSync(full);
-      } catch {
-        continue;
-      }
+      if (full === exclude) continue;
+      const st = lstatSync(full);
       if (st.isDirectory()) {
-        if (existsSync(join(full, "draft_content.json")) || existsSync(join(full, "template.json"))) {
-          found.push(full);
-        } else if (recursive) {
-          walk(full);
-        }
-      } else if (st.isFile()) {
-        const ext = extname(name).toLowerCase();
-        if (BATCH_TIMELINE_EXTS.has(ext) || name.toLowerCase().endsWith(".shot-manifest.json")) {
-          found.push(full);
-        }
-      }
+        if (project(full)) found.push(full);
+        else if (recursive) walk(full);
+      } else if (st.isFile() && (BATCH_TIMELINE_EXTS.has(extname(name).toLowerCase()) ||
+          name.toLowerCase().endsWith(".shot-manifest.json"))) found.push(full);
     }
   }
-
-  walk(absRoot);
+  walk(root);
   return found;
 }
 
 export interface BatchConvertOptions {
   to: string;
-  outDir: string;
+  outDir?: string;
   recursive?: boolean;
   relinkDir?: string;
+  relinkMap?: RelinkMap;
   tcOffset?: string;
   transform?: TransformOptions;
   runLint?: boolean;
+  strict?: boolean;
 }
 
-/** Batch-convert a directory of timelines / CapCut drafts with summary report. */
-export async function batchConvertDirectory(
-  inputDir: string,
-  opts: BatchConvertOptions
-): Promise<BatchConvertReport> {
-  const { convertTimeline, normalizeFormat, readTimelineFile, writeSerializedOutput } = await import(
-    "./formats.js"
-  );
-  const { lintTimeline } = await import("./linter.js");
+export function freshOutputDirectory(parent: string, name = "cutbridge-output"): string {
+  let path = resolve(parent, name);
+  for (let i = 2; lstatSync(path, { throwIfNoEntry: false }); i++) path = resolve(parent, name + "-" + i);
+  return path;
+}
 
-  const startMs = Date.now();
-  const absIn = resolve(inputDir);
-  const absOut = resolve(opts.outDir);
-  const targetFmt = normalizeFormat(opts.to);
-  const inputs = discoverBatchInputs(absIn, opts.recursive !== false);
+interface OutputCollision {
+  path: string;
+  inputs: string[];
+  reason: "duplicate" | "exists" | "directory";
+}
+const foldPath = (path: string) => path.normalize("NFC").toLowerCase();
 
-  const extMap: Record<string, string> = {
-    fcpxml: ".fcpxml",
-    xmeml: ".xml",
-    otio: ".otio",
-    edl: ".edl",
-    manifest: ".shot-manifest.json",
-    srt: ".srt",
-    vtt: ".vtt",
-    ass: ".ass",
-  };
-
-  const items: BatchItemReport[] = [];
-
-  for (const inputPath of inputs) {
-    const rel = relative(absIn, inputPath) || basename(inputPath);
-    try {
-      const { ir: rawIr } = readTimelineFile(inputPath);
-      const ir =
-        opts.transform &&
-        (opts.transform.targetFps ||
-          opts.transform.aspectRatio ||
-          opts.transform.rippleGaps ||
-          opts.transform.onlyTracks?.length ||
-          opts.transform.excludeTracks?.length)
-          ? transformTimeline(rawIr, opts.transform).ir
-          : rawIr;
-
-      const lint = opts.runLint ? lintTimeline(ir) : undefined;
-      const converted = convertTimeline(ir, {
-        to: targetFmt,
-        relinkDir: opts.relinkDir,
-        tcOffset: opts.tcOffset,
-        injectDowngradeMarkers: true,
-      });
-
-      const stem = basename(inputPath, extname(inputPath)) || "timeline";
-      const safeStem = stem.replace(/\.shot-manifest$/i, "");
-      const relParent = relative(absIn, resolve(inputPath, ".."));
-      const subDir = relParent && !relParent.startsWith("..") ? join(absOut, relParent) : absOut;
-      const outPath =
-        targetFmt === "capcut"
-          ? join(subDir, `${safeStem}-capcut-draft`)
-          : join(subDir, `${safeStem}${extMap[targetFmt] ?? ".out"}`);
-
-      const writtenFiles = await writeSerializedOutput(converted.output, outPath);
-      items.push({
-        inputPath,
-        relativeInput: rel,
-        status: "ok",
-        sourceFormat: rawIr.sourceFormat,
-        targetFormat: targetFmt,
-        writtenFiles,
-        fidelityScore: converted.report.score,
-        ...(lint ? { lintErrors: lint.errorCount, lintWarnings: lint.warningCount } : {}),
-      });
-    } catch (err) {
-      items.push({
-        inputPath,
-        relativeInput: rel,
-        status: "failed",
-        targetFormat: targetFmt,
-        error: err instanceof Error ? err.message : String(err),
-      });
+/** One side-effect-free planner for doctor and batch, including case-insensitive volumes. */
+export async function planBatchOutputs(inputDir: string, opts: BatchConvertOptions) {
+  const { normalizeFormat } = await import("./formats.js");
+  const root = resolve(inputDir);
+  const out = opts.outDir ? resolve(opts.outDir) : freshOutputDirectory(dirname(root), basename(root) + "-converted");
+  if (foldPath(root) === foldPath(out)) throw new Error("Use a separate output directory.");
+  const format = normalizeFormat(opts.to);
+  const ext = opts.to.toLowerCase() === "fcpxmld" ? ".fcpxmld" : {
+    fcpxml: ".fcpxml", xmeml: ".xml", otio: ".otio", edl: ".edl", manifest: ".shot-manifest.json",
+    srt: ".srt", vtt: ".vtt", ass: ".ass", capcut: "-capcut-draft",
+  }[format];
+  const sources = discoverBatchInputs(root, opts.recursive !== false, out);
+  const targets = sources.map((inputPath) => {
+    const rel = relative(root, inputPath) || basename(inputPath);
+    const stem = basename(inputPath, extname(inputPath)).replace(/\.shot-manifest$/i, "") || "timeline";
+    return { inputPath, relativeInput: rel, dir: join(out, dirname(rel)), stem };
+  });
+  const directories = new Set<string>();
+  const existing = new Set<string>();
+  for (const { dir } of targets) {
+    for (let parent = dir; !directories.has(foldPath(parent)); parent = dirname(parent)) {
+      directories.add(foldPath(parent));
+      const stat = lstatSync(parent, { throwIfNoEntry: false });
+      if (stat && !stat.isDirectory()) throw new Error("Unsafe or occupied output folder: " + parent);
+      if (stat) for (const child of readdirSync(parent)) existing.add(foldPath(join(parent, child)));
+      if (parent === out) break;
     }
   }
+  const reservations = new Map<string, string>();
+  const collisions: OutputCollision[] = [];
+  const items = targets.map(({ dir, stem, inputPath, relativeInput }) => {
+    let outputPath = join(dir, stem + ext);
+    for (let i = 2; ; i++) {
+      const path = foldPath(outputPath);
+      const other = reservations.get(path);
+      if (!other && !existing.has(path) && !directories.has(path)) break;
+      collisions.push({ path: outputPath, inputs: other ? [other, relativeInput] : [relativeInput],
+        reason: other ? "duplicate" : directories.has(path) ? "directory" : "exists" });
+      outputPath = join(dir, stem + "-" + i + ext);
+    }
+    reservations.set(foldPath(outputPath), relativeInput);
+    return { inputPath, relativeInput, outputPath };
+  });
+  return { inputDir: root, outputDir: out, targetFormat: format, items, collisions };
+}
 
-  return {
-    inputDir: absIn,
-    outputDir: absOut,
-    targetFormat: targetFmt,
-    total: items.length,
+async function prepare(inputPath: string, opts: BatchConvertOptions) {
+  const { readTimelineFile, convertTimeline } = await import("./formats.js");
+  const { lintTimeline } = await import("./linter.js");
+  const { ir: original, resolvedFilePath } = readTimelineFile(inputPath);
+  const t = opts.transform;
+  const ir = t && (t.targetFps || t.aspectRatio || t.rippleGaps || t.onlyTracks?.length || t.excludeTracks?.length)
+    ? transformTimeline(original, t).ir : original;
+  const result = convertTimeline(ir, { to: opts.to as import("./formats.js").FormatAlias,
+    relinkDir: opts.relinkDir, relinkMap: opts.relinkMap, tcOffset: opts.tcOffset });
+  return { ...result, resolvedFilePath, lint: opts.runLint ? lintTimeline(result.ir) : undefined };
+}
+
+/** Read-only inspection. No output directory or temporary timeline is created. */
+export async function doctorDirectory(inputDir: string, opts: BatchConvertOptions = { to: "otio" }) {
+  const plan = await planBatchOutputs(inputDir, opts);
+  const items = [];
+  for (const entry of plan.items) {
+    try {
+      const { ir, resolvedFilePath, relink, report, lint } = await prepare(entry.inputPath, { ...opts, runLint: true });
+      const media = ir.assets.map((asset) => ({
+        path: asset.path, durationSec: toSeconds(asset.duration),
+        missing: Boolean(asset.missing || !asset.path || !existsSync(resolve(dirname(resolvedFilePath), asset.path))),
+      }));
+      const missing = media.filter((m) => m.missing).map((m) => m.path);
+      const unsupported = report.items.filter((item) => item.level !== "green");
+      items.push({ ...entry, sourceFormat: ir.sourceFormat, version: ir.metadata?.capcutVersion ?? ir.schemaVersion,
+        resolvedFilePath, durationSec: toSeconds(computeTimelineDuration(ir)), fps: ir.fps, media, missing, unsupported,
+        lint, relink: relink && relinkSummary(relink),
+        status: missing.length || unsupported.length || lint?.issueCount ? "review" : "ok" });
+    } catch (error) {
+      items.push({ ...entry, status: "unreadable", error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return { ...plan, readOnly: true, items, total: items.length,
+    needsReview: items.filter((e) => e.status !== "ok").length };
+}
+
+export async function batchConvertDirectory(inputDir: string, opts: BatchConvertOptions): Promise<BatchConvertReport> {
+  const { writeSerializedOutput } = await import("./formats.js");
+  const startMs = Date.now();
+  const { inputDir: root, outputDir, targetFormat, items: inputs, collisions } = await planBatchOutputs(inputDir, opts);
+  const items: BatchItemReport[] = [];
+  for (const { inputPath, relativeInput, outputPath } of inputs) {
+    const entry = { inputPath, relativeInput, targetFormat };
+    if (opts.strict && collisions.length) {
+      items.push({ ...entry, status: "failed", error: "Output collision. No files written in strict mode." });
+      continue;
+    }
+    try {
+      const { ir, output, report, relink, lint } = await prepare(inputPath, opts);
+      const details = { ...entry, sourceFormat: ir.sourceFormat, fidelityScore: report.score,
+        relink: relink && relinkSummary(relink),
+        ...(lint ? { lintErrors: lint.errorCount, lintWarnings: lint.warningCount } : {}) };
+      if (relink?.ambiguous.length) {
+        items.push({ ...details, status: "failed", error: "Ambiguous media. Choose a candidate with --relink-map." });
+        continue;
+      }
+      const writtenFiles = await writeSerializedOutput(output, outputPath);
+      items.push({ ...details, writtenFiles, readBack: true, status: "ok" });
+    } catch (error) {
+      items.push({ ...entry, status: "failed", error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return { inputDir: root, outputDir, targetFormat, total: items.length, collisions,
     succeeded: items.filter((i) => i.status === "ok").length,
     failed: items.filter((i) => i.status === "failed").length,
-    durationMs: Date.now() - startMs,
-    items,
-  };
+    durationMs: Date.now() - startMs, items };
 }

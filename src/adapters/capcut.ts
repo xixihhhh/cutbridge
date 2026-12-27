@@ -821,6 +821,7 @@ export function parseCapCutDraft(
           opacity: clipObj ? Math.max(0, Math.min(1, num(clipObj.alpha, 1))) : 1,
           enabled: seg.visible !== false,
           text: extracted.text,
+          ...(str(seg.id) ? { metadata: { dialogueId: str(seg.id) } } : {}),
           keyframes: parseCapCutKeyframes(seg.common_keyframes),
           textStyle: {
             ...(extracted.fontSize !== undefined ? { fontSize: extracted.fontSize } : {}),
