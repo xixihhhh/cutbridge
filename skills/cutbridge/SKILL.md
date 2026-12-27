@@ -1,10 +1,10 @@
 ---
 name: cutbridge
-version: 0.5.0
+version: 0.6.0
 description: Convert, compare, conform and lint local timelines using the CutBridge CLI or 12 stdio MCP tools. Supports plaintext CapCut and Jianying drafts, FCPXML 1.10, FCP7 XML, OpenTimelineIO, CMX 3600 EDL, shot-manifest.json v1.0, marker CSV and subtitle files. Review serialized read-back and drift reports before delivery.
 ---
 
-# CutBridge v0.5.0 — Pandoc + `git diff` + Conform/Ripple + Pre-Delivery Linter for Video Timelines
+# CutBridge v0.6.0 — Pandoc + `git diff` + Conform/Ripple + Pre-Delivery Linter for Video Timelines
 
 Use CutBridge to inspect an edit, convert it to a new file and identify changes that need review in the receiving editor.
 
@@ -15,10 +15,10 @@ Use CutBridge to inspect an edit, convert it to a new file and identify changes 
 brew install xixihhhh/tap/cutbridge
 
 # Claude Code (zero-clone tarball)
-claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.5.0/cutbridge-0.5.0.tgz cutbridge mcp
+claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge mcp
 
 # OpenAI Codex CLI (zero-clone tarball)
-codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.5.0/cutbridge-0.5.0.tgz cutbridge mcp
+codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge mcp
 ```
 
 ## 12 Composable MCP Tools
@@ -48,7 +48,7 @@ For batch work, start with `cutbridge doctor DIR --plan --json`. Never resolve a
 | Shot manifest v1.0 · manifest | Video and image shots, edited-time subtitles and source namespaces | One public visual sequence plus nested cues. Preserves source, extensions and metadata on a direct round trip | Extra tracks use metadata.cutbridge. Other apps must interpret their own fields. Media files are not embedded. |
 | FCPXML 1.10 · fcpxml | Spine cuts, lanes, titles, markers and positive constant speed | Asset references, connected lanes, selected keys and fades | Flatten compound clips first. Review non-linear time maps, surround audio, handles and anchors. |
 | FCP7 XML v4 · xmeml | Clip items, generators, basic motion, gain and sequence markers | Flat tracks, reel names, titles and selected effects | No native .prproj support. Nested sequences, links, channel routing and easing can change. |
-| CMX 3600 · edl | Reels, cuts, M2 speeds and marker comments | One primary video and audio track, eight-character reels | Export subtitles separately. Rebuild overlays and transforms. |
+| CMX 3600 · edl | Reels, cuts, M2 speeds and marker comments | Multiple audio lanes, eight-character reels, picture layers via lane comments | Export subtitles separately. Rebuild overlays and transforms. |
 | SRT, VTT, ASS · srt / vtt / ass | Subtitle cues, basic ASS styling | Caption files for extraction and reinjection | No media edits, effects or timeline markers. Complex styling can change. |
 | Resolve CSV · markers | Import or merge markers | Export marker rows | Marker exchange only. |
 

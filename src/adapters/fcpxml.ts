@@ -40,6 +40,7 @@ import {
   type RationalTime,
   addRational,
   compareRational,
+  formatTimecode,
   formatFcpxmlFrameDuration,
   formatFcpxmlTime,
   frameRateFromFcpxmlDuration,
@@ -304,7 +305,7 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
   }
 
   const resources = findChild(root, "resources");
-  const formats = new Map<string, { fps: FrameRate; width: number; height: number }>();
+  const formats = new Map<string, { fps: FrameRate; width: number; height: number; colorSpace?: string }>();
   const assets: MediaAsset[] = [];
   const assetById = new Map<string, MediaAsset>();
 
@@ -315,7 +316,7 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
       : { num: 30, den: 1, dropFrame: false };
     const width = Number(fmt.attrs.width) || 1920;
     const height = Number(fmt.attrs.height) || 1080;
-    formats.set(id, { fps, width, height });
+    formats.set(id, { fps, width, height, colorSpace: fmt.attrs.colorSpace });
   }
 
   for (const assetEl of findChildren(resources, "asset")) {
@@ -345,6 +346,8 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
       width: fmtInfo?.width,
       height: fmtInfo?.height,
       fps: fmtInfo?.fps,
+      colorSpace: assetEl.attrs.colorSpaceOverride || fmtInfo?.colorSpace,
+      sampleRate: Number(assetEl.attrs.audioRate) > 0 ? Number(assetEl.attrs.audioRate) : undefined,
       hasVideo: hasVideo || mediaType === "video" || mediaType === "image",
       hasAudio: hasAudio || mediaType === "audio",
     };
@@ -370,6 +373,7 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
     };
 
   const tcStart = parseFcpxmlTime(sequence.attrs.tcStart ?? "0s");
+  if (sequence.attrs.tcFormat) seqFormat.fps = { ...seqFormat.fps, dropFrame: sequence.attrs.tcFormat === "DF" };
   const spine = findChild(sequence, "spine");
   if (!spine) {
     throw new Error("FCPXML <sequence> does not contain a <spine> element");
@@ -688,6 +692,7 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
     metadata: { fcpxmlVersion: root.attrs.version },
     importWarnings,
     fps: seqFormat.fps,
+    startTimecode: formatTimecode(tcStart, seqFormat.fps),
     width: seqFormat.width,
     height: seqFormat.height,
     audioSampleRate: 48000,

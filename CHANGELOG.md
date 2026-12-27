@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-27
+
+- Review per-cut offsets, microphone substitutions, coverage, reference digests and editor locks in a standalone HTML report.
+- Write Resolve EDL marker events, Final Cut gap markers or CapCut time marks. Preserve multi-channel CMX edits and timecode origins.
+- Use bounded local media probes in the CLI and MCP inspector to spot variable cadence, mixed frame rates, color tags and sample rates.
+
 ## [0.5.0] - 2026-12-27
 
 - Preflight batch output collisions with `doctor --plan`. Use unique output files, exclusive creation and on-disk read-back. Stop on ambiguous relinks and accept explicit digest-bound choices.
@@ -69,7 +75,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Initial release of CutBridge (MIT, pure TypeScript, zero native addons): bidirectional NLE timeline converter across CapCut/Jianying drafts, DaVinci Resolve / Final Cut Pro FCPXML v1.10, Adobe Premiere Pro xmeml v4, OpenTimelineIO (`.otio`), CMX 3600 EDL, `shot-manifest.json` v1.0, and SRT/VTT/ASS subtitles.
 - Conversion Fidelity Doctor with timecoded `[CutBridge]` downgrade markers, Media Relinker (`--relink`), local CapCut/Jianying draft auto-scanner (`cutbridge scan`), cross-format visual `git diff` engine (`cutbridge diff --html`), interactive Web Studio, and local stdio MCP server.
 
-[Unreleased]: https://github.com/xixihhhh/cutbridge/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/xixihhhh/cutbridge/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.6.0
 [0.5.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.5.0
 [0.4.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.4.0
 [0.3.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.3.0

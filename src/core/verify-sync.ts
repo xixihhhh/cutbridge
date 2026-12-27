@@ -25,6 +25,8 @@ export interface SyncPlan {
   searchSamples?: number;
   toleranceSamples?: number;
   videoFps?: [number, number];
+  dropFrame?: boolean;
+  startTimecode?: string;
 }
 export type SyncProblem =
   | "offset"
@@ -55,6 +57,7 @@ export interface CutAudit {
   lockedByEditor: boolean;
   audioLeadSamples: number;
   status: SyncStatus;
+  toleranceSamples?: number;
   windows: number;
   passWindows: number;
   reviewWindows: number;
@@ -65,7 +68,7 @@ export interface CutAudit {
   audioMinusPictureSamples?: number | null;
   picture?: { track: string; status: SyncStatus; frames: number; offsetSamples: number | null };
 }
-export interface SyncReport {
+export interface SyncReport extends Pick<SyncPlan, "videoFps" | "dropFrame" | "startTimecode"> {
   schema: "cutbridge.verify-sync.v1";
   status: SyncStatus;
   sampleRate: number;
@@ -98,7 +101,13 @@ export function validateSyncPlan(plan: SyncPlan) {
   const radius = plan.searchSamples ?? Math.round(rate * 0.12);
   if (!integer(tolerance) || !integer(radius) || tolerance > radius || radius < 1 || radius > rate)
     throw new Error("Use a search range of up to one second that covers the tolerance.");
-  if (plan.videoFps && (plan.videoFps.length !== 2 || !plan.videoFps.every((n) => integer(n) && n > 0)))
+  if (plan.dropFrame !== undefined && typeof plan.dropFrame !== "boolean")
+    throw new Error("Expected a boolean dropFrame setting.");
+  if (plan.startTimecode !== undefined && (typeof plan.startTimecode !== "string" || !/^\d\d:\d\d:\d\d[:;]\d\d$/.test(plan.startTimecode)))
+    throw new Error("Expected a start timecode in HH:MM:SS:FF format.");
+  if (plan.videoFps && (!Array.isArray(plan.videoFps) || plan.videoFps.length !== 2 ||
+      !plan.videoFps.every((n) => integer(n) && n > 0) || plan.videoFps[0] / plan.videoFps[1] < 1 ||
+      plan.videoFps[0] / plan.videoFps[1] > 240))
     throw new Error("Expected videoFps [numerator, denominator].");
   const ids = new Set<string>();
   let previous = 0;
@@ -200,6 +209,9 @@ export function verifySyncPcm(plan: SyncPlan, references: Record<string, Pcm>, p
     schema: "cutbridge.verify-sync.v1",
     status: "pass",
     sampleRate: rate,
+    videoFps: plan.videoFps,
+    startTimecode: plan.startTimecode,
+    dropFrame: plan.dropFrame,
     windowMs: 10,
     toleranceSamples: tolerance,
     searchSamples: radius,
@@ -222,6 +234,7 @@ export function verifySyncPcm(plan: SyncPlan, references: Record<string, Pcm>, p
       audioLeadSamples: lead,
       lockedByEditor: cut.lockedByEditor ?? false,
       status: "pass",
+      toleranceSamples: allowance,
       windows: 0,
       passWindows: 0,
       reviewWindows: 0,
@@ -353,6 +366,8 @@ export function syncPlanFromTimeline(ir: TimelineIR, sampleRate = 48000, trackId
     version: 1,
     sampleRate,
     videoFps: [ir.fps.num, ir.fps.den],
+    dropFrame: ir.fps.dropFrame,
+    startTimecode: ir.startTimecode,
     cuts: track.clips.map((clip) => ({
       id: clip.id,
       track: clip.assetId || clip.sourcePath || clip.id,

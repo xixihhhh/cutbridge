@@ -74,12 +74,12 @@ jobs:
           CUTBRIDGE_REQUIRE_OTIO: ${{ matrix.os == 'ubuntu-latest' && matrix.node == 22 && '1' || '0' }}
         run: npm test
 
-      - name: CLI v0.5.0 multi-format round-trip, conform, ripple & pipeline smoke
+      - name: CLI v0.6.0 multi-format round-trip, conform, ripple & pipeline smoke
         shell: bash
         run: |
           SMOKE_DIR=$(node -e "const fs=require('fs'),os=require('os'),path=require('path');const d=path.join(os.tmpdir(),'cutbridge-smoke');fs.mkdirSync(d,{recursive:true});console.log(d.replace(/\\\\/g,'/'));")
           VER=$(node dist/cli.js --version)
-          test "$VER" = "0.5.0"
+          test "$VER" = "0.6.0"
           node dist/cli.js inspect examples/sample-capcut-draft --to fcpxml
           node dist/cli.js lint examples/sample-capcut-draft --no-color
           node dist/cli.js convert examples/sample-capcut-draft --to fcpxml -o "$SMOKE_DIR/step1.fcpxml"

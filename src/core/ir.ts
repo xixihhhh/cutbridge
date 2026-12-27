@@ -61,6 +61,9 @@ export interface MediaAsset {
   height?: number;
   /** Optional native source frame rate for mixed-fps lint checks. */
   fps?: FrameRate;
+  colorSpace?: string;
+  sampleRate?: number;
+  variableFrameRate?: boolean;
   /** Deterministic Reel Name for DaVinci Resolve / Premiere / EDL conform. */
   reelName?: string;
   hasVideo?: boolean;

@@ -280,6 +280,8 @@ export function verifySyncFile(planPath: string, options: SyncFileOptions = {}):
       };
   const plan: SyncPlan = {
     ...base,
+    dropFrame: (raw.dropFrame ?? clock.drop_frame ?? ("dropFrame" in base ? base.dropFrame : undefined)) as boolean | undefined,
+    startTimecode: (raw.startTimecode ?? clock.start_timecode ?? ("startTimecode" in base ? base.startTimecode : undefined)) as string | undefined,
     searchSamples: raw.searchSamples as number | undefined,
     toleranceSamples: raw.toleranceSamples as number | undefined,
     videoFps: (raw.videoFps ??

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>CutBridge — Pandoc + git diff + Pre-Delivery Linter for Video Timelines</title>
 <meta name="description" content="Free MIT open-source bidirectional NLE timeline converter, Exact Rational Frame-Rate Conform Engine, Timeline Ripple Edit, Pre-Delivery Linter, Programmatic Transform/Concat/Batch pipeline, Fidelity Doctor, Resolve Marker CSV, and Visual git diff for CapCut/Jianying, DaVinci Resolve FCPXML v1.10, Premiere Pro xmeml, OpenTimelineIO, CMX3600 EDL, shot-manifest.json v1.0, and SRT/VTT/ASS." />
-<meta property="og:title" content="CutBridge v0.5.0 — Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines" />
+<meta property="og:title" content="CutBridge v0.6.0 — Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines" />
 <meta property="og:description" content="Check which edits survived a conversion. Compare timelines locally, measure drift and inspect effects, captions and media references." />
 <meta property="og:image" content="https://xixihhhh.github.io/cutbridge/assets/social-preview.png" />
 <meta property="og:url" content="https://xixihhhh.github.io/cutbridge/" />
@@ -393,11 +393,11 @@
         <circle cx="12" cy="3.25" r="1.4" fill="#F97316"/>
       </svg>
       <span>CutBridge</span>
-      <span class="brand-tag">v0.5.0</span>
+      <span class="brand-tag">v0.6.0</span>
     </a>
     <div class="nav-right">
       <a href="#studio">Studio UI</a>
-      <a href="#capabilities">v0.5.0 Engine</a>
+      <a href="#capabilities">v0.6.0 Engine</a>
       <a href="#formats">Format Matrix</a>
       <a href="demo-diff.html">Live Diff Demo</a>
       <a href="https://github.com/xixihhhh/cutbridge">GitHub</a>
@@ -415,7 +415,7 @@
       <div class="cta-row">
         <a class="btn primary" href="demo-diff.html">Open Live Interactive Diff Demo</a>
         <a class="btn" href="https://github.com/xixihhhh/cutbridge">View on GitHub</a>
-        <a class="btn" href="https://github.com/xixihhhh/cutbridge/releases/latest">Download v0.5.0</a>
+        <a class="btn" href="https://github.com/xixihhhh/cutbridge/releases/latest">Download v0.6.0</a>
       </div>
     </div>
 
@@ -428,11 +428,11 @@
         <div><span class="dim"># Install via Homebrew (macOS / Linux)</span></div>
         <div><span class="prompt">$</span>brew install xixihhhh/tap/cutbridge</div>
         <div style="margin-top:6px;"><span class="dim"># Measure drift before writing &amp; multi-track ripple edit</span></div>
-        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.5.0/cutbridge-0.5.0.tgz cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --strict --json</div>
-        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.5.0/cutbridge-0.5.0.tgz cutbridge ripple ./resolve.fcpxml --at 4.5 --delta -3.0 -o ./trimmed.fcpxml --json</div>
+        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --strict --json</div>
+        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge ripple ./resolve.fcpxml --at 4.5 --delta -3.0 -o ./trimmed.fcpxml --json</div>
         <div style="margin-top:6px;"><span class="dim"># Convert CapCut / 剪映 draft → DaVinci Resolve FCPXML v1.10 &amp; cross-format visual git diff</span></div>
-        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.5.0/cutbridge-0.5.0.tgz cutbridge convert ./my-capcut-draft --to fcpxml -o ./resolve.fcpxml</div>
-        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.5.0/cutbridge-0.5.0.tgz cutbridge diff ./my-capcut-draft ./resolve-v2.fcpxml --html ./diff.html</div>
+        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge convert ./my-capcut-draft --to fcpxml -o ./resolve.fcpxml</div>
+        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge diff ./my-capcut-draft ./resolve-v2.fcpxml --html ./diff.html</div>
       </div>
     </div>
 
@@ -450,7 +450,7 @@
   <section id="studio">
     <div class="sec-kicker">Cinema Grading Suite · cutbridge ui</div>
     <h2>Local Interactive Timeline Studio</h2>
-    <p class="sub">Run <code>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.5.0/cutbridge-0.5.0.tgz cutbridge ui</code> for a 100% local workstation: zoomable ruler (25%–400%), draggable playhead with live SMPTE timecode readout, per-track M/S/V toggles, live Lint Warnings Overlay, editable Subtitle Table with CPS meter, and 1-click export to 10 formats.</p>
+    <p class="sub">Run <code>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge ui</code> for a 100% local workstation: zoomable ruler (25%–400%), draggable playhead with live SMPTE timecode readout, per-track M/S/V toggles, live Lint Warnings Overlay, editable Subtitle Table with CPS meter, and 1-click export to 10 formats.</p>
     <div class="shot-frame">
       <img src="assets/demo.gif" alt="CutBridge Cinema Grading Suite Timeline Studio interactive walkthrough — playhead scrubbing, Lint Overlay, zoomable ruler, Subtitles table & Visual Diff" />
     </div>
@@ -468,14 +468,14 @@
   </section>
 
   <section id="capabilities">
-    <div class="sec-kicker">v0.5.0 Production Engine</div>
+    <div class="sec-kicker">v0.6.0 Production Engine</div>
     <h2>Timeline and delivery checks</h2>
     <p class="sub">Run locally with Node.js 20 or later, or connect your agent to the 12-tool stdio MCP server.</p>
     <div class="feat-grid">
       <div class="feat-cell">
         <div class="feat-strip" style="background:var(--accent)"></div>
         <h3>Per-cut sync checks</h3>
-        <p>Use <code>verify-sync</code> to measure audio offsets and microphone substitutions. Ambiguous sources need review. Try the <a href="https://github.com/xixihhhh/cutbridge/tree/v0.5.0/examples/verify-sync">three-track examples</a>.</p>
+        <p>Open the <a href="sync-report.html">offline sync report</a>. Export fix markers in EDL, FCPXML or JSON with <code>verify-sync --markers-out</code>. Try the <a href="https://github.com/xixihhhh/cutbridge/tree/v0.6.0/examples/verify-sync">three-track examples</a>.</p>
       </div>
       <div class="feat-cell">
         <div class="feat-strip" style="background:var(--steel)"></div>
@@ -485,7 +485,7 @@
       <div class="feat-cell">
         <div class="feat-strip" style="background:var(--green)"></div>
         <h3>Dialogue and chapters</h3>
-        <p>Keep a single utterance across cuts with the <a href="https://github.com/xixihhhh/cutbridge/tree/v0.5.0/spec/shot-manifest">open schemas</a>. Export YouTube or Bilibili timestamps from markers or clips.</p>
+        <p>Keep a single utterance across cuts with the <a href="https://github.com/xixihhhh/cutbridge/tree/v0.6.0/spec/shot-manifest">open schemas</a>. Export YouTube or Bilibili timestamps from markers or clips.</p>
       </div>
       <div class="feat-cell">
         <div class="feat-strip" style="background:var(--steel)"></div>

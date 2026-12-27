@@ -19,7 +19,8 @@
 import { readFileSync } from "node:fs";
 import { relinkSummary, type RelinkMap } from "../core/relink.js";
 import { writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { diagnoseMedia, inspectMediaFile } from "../core/media-diagnostics.js";
 import {
   type SubtitleFormat,
   detectSubtitleFormat,
@@ -50,7 +51,7 @@ import { scanLocalDrafts } from "../core/scanner.js";
 import { type ReframeMode, concatTimelines, transformTimeline } from "../core/transform.js";
 
 export const MCP_PROTOCOL_VERSION = "2024-11-05";
-export const MCP_SERVER_VERSION = "0.5.0";
+export const MCP_SERVER_VERSION = "0.6.0";
 
 export interface JsonRpcRequest {
   jsonrpc?: string;
@@ -76,7 +77,7 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "inspect_timeline",
     description:
-      "Inspect any NLE timeline file or CapCut/Jianying draft folder (CapCut, FCPXML v1.10, Premiere xmeml, OTIO, CMX3600 EDL, shot-manifest.json v1.0, SRT/VTT/ASS). Returns tracks, clips, exact rational fps, markers, Reel Names, and Conversion Fidelity Health Report.",
+      "Inspect any NLE timeline file or CapCut/Jianying draft folder (CapCut, FCPXML v1.10, Premiere xmeml, OTIO, CMX3600 EDL, shot-manifest.json v1.0, SRT/VTT/ASS). Returns timeline fidelity and media diagnostics for VFR, mixed frame rates, color spaces and sample rates. A local media file can also be inspected with ffprobe.",
     inputSchema: {
       type: "object",
       properties: {
@@ -98,7 +99,7 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
         },
         checkMediaExists: {
           type: "boolean",
-          description: "Whether to verify referenced local media files exist on disk.",
+          description: "Also probe trusted regular files outside the project directory. Inline content uses metadata only.",
         },
       },
     },
@@ -508,9 +509,10 @@ export async function executeCutBridgeTool(
       );
       const checkMediaExists = Boolean(args.checkMediaExists);
 
-      const ir = inputPath
-        ? readTimelineFile(inputPath, { format }).ir
-        : content
+      const media = inputPath && !format && inspectMediaFile(inputPath);
+      if (media) return JSON.stringify(media);
+      const loaded = inputPath ? readTimelineFile(inputPath, { format }) : undefined;
+      const ir = loaded ? loaded.ir : content
           ? parseTimelineString(content, { format })
           : (() => {
               throw new Error("inspect_timeline requires either inputPath or content");
@@ -541,6 +543,7 @@ export async function executeCutBridgeTool(
           })),
           subtitleCount: getSubtitleClips(ir).length,
           markerCount: ir.markers.length,
+          mediaDiagnostics: diagnoseMedia(ir, { root: loaded && dirname(loaded.resolvedFilePath), external: checkMediaExists }),
           fidelityAudit: report,
         },
         null,

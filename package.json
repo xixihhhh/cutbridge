@@ -1,6 +1,6 @@
 {
   "name": "cutbridge",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Local NLE timeline conversion, media relinking, delivery checks, chapter export and multi-track sync verification with 12 MCP tools.",
   "type": "module",
   "license": "MIT",

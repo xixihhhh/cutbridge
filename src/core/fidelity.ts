@@ -222,6 +222,12 @@ export function auditConversionFidelity(
           clip, !out && !subOnly && kind === "video" ? "red" : "yellow");
       } else pass("stills", "Still images");
     }
+    if (out && kind === "overlay" && targetFormat === "edl") {
+      loss("tracks", "Overlay tracks flattened in strict CMX 3600 EDL readers",
+        label + " needs the CutBridge lane comment to recover its layer.", clip);
+      review("cb-overlay-" + clip.id, "[CutBridge] Check overlay in EDL: " + clip.name,
+        "Confirm the overlay on " + track.name + " after import.", clip.timelineIn, "orange");
+    }
     if (!out) {
       const feature = targetFormat === "edl" && kind === "overlay" ? "Overlay tracks flattened in CMX 3600 EDL" :
         targetFormat === "edl" && kind === "subtitle" ? "Subtitles require sidecar SRT in EDL" : "Clip omitted";

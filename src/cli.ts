@@ -20,7 +20,8 @@
  */
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
-import { basename, extname, join, resolve } from "node:path";
+import { diagnoseMedia, inspectMediaFile } from "./core/media-diagnostics.js";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { importMarkersCsv, serializeMarkersCsv } from "./adapters/markers-csv.js";
 import {
   type SubtitleFormat,
@@ -45,7 +46,7 @@ import {
 } from "./core/formats.js";
 import { type TrackKind, computeTimelineDuration, getSubtitleClips } from "./core/ir.js";
 import { formatLintTerminal, lintTimeline } from "./core/linter.js";
-import { formatTimecode, frameRateToNumber, toSeconds } from "./core/rational.js";
+import { formatTimecode, frameRateToNumber, parseFrameRateString, toSeconds } from "./core/rational.js";
 import {
   type RippleSpanningMode,
   formatRippleTerminal,
@@ -53,6 +54,8 @@ import {
 } from "./core/ripple.js";
 import { type RelinkMap, relinkSummary } from "./core/relink.js";
 import { verifySyncFile } from "./core/sync-media.js";
+import { renderSyncHtml } from "./core/sync-report.js";
+import { fixFormat, serializeFixMarkers, writeSyncOutputs, type FixClock } from "./core/sync-fixes.js";
 import { scanLocalDrafts } from "./core/scanner.js";
 import {
   type ReframeMode,
@@ -65,7 +68,7 @@ import {
 import { startMcpStdioServer } from "./mcp/server.js";
 import { startUiServer } from "./ui/server.js";
 
-const VERSION = "0.5.0";
+const VERSION = "0.6.0";
 
 const HELP_TEXT = `
 cutbridge v${VERSION} — Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines
@@ -81,6 +84,7 @@ Usage:
   cutbridge transform <input> [options]                  Conform FPS, reframe aspect (fill/letterbox), ripple gaps, filter tracks
   cutbridge concat <a..> -o <out> [options]              Merge multiple timelines end-to-end with exact timecode math
   cutbridge verify-sync <plan.json> [--export <media>] [--references <tracks.json>] [--json]
+    [--html report.html] [--markers-out fixes.edl|fixes.fcpxml|fixes.json] [--fps 25] [--start-tc 01:00:00:00]
   cutbridge doctor <dir> --plan [--to otio] [--relink <dir>] [--json]   Preview media, losses and collisions
   cutbridge batch <dir> --to <fmt> [--out-dir <d>] [--strict]         Batch-convert a directory of drafts/timelines with report
   cutbridge chapters <input> [--format youtube|bilibili|json] [--from-clips] [--strict] [-o <out>]
@@ -312,8 +316,18 @@ export async function runCli(argv: string[]): Promise<number> {
       case "inspect": {
         const input = positional[1];
         if (!input) throw new Error("Usage: cutbridge inspect <input> [--to <fmt>] [--json]");
+        const media = !flags.from && inspectMediaFile(input);
+        if (media) {
+          const data = media.mediaDiagnostics;
+          process.stdout.write((flags.json ? JSON.stringify(media, null, 2) :
+            [media.name, JSON.stringify(data.assets[0]), ...data.warnings.map(w => w.message)].join("\n")) + "\n");
+          return 0;
+        }
         const { ir, resolvedFilePath } = readTimelineFile(input, {
           format: typeof flags.from === "string" ? (flags.from as FormatAlias) : undefined,
+        });
+        const mediaDiagnostics = diagnoseMedia(ir, {
+          root: dirname(resolvedFilePath), external: Boolean(flags["check-media"]),
         });
         const targetFmt = normalizeFormat(typeof flags.to === "string" ? flags.to : "fcpxml");
         const report = auditConversionFidelity(ir, targetFmt, {
@@ -347,6 +361,7 @@ export async function runCli(argv: string[]): Promise<number> {
                   clips: t.clips.length,
                 })),
                 markers: ir.markers.length,
+                mediaDiagnostics,
                 fidelityReport: report,
                 lintReport,
               },
@@ -364,6 +379,7 @@ export async function runCli(argv: string[]): Promise<number> {
           `Tracks:   ${ir.tracks.map((t) => `${t.name}[${t.kind}:${t.clips.length}]`).join(", ")}`,
           `Assets:   ${ir.assets.length} · Markers: ${ir.markers.length} · Subtitles: ${getSubtitleClips(ir).length} · Lint: ${lintReport.errorCount} err / ${lintReport.warningCount} warn`,
           "",
+          ...mediaDiagnostics.warnings.map(w => w.code + " · " + w.message + " (" + w.assetIds.join(", ") + ")"),
           formatFidelityTerminal(report, useColor),
         ];
         process.stdout.write(`${lines.join("\n")}\n`);
@@ -739,6 +755,22 @@ export async function runCli(argv: string[]): Promise<number> {
           exportPath: typeof flags.export === "string" ? flags.export : positional[2],
           references: typeof flags.references === "string" ? JSON.parse(readFileSync(flags.references, "utf8")) : undefined,
         });
+        for (const flag of ["html", "markers-out", "fps", "start-tc"]) {
+          if (flags[flag] !== undefined && (typeof flags[flag] !== "string" || !flags[flag].trim()))
+            throw new Error("Pass a value for --" + flag + ".");
+        }
+        const clock: FixClock = {
+          fps: typeof flags.fps === "string" ? parseFrameRateString(flags.fps) : undefined,
+          startTimecode: typeof flags["start-tc"] === "string" ? flags["start-tc"] : undefined,
+        };
+        const outputs: { path: string; content: string }[] = [];
+        if (typeof flags.html === "string")
+          outputs.push({ path: flags.html, content: renderSyncHtml(report, clock) });
+        const markers = flags["markers-out"];
+        if (typeof markers === "string")
+          outputs.push({ path: markers, content: serializeFixMarkers(report, fixFormat(markers), clock) });
+        await writeSyncOutputs(outputs);
+        if (!flags.json) for (const { path } of outputs) process.stdout.write("Saved " + path + "\n");
         if (flags.json) process.stdout.write(JSON.stringify(report, null, 2) + "\n");
         else {
           process.stdout.write("Sync " + report.status + " · " + report.sampleRate + " Hz · " + report.cuts.length + " cuts\n");

@@ -1,10 +1,13 @@
 # Verify a multi-mic export
 
-Run the fixture generator with Node.js. Install FFmpeg and ffprobe for local media decoding. The generator needs no additional packages. It creates a new folder with three synthetic tracks, five cuts, an intentional 960-sample lead, and eight reference or counterexample plans.
+Run the fixture generator with Node.js. Install FFmpeg and ffprobe for local media decoding. The generator needs no additional packages. It creates a new folder with three synthetic tracks, five cuts, an intentional 960-sample lead, and nine reference or counterexample plans.
 
 ```sh
 node examples/verify-sync/create.mjs sync-demo
 cutbridge verify-sync sync-demo/clean.json --json
+cutbridge verify-sync sync-demo/handoff.json --html report.html --markers-out fixes.edl
+cutbridge verify-sync sync-demo/handoff.json --markers-out fixes.fcpxml --fps 25 --start-tc 01:00:00:00
+cutbridge verify-sync sync-demo/handoff.json --markers-out fixes.json
 cutbridge verify-sync sync-demo/late.json
 cutbridge verify-sync sync-demo/short.json
 cutbridge verify-sync sync-demo/duplicate.json
@@ -13,12 +16,19 @@ cutbridge verify-sync sync-demo/duplicate.json
 | Plan | Expected result |
 | --- | --- |
 | clean | pass · 1,500 ten-millisecond windows |
+| handoff | fail · take 3 late, take 4 wrong mic, take 5 silence |
 | late | fail · take 3 late by 3,840 samples, or 80 ms |
 | wrong-mic | fail · take 4 uses A instead of B |
 | short | fail · take 3 starts with 480 samples of A |
 | silence, duplicate, bleed, applause | review · insufficient independent evidence |
 
 Exit 0 means the checked content passed. Exit 1 indicates a measured failure or invalid command/input. Exit 2 requires review. A failed cut takes priority over other review items. The CLI prints JSON on stdout with `--json`. The MCP name is `verify_sync`. Never turn an inconclusive measurement into an approval.
+
+## Repair markers
+
+A failed or inconclusive check still writes the requested outputs. The HTML is self-contained and works offline. Positive delay means the audio is late after subtracting the editor's intentional lead. Only failures, review intervals and uncovered ranges receive markers. The artifacts use exclusive creation. Use a new filename on each run.
+
+Resolve imports the `.edl` as timeline markers. A `.fcpxml` opens a gap timeline with the markers. Both cover every frame touched by a fault, including a fault shorter than one frame. Set `videoFps` (e.g. `[30000,1001]`), `dropFrame` and `startTimecode` in the plan or use `--fps` and `--start-tc`. The default is 30 fps NDF at zero. For 29.97 DF use `--fps 29.97 --start-tc '01:00:00;00'`. The CapCut JSON stores program-relative microseconds in `materials.time_marks`. Copy those records with trusted draft tooling into a backup. Always check timing in the intended editor. The CLI does not modify any timeline.
 
 ## Plan
 
