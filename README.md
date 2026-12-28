@@ -4,10 +4,12 @@
 **Open AI Video Suite**: [Hub](https://xixihhhh.github.io/) · **CutBridge (NLE Bridge, Linter & Diff)** · [HotClip (AI Clipper)](https://github.com/xixihhhh/hotclip) · [ClipForge (Commerce Video Factory)](https://github.com/xixihhhh/clipforge) · [Dramake (Short-Drama Director)](https://github.com/xixihhhh/ai-short-drama-skill)
 
 <a href="https://xixihhhh.github.io/cutbridge/">
-  <img src="docs/assets/social-preview.png" alt="CutBridge v0.6.1 — Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines" width="100%" />
+  <img src="docs/assets/social-preview.png" alt="CutBridge v0.7.0 — Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines" width="100%" />
 </a>
 
 # CutBridge
+
+**[Explore the 88-case NLE compatibility matrix](https://xixihhhh.github.io/cutbridge/conformance-matrix.html)** · [Raw JSON](https://xixihhhh.github.io/cutbridge/conformance-matrix.json) · [Submit an anonymized handoff](https://github.com/xixihhhh/cutbridge/issues/new?template=nle-conformance-case.yml)
 
 **Convert, compare and lint video timelines locally. See which edits survived the export.**
 
@@ -28,7 +30,29 @@
 
 ---
 
-## Check a delivery with v0.6.1
+## Replay 88 timelines offline
+
+The [corpus](conformance/README.md) is separate from the 13 ASWF fixtures. It measures 77 readable timelines across OTIO, FCPXML, FCP7 XML, CapCut and Shot Manifest, plus 11 rejected inputs. Counting each case once at its worst outcome gives **11 Pass, 47 Degraded, 11 Rejected and 19 Fail**. A cut can shift even when total duration matches.
+
+```sh
+# Install once in an empty directory if CutBridge is not already on PATH.
+npm install --ignore-scripts --no-audit --no-fund https://github.com/xixihhhh/cutbridge/releases/download/v0.7.0/cutbridge-0.7.0.tgz
+./node_modules/.bin/cutbridge conformance run --json
+```
+
+With the CLI on PATH, narrow the replay to a case or write all exports.
+
+```sh
+cutbridge conformance run
+cutbridge conformance run --json --output ./replay
+cutbridge conformance run --case head-dissolve --to otio --json
+```
+
+Use a new or empty output directory. Inspect each exported timeline, the measured frame deltas and the per-target Fix CSV. The default exit code tracks execution errors. Add `--strict` to also block measured failures. The full adversarial set deliberately contains red cases. [Run from an empty directory](#run-v070-from-an-empty-directory) with the GitHub archive and use `./node_modules/.bin/cutbridge` after a local installation.
+
+Python OTIO 0.18.1 independently measured 77 exported timelines. ElementTree inspected the declared durations of 154 XML sequences. [Three readings differ](https://xixihhhh.github.io/cutbridge/conformance-matrix.html?diff=1) from CutBridge. **Unverified in Commercial NLE** applies to Premiere Pro, DaVinci Resolve and Final Cut Pro. The matrix makes no rendering or editor certification claim.
+
+## Check a delivery with v0.7.0
 
 **Block red results in CI.** By default, `inspect` reports `mediaChecked: false`. A score of 100 only covers the checked structure. For trusted projects use the commands below. With `--fail-on-red` (alias `--strict`), a red fidelity report or missing local media exits 1 after printing the report. Without the gate a completed inspection exits 0 even on red. Use `lint --strict` to block warnings too.
 
@@ -101,19 +125,19 @@ brew install xixihhhh/tap/cutbridge
 cutbridge --version
 ```
 
-### Run v0.6.1 from an empty directory
+### Run v0.7.0 from an empty directory
 
 With Node.js 20+ and npm, run these commands anywhere. The GitHub release includes the examples. The first command checks structure and the second writes `resolve.fcpxml`. No checkout or footage is required.
 
 ```sh
-npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge inspect --example hotclip --to manifest --json
-npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge convert --example capcut --to fcpxml -o ./resolve.fcpxml
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.0/cutbridge-0.7.0.tgz cutbridge inspect --example hotclip --to manifest --json
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.0/cutbridge-0.7.0.tgz cutbridge convert --example capcut --to fcpxml -o ./resolve.fcpxml
 ```
 
 Use `--example hotclip`, `--example capcut` or `--example fcpxml` in place of an input path with `inspect`, `convert` or `lint`. The HotClip fixture references footage that is absent from the package. This deliberate negative check should report missing media and exit 1.
 
 ```sh
-npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge inspect --example hotclip --to manifest --check-media --fail-on-red --json
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.0/cutbridge-0.7.0.tgz cutbridge inspect --example hotclip --to manifest --check-media --fail-on-red --json
 ```
 
 ### Work with your own projects
@@ -187,10 +211,10 @@ Give **Claude Code**, **OpenAI Codex CLI**, **Cursor**, or **Claude Desktop** 12
 
 ```bash
 # Claude Code
-claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge mcp
+claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.0/cutbridge-0.7.0.tgz cutbridge mcp
 
 # Codex CLI
-codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge mcp
+codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.0/cutbridge-0.7.0.tgz cutbridge mcp
 ```
 
 | MCP Tool | What It Does |
@@ -212,7 +236,7 @@ codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridg
 
 ## Programmatic TypeScript API
 
-The package name is now `@xixihhhh/cutbridge`. The executable is still `cutbridge`. Install the pinned GitHub archive with `npm install --ignore-scripts https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz`.
+The package name is now `@xixihhhh/cutbridge`. The executable is still `cutbridge`. Install the pinned GitHub archive with `npm install --ignore-scripts https://github.com/xixihhhh/cutbridge/releases/download/v0.7.0/cutbridge-0.7.0.tgz`.
 
 ```ts
 import {

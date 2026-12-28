@@ -1,0 +1,76 @@
+name: NLE blind test or failing timeline / 剪辑交接盲测与失败样本
+description: Share a minimal, anonymized interchange failure with measured timecodes.
+title: "[Conformance] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report will be public. Rebuild the smallest failing cut with synthetic references and remove client names, real paths, faces, dialogue, tokens and private links. Never upload original media or an encrypted project. For a blind test, record the source and target observations before opening [the matrix](https://xixihhhh.github.io/cutbridge/conformance-matrix.html).
+
+        这里是公开页面。请用虚构素材重建最小失败片段，删除项目名、真实路径、人物、台词、密钥和内部链接。请勿上传原始媒体或加密工程。盲测请先记录两端实测结果，再查看矩阵。
+  - type: input
+    id: source
+    attributes:
+      label: Source editor, version and OS / 源软件、版本和系统
+      placeholder: "Final Cut Pro, exact build, macOS version"
+    validations:
+      required: true
+  - type: input
+    id: target
+    attributes:
+      label: Target editor, version and OS / 目标软件、版本和系统
+      placeholder: "Premiere Pro or DaVinci Resolve, exact build and OS"
+    validations:
+      required: true
+  - type: input
+    id: route
+    attributes:
+      label: Interchange formats and CutBridge version / 中间格式和 CutBridge 版本
+      placeholder: "FCPXML 1.10 → CutBridge 0.7.0 → OTIO"
+    validations:
+      required: true
+  - type: input
+    id: rate
+    attributes:
+      label: Source and target fps, DF or NDF, sequence start / 两端帧率、时码制式与起码
+      placeholder: "30000/1001 DF → 30000/1001 DF, 01:00:00;00"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected source timecode and event / 源端预期时码与事件
+      description: Give the first affected cut, caption, marker or audio stem and its in and out points.
+      placeholder: "V1, start 01:00:59;29, exclusive end 01:01:00;06"
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual target timecode and signed offset / 目标端实际时码和有符号偏差
+      description: Include frames or milliseconds, track names and warnings. If import failed, paste the sanitized error instead.
+      placeholder: "V1, start 01:01:00;02, +1 frame. Audio is 80 ms late."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps / 复现步骤
+      description: Include export and import options, exact command, and whether both editors opened the files. State if the result was measured before seeing the matrix.
+    validations:
+      required: true
+  - type: textarea
+    id: fixture
+    attributes:
+      label: Minimal sanitized timeline or corpus ID / 最小脱敏时间线或样本编号
+      description: Paste a small XML or JSON sample, attach a sanitized text file, or give an existing case ID and any edits. Include no private media.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Public disclosure / 公开范围
+      options:
+        - label: I have permission to publish this anonymized example and removed all sensitive information. 我有权公开此样本并已完成脱敏。
+          required: true
+        - label: I also permit this example to be included in the MIT-licensed regression corpus. 我另行同意把样本纳入 MIT 许可的回归集。

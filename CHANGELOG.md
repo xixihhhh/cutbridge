@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
+- Add `cutbridge conformance run` with 88 offline inputs, five target adapters, signed frame deltas, per-target review CSVs and optional strict exits. Results retain all 19 failing cases and 11 expected boundary rejections.
+- Publish a [bilingual matrix](https://xixihhhh.github.io/cutbridge/conformance-matrix.html) and independent OTIO 0.18.1 and XML observations. Add an anonymized editor test form. Commercial imports remain unverified.
+- Read FCP7 sequence timecode and write the corresponding frame number. Reject invalid sequence labels and unsafe OTIO and FCPXML times.
+
 ## [0.6.1] - 2026-12-28
 
 - Timeline inspection reports `mediaChecked`. Use `--check-media --fail-on-red` on trusted files to block missing local media and red fidelity results. Relative paths resolve beside the timeline. Strict lint still blocks warnings.
@@ -82,7 +88,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Initial release of CutBridge (MIT, pure TypeScript, zero native addons): bidirectional NLE timeline converter across CapCut/Jianying drafts, DaVinci Resolve / Final Cut Pro FCPXML v1.10, Adobe Premiere Pro xmeml v4, OpenTimelineIO (`.otio`), CMX 3600 EDL, `shot-manifest.json` v1.0, and SRT/VTT/ASS subtitles.
 - Conversion Fidelity Doctor with timecoded `[CutBridge]` downgrade markers, Media Relinker (`--relink`), local CapCut/Jianying draft auto-scanner (`cutbridge scan`), cross-format visual `git diff` engine (`cutbridge diff --html`), interactive Web Studio, and local stdio MCP server.
 
-[Unreleased]: https://github.com/xixihhhh/cutbridge/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/xixihhhh/cutbridge/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.7.0
 [0.6.1]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.6.1
 [0.6.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.6.0
 [0.5.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.5.0

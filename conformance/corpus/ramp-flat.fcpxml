@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fcpxml version="1.10">
+  <resources>
+    <format id="r1" frameDuration="1/25s" width="1920" height="1080"/>
+    <asset id="r2" name="Camera" start="0s" duration="20s" hasVideo="1" format="r1"><media-rep kind="original-media" src="file:///rushes/A%20B.mov"/></asset>
+  </resources>
+  <library><event name="Review"><project name="Reel">
+    <sequence format="r1" duration="2s" tcStart="0s" tcFormat="NDF">
+      <spine><asset-clip name="Camera" ref="r2" start="0s" offset="0s" duration="2s"><timeMap><timept time="0s" value="0s" interp="linear"/><timept time="1s" value="0s" interp="linear"/><timept time="2s" value="2s" interp="linear"/></timeMap></asset-clip></spine>
+    </sequence>
+  </project></event></library>
+</fcpxml>

@@ -38,9 +38,11 @@ import {
   type FrameRate,
   compareRational,
   dbToGain,
+  formatTimecode,
   fromFrames,
   gainToDb,
   isNtscFrameRate,
+  parseTimecode,
   subRational,
   toFrames,
   toSeconds,
@@ -319,6 +321,24 @@ export function parseXmeml(xmlSource: string, opts?: { name?: string }): Timelin
   }
 
   const fps = parseRate(findChild(sequence, "rate"));
+  const clock = findChild(sequence, "timecode");
+  const display = childText(clock, "displayformat")?.toUpperCase();
+  if (display === "NDF" || display === "DF") fps.dropFrame = display === "DF";
+  const label = childText(clock, "string");
+  const frame = childText(clock, "frame");
+  let startTimecode: string | undefined;
+  if (label) {
+    // Some FCP7 writers use colons even when displayformat selects drop-frame.
+    const normalized = fps.dropFrame ? label.replace(/:(\d{2})$/, ";$1") : label;
+    startTimecode = formatTimecode(parseTimecode(normalized, fps), fps);
+    if (startTimecode !== normalized.padStart(11, "0")) {
+      throw new Error("Invalid SMPTE timecode in the FCP7 sequence. Check the frame number and DF setting.");
+    }
+  } else if (frame !== undefined) {
+    if (!Number.isSafeInteger(Number(frame)) || Number(frame) < 0)
+      throw new Error("Invalid SMPTE timecode in the FCP7 sequence. Check the start frame.");
+    startTimecode = formatTimecode(fromFrames(Number(frame), fps), fps);
+  }
   const media = findChild(sequence, "media");
   const videoEl = findChild(media, "video");
   const audioEl = findChild(media, "audio");
@@ -587,6 +607,7 @@ export function parseXmeml(xmlSource: string, opts?: { name?: string }): Timelin
     id: sequence.attrs.id || `xmeml-${Date.now()}`,
     name: opts?.name || childText(sequence, "name") || "Premiere Sequence",
     sourceFormat: "xmeml",
+    startTimecode,
     importWarnings,
     fps,
     width,
@@ -983,7 +1004,7 @@ export function serializeXmeml(ir: TimelineIR): string {
     el("timecode", {}, [
       buildRateEl(fps),
       el("string", {}, ir.startTimecode ?? (fps.dropFrame ? "00:00:00;00" : "00:00:00:00")),
-      el("frame", {}, "0"),
+      el("frame", {}, ir.startTimecode ? String(toFrames(parseTimecode(ir.startTimecode, fps), fps)) : "0"),
       el("displayformat", {}, fps.dropFrame ? "DF" : "NDF"),
     ]),
     el("media", {}, [

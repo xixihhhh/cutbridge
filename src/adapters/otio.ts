@@ -53,6 +53,9 @@ function asArr(v: unknown): unknown[] {
 function otioTimeToRational(raw: unknown, fallbackFps: FrameRate): RationalTime {
   const r = asRec(raw);
   if (!r) return zeroTime(fallbackFps.num);
+  if (typeof r.value === "number" && !Number.isSafeInteger(Math.round(r.value))) {
+    throw new Error("Unsafe time value in OTIO. Use a finite frame count within exact integer precision.");
+  }
   const val = typeof r.value === "number" && Number.isFinite(r.value) ? r.value : 0;
   const rate = typeof r.rate === "number" && Number.isFinite(r.rate) && r.rate > 0 ? r.rate : frameRateToNumber(fallbackFps);
   const fps = frameRateFromNumber(rate);

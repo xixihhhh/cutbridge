@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xmeml version="4">
+  <sequence id="master">
+    <name>Assembly</name><duration>50</duration>
+    <rate><timebase>25</timebase><ntsc>FALSE</ntsc></rate>
+    <media><video><track><clipitem id="picture">
+      <name>Angle 1</name><start>0</start><end>50</end><in>5</in><out>55</out>
+      <file id="camera"><name>Camera</name><pathurl>file:///rushes/T01.mov</pathurl><duration>300</duration></file>
+    </clipitem></track></video></media>
+  </sequence>
+</xmeml>

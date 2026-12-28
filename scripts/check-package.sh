@@ -13,6 +13,9 @@ test "$("$cli" --version)" = "$2"
 "$cli" inspect --example hotclip --to manifest --json > structure.json
 "$cli" convert --example capcut --to fcpxml -o resolve.fcpxml --json > converted.json
 "$cli" inspect --example fcpxml --json > edited.json
+"$cli" conformance run --json --output replay > matrix.json
+"$cli" conformance run --case head-dissolve --to otio > one-case.txt
+grep -q "unanchored-transition" one-case.txt
 code=0
 "$cli" inspect --example hotclip --to manifest --check-media --fail-on-red --json > checked.json || code=$?
 test "$code" = 1
@@ -27,6 +30,15 @@ node --input-type=module -e '
   const pkg = json("node_modules/@xixihhhh/cutbridge/package.json");
   assert.equal(pkg.publishConfig.access, "public");
   assert.deepEqual(Object.keys(pkg.dependencies ?? {}), []);
+  const matrix = json("matrix.json");
+  assert.deepEqual(matrix, json("replay/conformance-matrix.json"));
+  const { reference, ...baseline } = json("node_modules/@xixihhhh/cutbridge/docs/conformance-matrix.json");
+  assert.equal(reference.otio, "0.18.1");
+  assert.deepEqual(matrix, baseline);
+  assert.equal(matrix.errors, 0);
+  assert.ok(matrix.summary.total >= 50 && matrix.summary.fail > 0 && matrix.summary.rejected > 0);
+  assert.equal(matrix.cases.find(c => c.id === "mic-late").sync.offsets[0], 3840);
+  assert.ok(readFileSync("replay/mic-late/otio.fixes.csv", "utf8").includes("3840 samples"));
   assert.equal(json("structure.json").mediaChecked, false);
   assert.equal(json("structure.json").fidelityReport.score, 100);
   assert.equal(json("checked.json").mediaChecked, true);
@@ -34,5 +46,5 @@ node --input-type=module -e '
   assert.equal(json("lint.json").issues.some(i => i.ruleId === "offline-media"), true);
   assert.equal(json("edited.json").sourceFormat, "fcpxml");
   assert.equal(readTimelineFile("resolve.fcpxml").ir.tracks.length, 5);
-  console.log("Packed CLI, ESM import, bundled examples and CI exit codes passed.");
+  console.log("Packed CLI, ESM import, examples, CI exit codes and offline matrix passed.", matrix.summary);
 '

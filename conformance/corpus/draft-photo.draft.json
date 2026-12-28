@@ -1,0 +1,55 @@
+{
+  "id": "sample",
+  "name": "Plain edit",
+  "fps": 25,
+  "materials": {
+    "videos": [
+      {
+        "id": "v0",
+        "path": "/rushes/still.jpg",
+        "duration": 6000000,
+        "fps": 25,
+        "type": "photo"
+      },
+      {
+        "id": "v1",
+        "path": "/rushes/take1.mov",
+        "duration": 6000000,
+        "fps": 25
+      }
+    ]
+  },
+  "duration": 4000000,
+  "tracks": [
+    {
+      "id": "main",
+      "type": "video",
+      "segments": [
+        {
+          "id": "s0",
+          "material_id": "v0",
+          "source_timerange": {
+            "start": 0,
+            "duration": 2000000
+          },
+          "target_timerange": {
+            "start": 0,
+            "duration": 2000000
+          }
+        },
+        {
+          "id": "s1",
+          "material_id": "v1",
+          "source_timerange": {
+            "start": 0,
+            "duration": 2000000
+          },
+          "target_timerange": {
+            "start": 2000000,
+            "duration": 2000000
+          }
+        }
+      ]
+    }
+  ]
+}

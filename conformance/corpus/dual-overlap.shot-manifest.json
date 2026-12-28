@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "source_tool": "CutBridge corpus",
+  "title": "Spot",
+  "aspect_ratio": "16:9",
+  "fps": 25,
+  "shots": [
+    {
+      "id": "left",
+      "source_uri": "/rushes/left.mov",
+      "source_in_s": 0,
+      "source_out_s": 2,
+      "timeline_in_s": 0,
+      "timeline_out_s": 2,
+      "subtitles": [
+        {
+          "start_s": 1,
+          "end_s": 2.6,
+          "text": "现在！",
+          "language": "zh",
+          "speaker": "VO0"
+        },
+        {
+          "start_s": 1.64,
+          "end_s": 3.04,
+          "text": "Right now!",
+          "language": "en",
+          "speaker": "VO1"
+        }
+      ]
+    },
+    {
+      "id": "right",
+      "source_uri": "/rushes/right.mov",
+      "source_in_s": 0,
+      "source_out_s": 2,
+      "timeline_in_s": 2,
+      "timeline_out_s": 4
+    }
+  ]
+}

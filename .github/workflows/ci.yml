@@ -58,6 +58,10 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         run: python scripts/otio-benchmark.py --check
 
+      - name: Recheck the public matrix with OTIO, ElementTree and CSV
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        run: python scripts/conformance-reference.py --check
+
       - name: Check the prebuilt read-only Action
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24
         run: |
@@ -82,12 +86,12 @@ jobs:
         shell: bash
         run: bash scripts/check-package.sh "$(npm pack --silent)" "$(node -p "require('./package.json').version")"
 
-      - name: CLI v0.6.1 multi-format round-trip, conform, ripple & pipeline smoke
+      - name: CLI v0.7.0 multi-format round-trip, conform, ripple & pipeline smoke
         shell: bash
         run: |
           SMOKE_DIR=$(node -e "const fs=require('fs'),os=require('os'),path=require('path');const d=path.join(os.tmpdir(),'cutbridge-smoke');fs.mkdirSync(d,{recursive:true});console.log(d.replace(/\\\\/g,'/'));")
           VER=$(node dist/cli.js --version)
-          test "$VER" = "0.6.1"
+          test "$VER" = "0.7.0"
           node dist/cli.js inspect examples/sample-capcut-draft --to fcpxml
           node dist/cli.js inspect --example hotclip --to manifest --fail-on-red --json
           node dist/cli.js lint examples/sample-capcut-draft --no-color
@@ -120,4 +124,5 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24
         run: |
           node dist/cli.js inspect examples/sample-capcut-draft --json
+          node dist/cli.js conformance run --json > "$RUNNER_TEMP/conformance.json"
           node dist/cli.js convert examples/sample-edited.fcpxml -o "$RUNNER_TEMP/minimum.otio" --to otio

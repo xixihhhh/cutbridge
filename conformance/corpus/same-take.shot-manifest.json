@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "source_tool": "CutBridge corpus",
+  "title": "Spot",
+  "aspect_ratio": "16:9",
+  "fps": 25,
+  "shots": [
+    {
+      "id": "shot",
+      "source_uri": "lost/take.mov",
+      "source_in_s": 0,
+      "source_out_s": 2,
+      "timeline_in_s": 0,
+      "timeline_out_s": 2
+    }
+  ]
+}

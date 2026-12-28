@@ -241,6 +241,9 @@ export function parseFcpxmlTime(raw: string | undefined | null): RationalTime {
   if (!raw) return zeroTime(30);
   const s = raw.trim().replace(/s$/i, "");
   if (!s) return zeroTime(30);
+  if (s.split("/").some(part => Math.abs(Number(part)) > Number.MAX_SAFE_INTEGER)) {
+    throw new Error("Unsafe time value in FCPXML. Use a smaller numerator or denominator.");
+  }
   if (s.includes("/")) {
     const [numStr, denStr] = s.split("/");
     const num = Number(numStr);

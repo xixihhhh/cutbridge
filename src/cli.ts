@@ -2,6 +2,7 @@
  * CutBridge CLI (`cutbridge`).
  *
  * Commands:
+ *   cutbridge conformance run [--json] [--output <dir>] [--case <id>] [--to <target>] [--strict]
  *   cutbridge inspect <input> [--to <fmt>] [--check-media] [--fail-on-red] [--json]
  *   cutbridge convert <input> --to <fmt> -o <output> [--relink <dir>] [--tc-offset <tc>] [--no-markers] [--json]
  *   cutbridge conform <input> --fps <rate> [-o <out>] [--to <fmt>] [--drop-frame|--ndf] [--strict] [--json]
@@ -20,6 +21,7 @@
  */
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
+import { formatConformance, runConformance } from "./conformance.js";
 import { diagnoseMedia, inspectMediaFile } from "./core/media-diagnostics.js";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -69,12 +71,14 @@ import {
 import { startMcpStdioServer } from "./mcp/server.js";
 import { startUiServer } from "./ui/server.js";
 
-const VERSION = "0.6.1";
+const VERSION = "0.7.0";
 
 const HELP_TEXT = `
 cutbridge v${VERSION} — Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines
 
 Usage:
+  cutbridge conformance run [--json] [--output <dir>]  Replay the offline NLE corpus across five targets
+    [--case <id>] [--to <format>] [--strict]           Limit the run or exit 1 on any measured failure
   cutbridge inspect <input> [--to <fmt>] [--json]        Structural check only by default
     [--check-media] [--fail-on-red]                     Check local media paths and exit 1 on red (--strict alias)
   Use --example hotclip|capcut|fcpxml instead of <input> with inspect, convert or lint.
@@ -332,6 +336,23 @@ export async function runCli(argv: string[]): Promise<number> {
       positional.push(fileURLToPath(new URL("../examples/" + sample, import.meta.url)));
     }
     switch (cmd) {
+      case "conformance": {
+        const usage = "Usage: cutbridge conformance run [--json] [--output <dir>] [--case <id>] [--to <format>] [--strict]";
+        if (positional.length !== 2 || positional[1] !== "run") throw new Error(usage);
+        for (const [key, value] of Object.entries(flags)) {
+          if (["json", "strict", "no-color"].includes(key) ? value !== true :
+            !["case", "to", "output", "out"].includes(key) || typeof value !== "string" || !value.trim())
+            throw new Error(usage);
+        }
+        if (flags.output && flags.out) throw new Error(usage);
+        const report = await runConformance(VERSION, {
+          id: flags.case as string | undefined,
+          target: typeof flags.to === "string" ? normalizeFormat(flags.to) : undefined,
+          output: (flags.output ?? flags.out) as string | undefined,
+        });
+        process.stdout.write(flags.json ? JSON.stringify(report, null, 2) + "\n" : formatConformance(report));
+        return report.errors || (flags.strict && report.summary.fail) ? 1 : 0;
+      }
       case "inspect": {
         const input = positional[1];
         if (!input) throw new Error("Usage: cutbridge inspect <input> [--to <fmt>] [--check-media] [--fail-on-red] [--json]");

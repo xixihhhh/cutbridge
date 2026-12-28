@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>CutBridge — Pandoc + git diff + Pre-Delivery Linter for Video Timelines</title>
-<meta name="description" content="Free MIT open-source bidirectional NLE timeline converter, Exact Rational Frame-Rate Conform Engine, Timeline Ripple Edit, Pre-Delivery Linter, Programmatic Transform/Concat/Batch pipeline, Fidelity Doctor, Resolve Marker CSV, and Visual git diff for CapCut/Jianying, DaVinci Resolve FCPXML v1.10, Premiere Pro xmeml, OpenTimelineIO, CMX3600 EDL, shot-manifest.json v1.0, and SRT/VTT/ASS." />
-<meta property="og:title" content="CutBridge v0.6.1 — Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines" />
+<title>CutBridge · Timeline conversion and delivery checks</title>
+<meta name="description" content="Check cuts, captions and sync across five timeline formats. Convert locally with CutBridge and replay 88 conformance cases with measured frame differences." />
+<meta property="og:title" content="CutBridge v0.7.0 — Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines" />
 <meta property="og:description" content="Check which edits survived a conversion. Compare timelines locally, measure drift and inspect effects, captions and media references." />
 <meta property="og:image" content="https://xixihhhh.github.io/cutbridge/assets/social-preview.png" />
 <meta property="og:url" content="https://xixihhhh.github.io/cutbridge/" />
@@ -13,6 +13,62 @@
 <meta name="twitter:image" content="https://xixihhhh.github.io/cutbridge/assets/social-preview.png" />
 <link rel="canonical" href="https://xixihhhh.github.io/cutbridge/" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23111216'/%3E%3Cpath stroke='%23f5f6fa' stroke-width='4' d='M3 8h7m4 0h7M3 16h7m4 0h7'/%3E%3Cpath stroke='%23ffab6b' stroke-width='2' d='M12 2v20'/%3E%3C/svg%3E">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "CutBridge",
+  "softwareVersion": "0.7.0",
+  "applicationCategory": "MultimediaApplication",
+  "operatingSystem": "macOS, Windows, Linux",
+  "url": "https://xixihhhh.github.io/cutbridge/",
+  "description": "Local timeline conversion, read-back audits and an offline NLE conformance corpus.",
+  "license": "https://github.com/xixihhhh/cutbridge/blob/main/LICENSE",
+  "downloadUrl": "https://github.com/xixihhhh/cutbridge/releases/download/v0.7.0/cutbridge-0.7.0.tgz",
+  "softwareRequirements": "Node.js 20 or later",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  }
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "What does a pass mean?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "The checked timing and structure survived CutBridge read-back without warnings. Playback in Premiere Pro, DaVinci Resolve and Final Cut Pro still needs an editor’s review."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I run the matrix offline?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. After installation, cutbridge conformance run uses the 88 bundled cases. It needs Node.js 20 or later. Independent OTIO checks use a separate Python script."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does CutBridge check my files automatically?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Media checks are opt-in. Use inspect --check-media --fail-on-red on trusted local projects to stop when source files are missing."
+      }
+    }
+  ]
+}
+</script>
+<script>
+  const preferred = new URLSearchParams(location.search).get("lang") || navigator.language.slice(0,2);
+  if (preferred === "zh") document.documentElement.lang = "zh-CN";
+</script>
 <style>
   :root, [data-theme="dark"] {
     --bg: #09090B;
@@ -139,7 +195,8 @@
       linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
     background-size: 40px 40px;
   }
-  .hero-inner { max-width: 860px; }
+  .hero-inner { max-width: 1000px; }
+  .hero h1 { text-wrap:balance }
   .eyebrow {
     display: inline-flex;
     align-items: center;
@@ -379,6 +436,48 @@
     .kpi-strip { grid-template-columns: repeat(2, 1fr); }
     .feat-grid { grid-template-columns: 1fr; }
   }
+  html[lang="en"] [lang="zh-CN"], html[lang="zh-CN"] [lang="en"] { display:none }
+  :focus-visible { outline:3px solid var(--accent); outline-offset:3px }
+  .wrap, .cmd-body, .fmt-table, .kpi-cell, .feat-cell { overflow-wrap:anywhere }
+  #faq details { padding:14px 0; border-bottom:1px solid var(--border-soft) }
+  #faq summary { font-size:15px; font-weight:600; cursor:pointer }
+  #faq .sub { margin:9px 0 0; color:var(--ink-2) }
+  .hero .matrix-note { font-size:14px; color:var(--ink-2) }
+  .matrix-note a { text-decoration:underline; text-underline-offset:3px }
+  .nav-right { justify-content:flex-end }
+  .brand { flex-shrink:0 }
+  @media (max-width:1000px) {
+    nav { min-height:62px; height:auto; padding:12px 0 }
+    .nav-right { gap:10px }
+    .nav-right a.hide-small { display:none }
+  }
+  @media (max-width:760px) {
+    .wrap { padding:0 17px }
+    .nav-right a { display:none }
+    .hero { padding:28px 0 26px }
+    .eyebrow { font-size:10px; line-height:1.6; letter-spacing:0.055em }
+    .hero h1 { font-size:34px; line-height:1.14 }
+    .hero p { font-size:15px }
+    .cta-row { margin-top:19px; gap:7px }
+    .btn { padding:10px; font-size:13px; display:flex; justify-content:center; flex:1 0 44% }
+    .btn.primary { flex-basis:100% }
+    .cmd-head { flex-wrap:wrap; gap:5px }
+    .cmd-body { font-size:12px; padding:12px }
+    section { padding:30px 0 }
+    .kpi-strip { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .kpi-cell:last-child { grid-column:1/-1 }
+    .fmt-table,.fmt-table tbody,.fmt-table tr,.fmt-table th,.fmt-table td { display:block; width:100% }
+    .fmt-table thead { display:none }
+    .fmt-table tbody th { background:var(--panel-2); color:var(--ink) }
+    .fmt-table td::before { content:attr(data-en); display:block; font-weight:600; color:var(--muted); font-size:12px; margin-bottom:3px }
+    html[lang="zh-CN"] .fmt-table td::before { content:attr(data-zh) }
+  }
+  @media(max-width:460px) {
+    nav { gap:5px }
+    .nav-right { gap:6px }
+    .brand-tag { display:none }
+    .theme-btn { padding:7px 8px; font:12px var(--sans) }
+  }
 </style>
 </head>
 <body>
@@ -394,75 +493,81 @@
         <circle cx="12" cy="3.25" r="1.4" fill="#F97316"/>
       </svg>
       <span>CutBridge</span>
-      <span class="brand-tag">v0.6.1</span>
+      <span class="brand-tag">v0.7.0</span>
     </a>
     <div class="nav-right">
-      <a href="#studio">Studio UI</a>
-      <a href="#capabilities">v0.6.1 Engine</a>
-      <a href="#formats">Format Matrix</a>
-      <a href="demo-diff.html">Live Diff Demo</a>
+      <a class="hide-small" href="#studio"><span lang="en">Studio UI</span><span lang="zh-CN">工作台</span></a>
+      <a href="conformance-matrix.html"><span lang="en">NLE matrix</span><span lang="zh-CN">兼容矩阵</span></a>
+      <a class="hide-small" href="#formats"><span lang="en">Formats</span><span lang="zh-CN">格式说明</span></a>
+      <a class="hide-small" href="demo-diff.html"><span lang="en">Live diff</span><span lang="zh-CN">差异演示</span></a>
       <a href="https://github.com/xixihhhh/cutbridge">GitHub</a>
-      <button class="theme-btn" id="theme-toggle" type="button">Light Alabaster</button>
+      <button class="theme-btn" id="theme-toggle" type="button">Light</button>
+      <button class="theme-btn" id="language" type="button">中文</button>
     </div>
   </nav>
 </div>
 
+<main>
 <header class="hero">
   <div class="wrap">
     <div class="hero-inner">
-      <div class="eyebrow"><span class="eyebrow-dot"></span>MIT OPEN SOURCE · ZERO NATIVE ADDONS · HOMEBREW + CLI + STUDIO UI + 12-TOOL MCP</div>
-      <h1>Pandoc <span class="splice">+</span> git diff <span class="splice">+</span> Conform &amp; Ripple for Video Timelines</h1>
-      <p>Check which microphone made it into the export, review drift at each cut and prevent duplicate filenames from overwriting a delivery.</p>
+      <div class="eyebrow"><span class="eyebrow-dot"></span><span lang="en">MIT open source · Local processing · 12 MCP tools</span><span lang="zh-CN">MIT 开源 · 本地运行 · 12 个 MCP 工具</span></div>
+      <h1><span lang="en">Convert timelines and check every cut</span><span lang="zh-CN">时间线跨软件交接，逐帧核对剪点</span></h1>
+      <p><span lang="en">Convert OTIO, FCPXML, FCP7 XML, plaintext CapCut drafts and Shot Manifest files locally. Check timing, missing captions, switched microphones and offline media before delivery.</span><span lang="zh-CN">在本地转换 OTIO、FCPXML、FCP7 XML、剪映明文草稿和镜头清单。交付前检查剪点偏移、字幕丢失、错麦和缺失素材。</span></p>
       <div class="cta-row">
-        <a class="btn primary" href="demo-diff.html">Open Live Interactive Diff Demo</a>
-        <a class="btn" href="otio-benchmark.html">OTIO benchmark · 13 samples</a>
-        <a class="btn" href="https://github.com/xixihhhh/cutbridge/releases/latest">Download v0.6.1</a>
+        <a class="btn primary" href="conformance-matrix.html"><span lang="en">Explore the 88-case NLE matrix</span><span lang="zh-CN">查看 88 条跨 NLE 兼容矩阵</span></a>
+        <a class="btn" href="demo-diff.html"><span lang="en">Live diff</span><span lang="zh-CN">差异演示</span></a>
+        <a class="btn" href="otio-benchmark.html"><span lang="en">13 ASWF samples</span><span lang="zh-CN">OTIO 基准 · 13 条</span></a>
+        <a class="btn" href="https://github.com/xixihhhh/cutbridge/releases/latest"><span lang="en">Download v0.7.0</span><span lang="zh-CN">下载 v0.7.0</span></a>
       </div>
+      <p class="matrix-note"><span lang="en">Across five targets, 11 cases passed, 47 degraded, 11 were rejected and 19 failed. Each case counts once at its worst outcome. <a href="conformance-matrix.json">Raw results</a></span><span lang="zh-CN">按五种目标中的最差结果统计，每条计一次。通过 11 条，降级 47 条，拒读 11 条，失败 19 条。<a href="conformance-matrix.json">原始结果</a></span></p>
+      <noscript><p>无需 JavaScript 即可阅读功能、格式说明和常见问题。<a href="conformance-matrix.json">下载全部 88 条兼容性结果</a>。</p></noscript>
     </div>
 
     <div class="cmd-panel">
       <div class="cmd-head">
-        <span>Quick Pipeline · Homebrew or Zero-Clone Tarball</span>
-        <span>Pure TS · BigInt Rational Frame Math</span>
+        <span><span lang="en">Quick Pipeline · Homebrew or Zero-Clone Tarball</span><span lang="zh-CN">快速开始 · Homebrew 或发行包</span></span>
+        <span><span lang="en">Pure TS · BigInt Rational Frame Math</span><span lang="zh-CN">TypeScript · 有理数帧计算</span></span>
       </div>
       <div class="cmd-body">
-        <div><span class="dim"># Install via Homebrew (macOS / Linux)</span></div>
+        <div><span class="dim"><span lang="en"># Install via Homebrew (macOS / Linux)</span><span lang="zh-CN"># 用 Homebrew 安装</span></span></div>
         <div><span class="prompt">$</span>brew install xixihhhh/tap/cutbridge</div>
-        <div style="margin-top:6px;"><span class="dim"># Try a bundled example in an empty folder. No clone or source media needed.</span></div>
-        <div><span class="prompt">$</span>npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge inspect --example hotclip --to manifest</div>
-        <div><span class="prompt">$</span>npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge convert --example capcut --to fcpxml -o ./resolve.fcpxml</div>
-        <div style="margin-top:6px;"><span class="dim"># Measure drift before writing &amp; multi-track ripple edit</span></div>
-        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --strict --json</div>
-        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge ripple ./resolve.fcpxml --at 4.5 --delta -3.0 -o ./trimmed.fcpxml --json</div>
-        <div style="margin-top:6px;"><span class="dim"># Compare edits. Use --check-media --fail-on-red with inspect for trusted local files.</span></div>
-        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge diff ./resolve.fcpxml ./trimmed.fcpxml --html ./diff.html</div>
+        <div><span class="prompt">$</span>cutbridge conformance run --json</div>
+        <div style="margin-top:6px;"><span class="dim"><span lang="en"># Try a bundled example in an empty folder. No clone or source media needed.</span><span lang="zh-CN"># 在空目录试跑内置样例，无需下载源码或准备素材。</span></span></div>
+        <div><span class="prompt">$</span>npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.0/cutbridge-0.7.0.tgz cutbridge inspect --example hotclip --to manifest</div>
+        <div><span class="prompt">$</span>npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.0/cutbridge-0.7.0.tgz cutbridge convert --example capcut --to fcpxml -o ./resolve.fcpxml</div>
+        <div style="margin-top:6px;"><span class="dim"><span lang="en"># Measure drift before writing &amp; multi-track ripple edit</span><span lang="zh-CN"># 写入前检查帧差，再做多轨波纹剪辑。</span></span></div>
+        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.0/cutbridge-0.7.0.tgz cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --strict --json</div>
+        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.0/cutbridge-0.7.0.tgz cutbridge ripple ./resolve.fcpxml --at 4.5 --delta -3.0 -o ./trimmed.fcpxml --json</div>
+        <div style="margin-top:6px;"><span class="dim"><span lang="en"># Compare edits. Use --check-media --fail-on-red with inspect for trusted local files.</span><span lang="zh-CN"># 对比剪辑版本。检查可信本地文件时，给 inspect 加 --check-media --fail-on-red。</span></span></div>
+        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.0/cutbridge-0.7.0.tgz cutbridge diff ./resolve.fcpxml ./trimmed.fcpxml --html ./diff.html</div>
       </div>
     </div>
 
     <div class="kpi-strip">
-      <div class="kpi-cell"><div class="kpi-k">NLE + Sub Formats</div><div class="kpi-v">9 + CSV</div></div>
-      <div class="kpi-cell"><div class="kpi-k">OTIO reference</div><div class="kpi-v">Python 0.18.1</div></div>
-      <div class="kpi-cell"><div class="kpi-k">Native MCP Tools</div><div class="kpi-v">12 Tools</div></div>
-      <div class="kpi-cell"><div class="kpi-k">Timecode Engine</div><div class="kpi-v">BigInt num/den</div></div>
-      <div class="kpi-cell"><div class="kpi-k">Native Addons</div><div class="kpi-v">0 Bytes</div></div>
+      <div class="kpi-cell"><div class="kpi-k"><span lang="en">NLE + Sub Formats</span><span lang="zh-CN">时间线与字幕格式</span></div><div class="kpi-v">9 + CSV</div></div>
+      <div class="kpi-cell"><div class="kpi-k"><span lang="en">OTIO reference</span><span lang="zh-CN">OTIO 参考库</span></div><div class="kpi-v">Python 0.18.1</div></div>
+      <div class="kpi-cell"><div class="kpi-k"><span lang="en">Native MCP Tools</span><span lang="zh-CN">MCP 工具</span></div><div class="kpi-v"><span lang="en">12 Tools</span><span lang="zh-CN">12 个</span></div></div>
+      <div class="kpi-cell"><div class="kpi-k"><span lang="en">Timecode Engine</span><span lang="zh-CN">时码计算</span></div><div class="kpi-v">BigInt num/den</div></div>
+      <div class="kpi-cell"><div class="kpi-k"><span lang="en">Native Addons</span><span lang="zh-CN">原生扩展</span></div><div class="kpi-v"><span lang="en">0 Bytes</span><span lang="zh-CN">0 字节</span></div></div>
     </div>
   </div>
 </header>
 
 <div class="wrap">
   <section id="studio">
-    <div class="sec-kicker">Cinema Grading Suite · cutbridge ui</div>
-    <h2>Local Interactive Timeline Studio</h2>
-    <p class="sub">Run <code>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge ui</code> for a 100% local workstation: zoomable ruler (25%–400%), draggable playhead with live SMPTE timecode readout, per-track M/S/V toggles, live Lint Warnings Overlay, editable Subtitle Table with CPS meter, and 1-click export to 10 formats.</p>
+    <div class="sec-kicker"><span lang="en">Cinema Grading Suite · cutbridge ui</span><span lang="zh-CN">本地工作台 · cutbridge ui</span></div>
+    <h2><span lang="en">Local Interactive Timeline Studio</span><span lang="zh-CN">交互式时间线工作台</span></h2>
+    <p class="sub"><span lang="en">Run <code>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.0/cutbridge-0.7.0.tgz cutbridge ui</code> for a 100% local workstation: zoomable ruler (25%–400%), draggable playhead with live SMPTE timecode readout, per-track M/S/V toggles, live Lint Warnings Overlay, editable Subtitle Table with CPS meter, and 1-click export to 10 formats.</span><span lang="zh-CN">运行 <code>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.0/cutbridge-0.7.0.tgz cutbridge ui</code> 打开本地工作台。可缩放标尺、拖动播放头查看时码、开关轨道、检查警告和字幕阅读速度，并选择导出格式。</span></p>
     <div class="shot-frame">
       <img src="assets/demo.gif" alt="CutBridge Cinema Grading Suite Timeline Studio interactive walkthrough — playhead scrubbing, Lint Overlay, zoomable ruler, Subtitles table & Visual Diff" />
     </div>
   </section>
 
   <section>
-    <div class="sec-kicker">Cross-Format Semantic Diff · cutbridge diff</div>
-    <h2>Visual Timeline <code>git diff</code></h2>
-    <p class="sub">Compare cuts, trims, keyframe values and interpolation, speed points, fades and subtitles across two edits.</p>
+    <div class="sec-kicker"><span lang="en">Cross-Format Semantic Diff · cutbridge diff</span><span lang="zh-CN">跨格式剪辑对比 · cutbridge diff</span></div>
+    <h2><span lang="en">Visual Timeline <code>git diff</code></span><span lang="zh-CN">时间线可视化 <code>git diff</code></span></h2>
+    <p class="sub"><span lang="en">Compare cuts, trims, keyframe values and interpolation, speed points, fades and subtitles across two edits.</span><span lang="zh-CN">对比两个剪辑版本的剪点、裁切、关键帧、插值、变速点、淡入淡出和字幕。</span></p>
     <div class="shot-frame">
       <a href="demo-diff.html">
         <img src="assets/timeline-diff.png" alt="CutBridge Cross-Format Visual Timeline Diff" />
@@ -471,83 +576,92 @@
   </section>
 
   <section id="capabilities">
-    <div class="sec-kicker">v0.6.1 Production Engine</div>
-    <h2>Timeline and delivery checks</h2>
-    <p class="sub">Run locally with Node.js 20 or later, or connect your agent to the 12-tool stdio MCP server.</p>
+    <div class="sec-kicker"><span lang="en">v0.7.0 Production Engine</span><span lang="zh-CN">v0.7.0 工具集</span></div>
+    <h2><span lang="en">Timeline and delivery checks</span><span lang="zh-CN">时间线与交付检查</span></h2>
+    <p class="sub"><span lang="en">Run locally with Node.js 20 or later, or connect your agent to the 12-tool stdio MCP server.</span><span lang="zh-CN">用 Node.js 20 或更新版本在本地运行，也可通过 stdio MCP 服务连接 12 个工具。</span></p>
     <div class="feat-grid">
       <div class="feat-cell">
         <div class="feat-strip" style="background:var(--accent)"></div>
-        <h3>Per-cut sync checks</h3>
-        <p>Open the <a href="sync-report.html">offline sync report</a>. Export fix markers in EDL, FCPXML or JSON with <code>verify-sync --markers-out</code>. Try the <a href="https://github.com/xixihhhh/cutbridge/tree/v0.6.1/examples/verify-sync">three-track examples</a>.</p>
+        <h3><span lang="en">Per-cut sync checks</span><span lang="zh-CN">逐剪点检查同步</span></h3>
+        <p><span lang="en">Open the <a href="sync-report.html">offline sync report</a>. Export fix markers in EDL, FCPXML or JSON with <code>verify-sync --markers-out</code>. Try the <a href="https://github.com/xixihhhh/cutbridge/tree/v0.7.0/examples/verify-sync">three-track examples</a>.</span><span lang="zh-CN">打开<a href="sync-report.html">离线同步报告</a>，用 <code>verify-sync --markers-out</code> 导出 EDL、FCPXML 或 JSON 标记。<a href="https://github.com/xixihhhh/cutbridge/tree/v0.7.0/examples/verify-sync">查看三轨样例</a>。</span></p>
       </div>
       <div class="feat-cell">
         <div class="feat-strip" style="background:var(--steel)"></div>
-        <h3>Safe batch handoff</h3>
-        <p>Inspect output names and missing media with <code>doctor --plan</code>. Choose a specific take when cards contain matching names. Import or write a Final Cut <code>.fcpxmld</code> folder.</p>
+        <h3><span lang="en">Safe batch handoff</span><span lang="zh-CN">批量交接与重链</span></h3>
+        <p><span lang="en">Inspect output names and missing media with <code>doctor --plan</code>. Choose a specific take when cards contain matching names. Import or write a Final Cut <code>.fcpxmld</code> folder.</span><span lang="zh-CN">用 <code>doctor --plan</code> 预查输出文件名和缺片。遇到同名素材可手动指定文件，支持读写 Final Cut <code>.fcpxmld</code> 工程包。</span></p>
       </div>
       <div class="feat-cell">
         <div class="feat-strip" style="background:var(--green)"></div>
-        <h3>Dialogue and chapters</h3>
-        <p>Keep a single utterance across cuts with the <a href="https://github.com/xixihhhh/cutbridge/tree/v0.6.1/spec/shot-manifest">open schemas</a>. Export YouTube or Bilibili timestamps from markers or clips.</p>
+        <h3><span lang="en">Dialogue and chapters</span><span lang="zh-CN">对白与章节</span></h3>
+        <p><span lang="en">Keep a single utterance across cuts with the <a href="https://github.com/xixihhhh/cutbridge/tree/v0.7.0/spec/shot-manifest">open schemas</a>. Export YouTube or Bilibili timestamps from markers or clips.</span><span lang="zh-CN">用<a href="https://github.com/xixihhhh/cutbridge/tree/v0.7.0/spec/shot-manifest">公开格式</a>保留跨剪点对白，也可从标记或片段导出 YouTube 和 B 站章节。</span></p>
       </div>
       <div class="feat-cell">
         <div class="feat-strip" style="background:var(--steel)"></div>
-        <h3>Exact Rational Frame-Rate Conform</h3>
-        <p>Ten consecutive one-frame cuts at 60 fps cannot fit in four frames at 24 fps. The default keeps the cuts and reports a 250 ms shift. Add <code>--strict</code> to reject excessive shift or broken sync before writing.</p>
+        <h3><span lang="en">Exact Rational Frame-Rate Conform</span><span lang="zh-CN">按有理数帧率转换</span></h3>
+        <p><span lang="en">Ten consecutive one-frame cuts at 60 fps cannot fit in four frames at 24 fps. The default keeps the cuts and reports a 250 ms shift. Add <code>--strict</code> to reject excessive shift or broken sync before writing.</span><span lang="zh-CN">将 60 帧的 10 个连续单帧镜头转为 24 帧时，只有 4 帧空间。默认保留剪点并报告 250 毫秒偏移，加 <code>--strict</code> 可阻止写入。</span></p>
       </div>
       <div class="feat-cell">
         <div class="feat-strip" style="background:var(--accent)"></div>
-        <h3>Multi-Track Timeline Ripple Edit</h3>
-        <p>Insert gaps or remove time across tracks. At a split, CutBridge samples linear and hold curves on both sides and warns when Bézier handles are unavailable.</p>
+        <h3><span lang="en">Multi-Track Timeline Ripple Edit</span><span lang="zh-CN">多轨波纹剪辑</span></h3>
+        <p><span lang="en">Insert gaps or remove time across tracks. At a split, CutBridge samples linear and hold curves on both sides and warns when Bézier handles are unavailable.</span><span lang="zh-CN">跨轨插入或移除空隙。分割时采样线性和保持曲线，缺少贝塞尔控制柄时提示复核。</span></p>
       </div>
       <div class="feat-cell">
         <div class="feat-strip" style="background:var(--green)"></div>
-        <h3>Deterministic Pre-Delivery Linter</h3>
-        <p><code>cutbridge lint</code> catches 1–3 frame flash black gaps, same-track overlaps, out-of-bounds source trims, mixed frame rates, muted master tracks, offline media, and &gt;25 CPS or &lt;0.6s flash captions.</p>
+        <h3><span lang="en">Deterministic Pre-Delivery Linter</span><span lang="zh-CN">交付前检查</span></h3>
+        <p><span lang="en"><code>cutbridge lint</code> catches 1–3 frame flash black gaps, same-track overlaps, out-of-bounds source trims, mixed frame rates, muted master tracks, offline media, and &gt;25 CPS or &lt;0.6s flash captions.</span><span lang="zh-CN"><code>cutbridge lint</code> 检查 1 至 3 帧闪黑、同轨重叠、裁切越界、混帧率、主轨静音、缺片、字幕过快或显示过短。</span></p>
       </div>
       <div class="feat-cell">
         <div class="feat-strip" style="background:var(--sub-amber)"></div>
-        <h3>Keyframes, Fades, Subs &amp; Marker CSV</h3>
-        <p>Inspect animation keys, crop and fades. Inject SRT, VTT or ASS captions, or exchange Resolve marker CSV files.</p>
+        <h3><span lang="en">Keyframes, Fades, Subs &amp; Marker CSV</span><span lang="zh-CN">关键帧、淡化与标记</span></h3>
+        <p><span lang="en">Inspect animation keys, crop and fades. Inject SRT, VTT or ASS captions, or exchange Resolve marker CSV files.</span><span lang="zh-CN">核对动画关键帧、裁切和淡入淡出。导入 SRT、VTT、ASS 字幕，或用 Resolve CSV 交换标记。</span></p>
       </div>
       <div class="feat-cell">
         <div class="feat-strip" style="background:var(--stone)"></div>
-        <h3>Transform, Concat, Batch &amp; Fidelity Doctor</h3>
-        <p>Join timelines, reframe footage and batch-convert drafts. Fidelity Doctor compares the exported file with the source and lists missing or degraded items.</p>
+        <h3><span lang="en">Transform, Concat, Batch &amp; Fidelity Doctor</span><span lang="zh-CN">批量转换与回读检查</span></h3>
+        <p><span lang="en">Join timelines, reframe footage and batch-convert drafts. Fidelity Doctor compares the exported file with the source and lists missing or degraded items.</span><span lang="zh-CN">合并时间线，调整画幅，批量转换草稿。导出后自动回读并列出丢失或降级的项目。</span></p>
       </div>
       <div class="feat-cell">
         <div class="feat-strip" style="background:var(--ink)"></div>
-        <h3>12-Tool Native Stdio MCP Server</h3>
-        <p>Connect <code>cutbridge mcp</code> to Claude Code, Codex CLI, or Cursor for deterministic <code>inspect</code>, <code>convert</code>, <code>conform</code>, <code>ripple</code>, <code>diff</code>, <code>lint</code>, <code>transform</code>, <code>concat</code>, <code>extract</code>, <code>inject_subtitles</code>, <code>verify_sync</code> &amp; <code>scan</code> tools.</p>
+        <h3><span lang="en">12-Tool Native Stdio MCP Server</span><span lang="zh-CN">12 个本地 MCP 工具</span></h3>
+        <p><span lang="en">Connect <code>cutbridge mcp</code> to Claude Code, Codex CLI, or Cursor for deterministic <code>inspect</code>, <code>convert</code>, <code>conform</code>, <code>ripple</code>, <code>diff</code>, <code>lint</code>, <code>transform</code>, <code>concat</code>, <code>extract</code>, <code>inject_subtitles</code>, <code>verify_sync</code> &amp; <code>scan</code> tools.</span><span lang="zh-CN">使用 <code>cutbridge mcp</code> 将 Claude Code、Codex CLI 或 Cursor 连接到本地检查、转换、同步验证、字幕处理和草稿扫描等工具。</span></p>
       </div>
     </div>
   </section>
 
   <section id="formats">
-    <div class="sec-kicker">Interchange Compatibility</div>
-    <h2>What survives each conversion</h2>
-    <p class="sub">Four round trips of the sample CapCut draft each retained one marker and two effects. The HotClip jump-cut fixture retained both captions. Python OpenTimelineIO 0.18.1 read the sample export as 24 seconds, with 14 clips and three markers including two effect reminders.</p>
+    <div class="sec-kicker"><span lang="en">Interchange Compatibility</span><span lang="zh-CN">格式互通</span></div>
+    <h2><span lang="en">What survives each conversion</span><span lang="zh-CN">哪些信息可以保留</span></h2>
+    <p class="sub"><span lang="en">Four round trips of the sample CapCut draft each retained one marker and two effects. The HotClip jump-cut fixture retained both captions. Python OpenTimelineIO 0.18.1 read the sample export as 24 seconds, with 14 clips and three markers including two effect reminders.</span><span lang="zh-CN">剪映样例经过四种往返测试，保留 1 个标记和 2 个特效。HotClip 跳剪样例保留 2 条字幕。OTIO 0.18.1 读取样例导出件为 24 秒、14 个片段和 3 个标记，其中 2 个为特效提醒。</span></p>
     <div class="table-wrap">
       <table class="fmt-table">
         <thead>
-          <tr><th scope="col">Format / CLI</th><th scope="col">Read into CutBridge</th><th scope="col">Write from CutBridge</th><th scope="col">Limits and review</th></tr>
+          <tr><th scope="col"><span lang="en">Format / CLI</span><span lang="zh-CN">格式与命令</span></th><th scope="col"><span lang="en">Read into CutBridge</span><span lang="zh-CN">读取</span></th><th scope="col"><span lang="en">Write from CutBridge</span><span lang="zh-CN">写出</span></th><th scope="col"><span lang="en">Limits and review</span><span lang="zh-CN">限制与复核</span></th></tr>
         </thead>
         <tbody>
-          <tr><th scope="row">CapCut / Jianying · capcut</th><td>Plaintext draft, microsecond cuts, text, selected effect references and keys</td><td>5.9-style plaintext bundle. Same-draft export retains native filter and sticker records</td><td>Encrypted drafts require a readable fallback. Render unavailable effects before switching editors.</td></tr>
-          <tr><th scope="row">OpenTimelineIO · otio</th><td>Clip.1 and Clip.2, active and alternate media, gaps, markers, freeze frames and asymmetric transitions</td><td>Clip.2, Marker.2, LinearTimeWarp and FreezeFrame. Python OpenTimelineIO 0.18.1 reads the fixtures</td><td>Nested stacks become flat tracks. Private keyframes, gain and effects may be ignored by other readers.</td></tr>
-          <tr><th scope="row">Shot manifest v1.0 · manifest</th><td>Video and image shots, edited-time subtitles and source namespaces</td><td>One public visual sequence plus nested cues. Preserves source, extensions and metadata on a direct round trip</td><td>Extra tracks use metadata.cutbridge. Other apps must interpret their own fields. Media files are not embedded.</td></tr>
-          <tr><th scope="row">FCPXML 1.10 · fcpxml</th><td>Spine cuts, lanes, titles, markers and positive constant speed</td><td>Asset references, connected lanes, selected keys and fades</td><td>Flatten compound clips first. Review non-linear time maps, surround audio, handles and anchors.</td></tr>
-          <tr><th scope="row">FCP7 XML v4 · xmeml</th><td>Clip items, generators, basic motion, gain and sequence markers</td><td>Flat tracks, reel names, titles and selected effects</td><td>No native .prproj support. Nested sequences, links, channel routing and easing can change.</td></tr>
-          <tr><th scope="row">CMX 3600 · edl</th><td>Reels, cuts, M2 speeds and marker comments</td><td>One primary video and audio track, eight-character reels</td><td>Export subtitles separately. Rebuild overlays and transforms.</td></tr>
-          <tr><th scope="row">SRT, VTT, ASS · srt / vtt / ass</th><td>Subtitle cues, basic ASS styling</td><td>Caption files for extraction and reinjection</td><td>No media edits, effects or timeline markers. Complex styling can change.</td></tr>
-          <tr><th scope="row">Resolve CSV · markers</th><td>Import or merge markers</td><td>Export marker rows</td><td>Marker exchange only.</td></tr>
+          <tr><th scope="row">CapCut / Jianying · capcut</th><td data-en="Read" data-zh="读取"><span lang="en">Plaintext draft, microsecond cuts, text, selected effect references and keys</span><span lang="zh-CN">明文草稿、微秒剪点、文字、部分特效引用和关键帧</span></td><td data-en="Write" data-zh="写出"><span lang="en">5.9-style plaintext bundle. Same-draft export retains native filter and sticker records</span><span lang="zh-CN">5.9 风格的明文工程包。同草稿导出保留原生滤镜和贴纸记录</span></td><td data-en="Limits" data-zh="限制"><span lang="en">Encrypted drafts require a readable fallback. Render unavailable effects before switching editors.</span><span lang="zh-CN">加密草稿需要可读的明文副本。换软件前请渲染不可用的特效。</span></td></tr>
+          <tr><th scope="row">OpenTimelineIO · otio</th><td data-en="Read" data-zh="读取"><span lang="en">Clip.1 and Clip.2, active and alternate media, gaps, markers, freeze frames and asymmetric transitions</span><span lang="zh-CN">Clip.1、Clip.2、活动与备用媒体引用、空隙、标记、定帧及非对称转场</span></td><td data-en="Write" data-zh="写出"><span lang="en">Clip.2, Marker.2, LinearTimeWarp and FreezeFrame. Python OpenTimelineIO 0.18.1 reads the fixtures</span><span lang="zh-CN">Clip.2、Marker.2、线性变速与定帧。样例由 Python OTIO 0.18.1 回读</span></td><td data-en="Limits" data-zh="限制"><span lang="en">Nested stacks become flat tracks. Private keyframes, gain and effects may be ignored by other readers.</span><span lang="zh-CN">嵌套结构展开为平面轨道，其他读取器可能忽略私有关键帧、增益和特效。</span></td></tr>
+          <tr><th scope="row">Shot manifest v1.0 · manifest</th><td data-en="Read" data-zh="读取"><span lang="en">Video and image shots, edited-time subtitles and source namespaces</span><span lang="zh-CN">视频与图片镜头、时间线字幕、来源字段</span></td><td data-en="Write" data-zh="写出"><span lang="en">One public visual sequence plus nested cues. Preserves source, extensions and metadata on a direct round trip</span><span lang="zh-CN">主画面序列及内嵌字幕。直接往返可保留来源、扩展和元数据</span></td><td data-en="Limits" data-zh="限制"><span lang="en">Extra tracks use metadata.cutbridge. Other apps must interpret their own fields. Media files are not embedded.</span><span lang="zh-CN">附加轨道依赖 metadata.cutbridge，不内嵌媒体文件。</span></td></tr>
+          <tr><th scope="row">FCPXML 1.10 · fcpxml</th><td data-en="Read" data-zh="读取"><span lang="en">Spine cuts, lanes, titles, markers and positive constant speed</span><span lang="zh-CN">主线剪辑、连接轨、标题、标记及正向恒速</span></td><td data-en="Write" data-zh="写出"><span lang="en">Asset references, connected lanes, selected keys and fades</span><span lang="zh-CN">素材引用、连接轨、部分关键帧和淡化</span></td><td data-en="Limits" data-zh="限制"><span lang="en">Flatten compound clips first. Review non-linear time maps, surround audio, handles and anchors.</span><span lang="zh-CN">先展开复合片段，检查非线性变速、环绕声、转场余量和锚点。</span></td></tr>
+          <tr><th scope="row">FCP7 XML v4 · xmeml</th><td data-en="Read" data-zh="读取"><span lang="en">Clip items, generators, basic motion, gain and sequence markers</span><span lang="zh-CN">片段、发生器、基础运动、增益和序列标记</span></td><td data-en="Write" data-zh="写出"><span lang="en">Flat tracks, reel names, titles and selected effects</span><span lang="zh-CN">平面轨道、卷名、标题和部分特效</span></td><td data-en="Limits" data-zh="限制"><span lang="en">No native .prproj support. Nested sequences, links, channel routing and easing can change.</span><span lang="zh-CN">不支持原生 .prproj。需核对嵌套序列、关联编辑、声道映射和缓动。</span></td></tr>
+          <tr><th scope="row">CMX 3600 · edl</th><td data-en="Read" data-zh="读取"><span lang="en">Reels, cuts, M2 speeds and marker comments</span><span lang="zh-CN">卷名、剪点、M2 速度与标记注释</span></td><td data-en="Write" data-zh="写出"><span lang="en">One primary video and audio track, eight-character reels</span><span lang="zh-CN">单主视频和音频轨、八字符卷名</span></td><td data-en="Limits" data-zh="限制"><span lang="en">Export subtitles separately. Rebuild overlays and transforms.</span><span lang="zh-CN">字幕需单独导出，叠加轨和变换需重建。</span></td></tr>
+          <tr><th scope="row">SRT, VTT, ASS · srt / vtt / ass</th><td data-en="Read" data-zh="读取"><span lang="en">Subtitle cues, basic ASS styling</span><span lang="zh-CN">字幕与基础 ASS 样式</span></td><td data-en="Write" data-zh="写出"><span lang="en">Caption files for extraction and reinjection</span><span lang="zh-CN">提取和回注字幕文件</span></td><td data-en="Limits" data-zh="限制"><span lang="en">No media edits, effects or timeline markers. Complex styling can change.</span><span lang="zh-CN">不含媒体剪辑、特效或时间线标记。复杂样式可能变化。</span></td></tr>
+          <tr><th scope="row">Resolve CSV · markers</th><td data-en="Read" data-zh="读取"><span lang="en">Import or merge markers</span><span lang="zh-CN">导入或合并标记</span></td><td data-en="Write" data-zh="写出"><span lang="en">Export marker rows</span><span lang="zh-CN">导出标记行</span></td><td data-en="Limits" data-zh="限制"><span lang="en">Marker exchange only.</span><span lang="zh-CN">仅支持标记交换。</span></td></tr>
         </tbody>
       </table>
     </div>
-    <p class="sub">A score of 100 covers only checked structures. Relink local media and verify playback in your editor. Desktop NLE versions have not been certified. <a href="https://github.com/xixihhhh/cutbridge#reproduce-the-checks">Reproduce the checks</a></p>
+    <p class="sub"><span lang="en">A score of 100 covers only checked structures. Relink local media and verify playback in your editor. Desktop NLE versions have not been certified. <a href="https://github.com/xixihhhh/cutbridge#reproduce-the-checks">Reproduce the checks</a></span><span lang="zh-CN">100 分只覆盖受测结构。请在编辑软件中重链素材并复核播放。本页未验证商业剪辑软件实机导入。<a href="conformance-matrix.html?lang=zh">逐例核对</a></span></p>
 
   </section>
 
+  <section id="faq">
+    <h2><span lang="en">Frequently asked questions</span><span lang="zh-CN">常见问题</span></h2>
+    <details><summary><span lang="en">What does a pass mean?</span><span lang="zh-CN">通过代表什么？</span></summary><p class="sub"><span lang="en">The checked timing and structure survived CutBridge read-back without warnings. Playback in Premiere Pro, DaVinci Resolve and Final Cut Pro still needs an editor’s review.</span><span lang="zh-CN">CutBridge 回读时，受测时序与结构一致且没有警告。仍需剪辑师在 Premiere Pro、DaVinci Resolve 或 Final Cut Pro 中检查实际播放。</span></p></details>
+    <details><summary><span lang="en">Can I run the matrix offline?</span><span lang="zh-CN">矩阵可以离线复跑吗？</span></summary><p class="sub"><span lang="en">Yes. After installation, cutbridge conformance run uses the 88 bundled cases. It needs Node.js 20 or later. Independent OTIO checks use a separate Python script.</span><span lang="zh-CN">可以。安装后用 cutbridge conformance run 运行包内 88 条样本，需要 Node.js 20 或更新版本。独立 OTIO 验证另用 Python 脚本。</span></p></details>
+    <details><summary><span lang="en">Does CutBridge check my files automatically?</span><span lang="zh-CN">会自动检查素材文件吗？</span></summary><p class="sub"><span lang="en">Media checks are opt-in. Use inspect --check-media --fail-on-red on trusted local projects to stop when source files are missing.</span><span lang="zh-CN">素材检查需要手动开启。对可信本地工程使用 inspect --check-media --fail-on-red，缺片时可阻断交付。</span></p></details>
+  </section>
+</div>
+</main>
+<div class="wrap">
   <footer>
     <div>MIT License © 2026 <a href="https://github.com/xixihhhh">xixihhhh</a> · Part of the <a href="https://xixihhhh.github.io/">Open AI Video Suite</a></div>
     <div>
@@ -559,12 +673,33 @@
 </div>
 
 <script>
-const btn = document.getElementById("theme-toggle");
-btn.addEventListener("click", () => {
-  const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
-  document.documentElement.setAttribute("data-theme", next);
-  btn.textContent = next === "light" ? "Graphite Dark" : "Light Alabaster";
-});
+const page = document.documentElement;
+const language = document.getElementById("language");
+const theme = document.getElementById("theme-toggle");
+function localize() {
+  const zh = page.lang === "zh-CN";
+  language.textContent = zh ? "English" : "中文";
+  theme.textContent = page.dataset.theme === "light" ? (zh ? "深色" : "Dark") : (zh ? "浅色" : "Light");
+  document.title = zh ? "CutBridge · 时间线转换与交付检查" : "CutBridge · Timeline conversion and delivery checks";
+  for (const a of document.querySelectorAll('a[href*="conformance-matrix.html"],a[href*="otio-benchmark.html"]')) {
+    const suffix = zh ? "?lang=zh" : navigator.language.startsWith("zh") ? "?lang=en" : "";
+    a.setAttribute("href", a.getAttribute("href").split("?")[0] + suffix);
+  }
+}
+language.onclick = () => {
+  page.lang = page.lang === "en" ? "zh-CN" : "en";
+  if (location.protocol !== "file:") {
+    const url = new URL(location.href);
+    url.searchParams.set("lang", page.lang === "en" ? "en" : "zh");
+    history.replaceState(null, "", url);
+  }
+  localize();
+};
+theme.onclick = () => {
+  page.dataset.theme = page.dataset.theme === "light" ? "dark" : "light";
+  localize();
+};
+localize();
 </script>
 </body>
 </html>

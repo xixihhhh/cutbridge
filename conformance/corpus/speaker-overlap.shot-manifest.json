@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "source_tool": "CutBridge corpus",
+  "title": "Spot",
+  "aspect_ratio": "16:9",
+  "fps": 25,
+  "shots": [
+    {
+      "id": "left",
+      "source_uri": "/rushes/left.mov",
+      "source_in_s": 0,
+      "source_out_s": 2,
+      "timeline_in_s": 0,
+      "timeline_out_s": 2,
+      "subtitles": [
+        {
+          "start_s": 0.4,
+          "end_s": 2.08,
+          "text": "Wait…",
+          "language": "en",
+          "speaker": "VO0"
+        },
+        {
+          "start_s": 1.68,
+          "end_s": 2.32,
+          "text": "Go!",
+          "language": "en",
+          "speaker": "VO1"
+        },
+        {
+          "start_s": 2.28,
+          "end_s": 3.2,
+          "text": "Cut.",
+          "language": "en",
+          "speaker": "VO2"
+        }
+      ]
+    },
+    {
+      "id": "right",
+      "source_uri": "/rushes/right.mov",
+      "source_in_s": 0,
+      "source_out_s": 2,
+      "timeline_in_s": 2,
+      "timeline_out_s": 4
+    }
+  ]
+}

@@ -1,0 +1,216 @@
+{
+  "OTIO_SCHEMA": "Timeline.1",
+  "name": "nested-pip",
+  "global_start_time": {
+    "OTIO_SCHEMA": "RationalTime.1",
+    "rate": 25.0,
+    "value": 0.0
+  },
+  "tracks": {
+    "OTIO_SCHEMA": "Stack.1",
+    "name": "tracks",
+    "enabled": true,
+    "children": [
+      {
+        "OTIO_SCHEMA": "Track.1",
+        "name": "V1",
+        "enabled": true,
+        "children": [
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "lead",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 15.0
+              },
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 25.0
+              }
+            },
+            "enabled": true,
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "available_range": {
+                  "OTIO_SCHEMA": "TimeRange.1",
+                  "duration": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 25.0,
+                    "value": 600.0
+                  },
+                  "start_time": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 25.0,
+                    "value": 0.0
+                  }
+                },
+                "target_url": "file:///rushes/lead.mov"
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Stack.1",
+            "name": "Compound",
+            "enabled": true,
+            "children": [
+              {
+                "OTIO_SCHEMA": "Track.1",
+                "name": "V1",
+                "enabled": true,
+                "children": [
+                  {
+                    "OTIO_SCHEMA": "Clip.2",
+                    "name": "main",
+                    "source_range": {
+                      "OTIO_SCHEMA": "TimeRange.1",
+                      "duration": {
+                        "OTIO_SCHEMA": "RationalTime.1",
+                        "rate": 25.0,
+                        "value": 50.0
+                      },
+                      "start_time": {
+                        "OTIO_SCHEMA": "RationalTime.1",
+                        "rate": 25.0,
+                        "value": 25.0
+                      }
+                    },
+                    "enabled": true,
+                    "media_references": {
+                      "DEFAULT_MEDIA": {
+                        "OTIO_SCHEMA": "ExternalReference.1",
+                        "available_range": {
+                          "OTIO_SCHEMA": "TimeRange.1",
+                          "duration": {
+                            "OTIO_SCHEMA": "RationalTime.1",
+                            "rate": 25.0,
+                            "value": 600.0
+                          },
+                          "start_time": {
+                            "OTIO_SCHEMA": "RationalTime.1",
+                            "rate": 25.0,
+                            "value": 0.0
+                          }
+                        },
+                        "target_url": "file:///rushes/main.mov"
+                      }
+                    },
+                    "active_media_reference_key": "DEFAULT_MEDIA"
+                  }
+                ],
+                "kind": "Video"
+              },
+              {
+                "OTIO_SCHEMA": "Track.1",
+                "name": "V2",
+                "enabled": true,
+                "children": [
+                  {
+                    "OTIO_SCHEMA": "Gap.1",
+                    "source_range": {
+                      "OTIO_SCHEMA": "TimeRange.1",
+                      "duration": {
+                        "OTIO_SCHEMA": "RationalTime.1",
+                        "rate": 25.0,
+                        "value": 10.0
+                      },
+                      "start_time": {
+                        "OTIO_SCHEMA": "RationalTime.1",
+                        "rate": 25.0,
+                        "value": 0.0
+                      }
+                    },
+                    "enabled": true
+                  },
+                  {
+                    "OTIO_SCHEMA": "Clip.2",
+                    "name": "inset",
+                    "source_range": {
+                      "OTIO_SCHEMA": "TimeRange.1",
+                      "duration": {
+                        "OTIO_SCHEMA": "RationalTime.1",
+                        "rate": 25.0,
+                        "value": 20.0
+                      },
+                      "start_time": {
+                        "OTIO_SCHEMA": "RationalTime.1",
+                        "rate": 25.0,
+                        "value": 25.0
+                      }
+                    },
+                    "enabled": true,
+                    "media_references": {
+                      "DEFAULT_MEDIA": {
+                        "OTIO_SCHEMA": "ExternalReference.1",
+                        "available_range": {
+                          "OTIO_SCHEMA": "TimeRange.1",
+                          "duration": {
+                            "OTIO_SCHEMA": "RationalTime.1",
+                            "rate": 25.0,
+                            "value": 600.0
+                          },
+                          "start_time": {
+                            "OTIO_SCHEMA": "RationalTime.1",
+                            "rate": 25.0,
+                            "value": 0.0
+                          }
+                        },
+                        "target_url": "file:///rushes/inset.mov"
+                      }
+                    },
+                    "active_media_reference_key": "DEFAULT_MEDIA"
+                  }
+                ],
+                "kind": "Video"
+              }
+            ]
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "tail",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 10.0
+              },
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 25.0
+              }
+            },
+            "enabled": true,
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "available_range": {
+                  "OTIO_SCHEMA": "TimeRange.1",
+                  "duration": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 25.0,
+                    "value": 600.0
+                  },
+                  "start_time": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 25.0,
+                    "value": 0.0
+                  }
+                },
+                "target_url": "file:///rushes/tail.mov"
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          }
+        ],
+        "kind": "Video"
+      }
+    ]
+  }
+}

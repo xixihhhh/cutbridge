@@ -69,7 +69,7 @@ function indexMediaFiles(root: string) {
   return { byName, byStem, paths };
 }
 
-function describe(root: string, path: string): MediaCandidate {
+function describe(root: string, path: string, probeMedia: boolean): MediaCandidate {
   const hash = createHash("sha256");
   const chunk = Buffer.allocUnsafe(1024 * 1024);
   const fd = openSync(path, "r");
@@ -88,6 +88,7 @@ function describe(root: string, path: string): MediaCandidate {
     relativePath: portable(relative(root, path)), bytes, sha256: hash.digest("hex"),
     durationSec: null, resolution: null,
   };
+  if (!probeMedia) return result;
   const probe = spawnSync("ffprobe", ["-v", "error", "-protocol_whitelist", "file",
     "-format_whitelist", "mov,matroska,webm,avi,wav,mp3,flac,ogg,aac,mpeg,mpegts,mxf,image2",
     "-show_entries", "stream=width,height:format=duration", "-of", "json", path],
@@ -105,14 +106,16 @@ function describe(root: string, path: string): MediaCandidate {
 }
 
 /** Map exact original paths to an indexed, project-relative choice. Never guess between cards. */
-export function relinkTimelineMedia(ir: TimelineIR, mediaDir: string, map: RelinkMap = {}): RelinkResult {
+export function relinkTimelineMedia(
+  ir: TimelineIR, mediaDir: string, map: RelinkMap = {}, options: { probeMedia?: boolean } = {}
+): RelinkResult {
   if (!map || typeof map !== "object" || Array.isArray(map)) throw new Error("Expected a relink map object.");
   const out = cloneTimelineIR(ir);
   const root = resolve(mediaDir);
   const { byName, byStem, paths } = indexMediaFiles(root);
   const cache = new Map<string, MediaCandidate>();
   const describeOnce = (path: string) => {
-    if (!cache.has(path)) cache.set(path, describe(root, path));
+    if (!cache.has(path)) cache.set(path, describe(root, path, options.probeMedia !== false));
     return cache.get(path)!;
   };
   const mappings: RelinkResult["mappings"] = [];

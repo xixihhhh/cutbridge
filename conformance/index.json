@@ -1,0 +1,1157 @@
+[
+  {
+    "id": "film-day",
+    "category": "timebase",
+    "title": {
+      "en": "23.976 • one-hour reel and a flash cut",
+      "zh": "23.976 一小时卷尾单帧"
+    },
+    "source": "otio",
+    "file": "film-day.otio",
+    "rate": "23.976",
+    "frames": 86338,
+    "clips": 3,
+    "start": "00:00:00:00"
+  },
+  {
+    "id": "cinema-preroll",
+    "category": "timebase",
+    "title": {
+      "en": "24 • program starts at one hour",
+      "zh": "24 整点节目起码"
+    },
+    "source": "otio",
+    "file": "cinema-preroll.otio",
+    "rate": "24",
+    "frames": 79,
+    "clips": 3,
+    "start": "01:00:00:00"
+  },
+  {
+    "id": "pal-second",
+    "category": "timebase",
+    "title": {
+      "en": "25 • insert on the second boundary",
+      "zh": "25 整秒前一帧插切"
+    },
+    "source": "otio",
+    "file": "pal-second.otio",
+    "rate": "25",
+    "frames": 50,
+    "clips": 3,
+    "start": "00:00:00:00"
+  },
+  {
+    "id": "df-minute",
+    "category": "timebase",
+    "title": {
+      "en": "29.97 DF • across the first skipped labels",
+      "zh": "29.97 DF 首次跳号前后"
+    },
+    "source": "otio",
+    "file": "df-minute.otio",
+    "rate": "29.97",
+    "frames": 30,
+    "clips": 3,
+    "start": "00:00:59;29"
+  },
+  {
+    "id": "df-tenth",
+    "category": "timebase",
+    "title": {
+      "en": "29.97 DF • no drop at minute ten",
+      "zh": "29.97 DF 第十分钟不跳号"
+    },
+    "source": "otio",
+    "file": "df-tenth.otio",
+    "rate": "29.97",
+    "frames": 33,
+    "clips": 2,
+    "start": "00:10:00;00"
+  },
+  {
+    "id": "df-hour",
+    "category": "timebase",
+    "title": {
+      "en": "29.97 DF • ten-minute roll after 01h",
+      "zh": "29.97 DF 整点后十分钟长镜头"
+    },
+    "source": "otio",
+    "file": "df-hour.otio",
+    "rate": "29.97",
+    "frames": 18004,
+    "clips": 2,
+    "start": "01:00:00;00"
+  },
+  {
+    "id": "ndf-hour",
+    "category": "timebase",
+    "title": {
+      "en": "29.97 NDF • one-hour source clock",
+      "zh": "29.97 NDF 一小时时码"
+    },
+    "source": "otio",
+    "file": "ndf-hour.otio",
+    "rate": "29.97ndf",
+    "frames": 1830,
+    "clips": 2,
+    "start": "01:00:00:00"
+  },
+  {
+    "id": "ndf-minute",
+    "category": "timebase",
+    "title": {
+      "en": "29.97 NDF • keep frame zero",
+      "zh": "29.97 NDF 保留零号帧"
+    },
+    "source": "otio",
+    "file": "ndf-minute.otio",
+    "rate": "29.97ndf",
+    "frames": 1801,
+    "clips": 3,
+    "start": "00:01:00:00"
+  },
+  {
+    "id": "pal-sport",
+    "category": "timebase",
+    "title": {
+      "en": "50 • two-frame sports replay",
+      "zh": "50 体育回放两帧切点"
+    },
+    "source": "otio",
+    "file": "pal-sport.otio",
+    "rate": "50",
+    "frames": 101,
+    "clips": 4,
+    "start": "00:00:00:00"
+  },
+  {
+    "id": "hfr-df",
+    "category": "timebase",
+    "title": {
+      "en": "59.94 DF • four skipped frame numbers",
+      "zh": "59.94 DF 第一分钟跳四号"
+    },
+    "source": "otio",
+    "file": "hfr-df.otio",
+    "rate": "59.94",
+    "frames": 3716,
+    "clips": 3,
+    "start": "00:01:00;04"
+  },
+  {
+    "id": "hfr-tenth",
+    "category": "timebase",
+    "title": {
+      "en": "59.94 DF • tenth-minute rollover",
+      "zh": "59.94 DF 十分钟交界"
+    },
+    "source": "otio",
+    "file": "hfr-tenth.otio",
+    "rate": "59.94",
+    "frames": 187,
+    "clips": 3,
+    "start": "00:10:00;00"
+  },
+  {
+    "id": "hfr-ndf",
+    "category": "timebase",
+    "title": {
+      "en": "59.94 NDF • hour stamp with tail flash",
+      "zh": "59.94 NDF 整点与单帧尾片"
+    },
+    "source": "otio",
+    "file": "hfr-ndf.otio",
+    "rate": "59.94ndf",
+    "frames": 601,
+    "clips": 2,
+    "start": "01:00:00:00"
+  },
+  {
+    "id": "game-60",
+    "category": "timebase",
+    "title": {
+      "en": "60 • consecutive single-frame edits",
+      "zh": "60 连续单帧切点"
+    },
+    "source": "otio",
+    "file": "game-60.otio",
+    "rate": "60",
+    "frames": 120,
+    "clips": 5,
+    "start": "00:00:00:00"
+  },
+  {
+    "id": "nested-pip",
+    "category": "nested",
+    "title": {
+      "en": "Compound with a shorter inset",
+      "zh": "复合片段内短画中画"
+    },
+    "source": "otio",
+    "file": "nested-pip.otio",
+    "rate": "25",
+    "frames": 75,
+    "clips": 4
+  },
+  {
+    "id": "nested-double",
+    "category": "nested",
+    "title": {
+      "en": "Compound inside another compound",
+      "zh": "两层复合片段"
+    },
+    "source": "otio",
+    "file": "nested-double.otio",
+    "rate": "25",
+    "frames": 102,
+    "clips": 4
+  },
+  {
+    "id": "nested-trim",
+    "category": "nested",
+    "title": {
+      "en": "Parent limits a longer child",
+      "zh": "父级裁短子轨"
+    },
+    "source": "otio",
+    "file": "nested-trim.otio",
+    "rate": "25",
+    "frames": 65,
+    "clips": 3
+  },
+  {
+    "id": "nested-muted",
+    "category": "nested",
+    "title": {
+      "en": "Disabled nested audio",
+      "zh": "嵌套静音分轨"
+    },
+    "source": "otio",
+    "file": "nested-muted.otio",
+    "rate": "25",
+    "frames": 75,
+    "clips": 4
+  },
+  {
+    "id": "nested-marker",
+    "category": "nested",
+    "title": {
+      "en": "Compound marker after a lead-in",
+      "zh": "片头后的复合片段标记"
+    },
+    "source": "otio",
+    "file": "nested-marker.otio",
+    "rate": "25",
+    "frames": 84,
+    "clips": 3
+  },
+  {
+    "id": "otio-half",
+    "category": "retime",
+    "title": {
+      "en": "Half speed",
+      "zh": "半速慢动作"
+    },
+    "source": "otio",
+    "file": "otio-half.otio",
+    "rate": "25",
+    "frames": 100,
+    "clips": 2
+  },
+  {
+    "id": "otio-reverse",
+    "category": "retime",
+    "title": {
+      "en": "Reverse playback",
+      "zh": "倒放"
+    },
+    "source": "otio",
+    "file": "otio-reverse.otio",
+    "rate": "25",
+    "frames": 100,
+    "clips": 2
+  },
+  {
+    "id": "otio-freeze",
+    "category": "retime",
+    "title": {
+      "en": "Held frame",
+      "zh": "定帧"
+    },
+    "source": "otio",
+    "file": "otio-freeze.otio",
+    "rate": "25",
+    "frames": 100,
+    "clips": 2
+  },
+  {
+    "id": "otio-fast",
+    "category": "retime",
+    "title": {
+      "en": "2.5× fast action",
+      "zh": "2.5 倍快放"
+    },
+    "source": "otio",
+    "file": "otio-fast.otio",
+    "rate": "25",
+    "frames": 100,
+    "clips": 2
+  },
+  {
+    "id": "head-dissolve",
+    "category": "edit",
+    "title": {
+      "en": "Unanchored opening dissolve",
+      "zh": "片头未锚定叠化"
+    },
+    "source": "otio",
+    "file": "head-dissolve.otio",
+    "rate": "25",
+    "frames": 58,
+    "clips": 1
+  },
+  {
+    "id": "tail-dissolve",
+    "category": "edit",
+    "title": {
+      "en": "End transition without a next shot",
+      "zh": "末尾转场无后续镜头"
+    },
+    "source": "otio",
+    "file": "tail-dissolve.otio",
+    "rate": "25",
+    "frames": 59,
+    "clips": 1
+  },
+  {
+    "id": "asymmetric-dissolve",
+    "category": "edit",
+    "title": {
+      "en": "Asymmetric transition handles",
+      "zh": "非对称转场余量"
+    },
+    "source": "otio",
+    "file": "asymmetric-dissolve.otio",
+    "rate": "25",
+    "frames": 100,
+    "clips": 2
+  },
+  {
+    "id": "after-gap",
+    "category": "edit",
+    "title": {
+      "en": "Dissolve after a gap",
+      "zh": "空隙后转场"
+    },
+    "source": "otio",
+    "file": "after-gap.otio",
+    "rate": "25",
+    "frames": 112,
+    "clips": 2
+  },
+  {
+    "id": "zero-duration",
+    "category": "edit",
+    "title": {
+      "en": "Zero-length shot at a cut",
+      "zh": "剪点处零时长镜头"
+    },
+    "source": "otio",
+    "file": "zero-duration.otio",
+    "rate": "25",
+    "frames": 100,
+    "clips": 3
+  },
+  {
+    "id": "flash-black",
+    "category": "edit",
+    "title": {
+      "en": "One-frame hole between cameras",
+      "zh": "机位间闪黑一帧"
+    },
+    "source": "otio",
+    "file": "flash-black.otio",
+    "rate": "25",
+    "frames": 101,
+    "clips": 2
+  },
+  {
+    "id": "tail-gap",
+    "category": "edit",
+    "title": {
+      "en": "End slate followed by a gap",
+      "zh": "尾板后留黑"
+    },
+    "source": "otio",
+    "file": "tail-gap.otio",
+    "rate": "25",
+    "frames": 67,
+    "clips": 1
+  },
+  {
+    "id": "flash-insert",
+    "category": "edit",
+    "title": {
+      "en": "Single-frame insert between takes",
+      "zh": "两镜之间插入一帧"
+    },
+    "source": "otio",
+    "file": "flash-insert.otio",
+    "rate": "25",
+    "frames": 59,
+    "clips": 3
+  },
+  {
+    "id": "gap-marker",
+    "category": "edit",
+    "title": {
+      "en": "Marker on black between edits",
+      "zh": "黑场上的标记"
+    },
+    "source": "otio",
+    "file": "gap-marker.otio",
+    "rate": "25",
+    "frames": 110,
+    "clips": 2
+  },
+  {
+    "id": "fx-review",
+    "category": "edit",
+    "title": {
+      "en": "Native effect needs a substitute",
+      "zh": "原生特效待替换"
+    },
+    "source": "otio",
+    "file": "fx-review.otio",
+    "rate": "25",
+    "frames": 50,
+    "clips": 1
+  },
+  {
+    "id": "me-stems",
+    "category": "audio",
+    "title": {
+      "en": "Dialogue, music and effects stems",
+      "zh": "对白、音乐与音效分轨"
+    },
+    "source": "otio",
+    "file": "me-stems.otio",
+    "rate": "25",
+    "frames": 100,
+    "clips": 4
+  },
+  {
+    "id": "me-international",
+    "category": "audio",
+    "title": {
+      "en": "International M&E plus two dubs",
+      "zh": "国际版 M&E 与双语配音"
+    },
+    "source": "otio",
+    "file": "me-international.otio",
+    "rate": "25",
+    "frames": 100,
+    "clips": 4
+  },
+  {
+    "id": "surround-stems",
+    "category": "audio",
+    "title": {
+      "en": "Six discrete surround channels",
+      "zh": "六声道独立分轨"
+    },
+    "source": "otio",
+    "file": "surround-stems.otio",
+    "rate": "25",
+    "frames": 100,
+    "clips": 7
+  },
+  {
+    "id": "mic-slate",
+    "category": "media",
+    "title": {
+      "en": "Two mics aligned to slate",
+      "zh": "双麦对齐场记板"
+    },
+    "source": "otio",
+    "file": "mic-slate.otio",
+    "rate": "25",
+    "frames": 50,
+    "clips": 4,
+    "pcm": "clean"
+  },
+  {
+    "id": "mic-swap",
+    "category": "media",
+    "title": {
+      "en": "Camera B audio over camera A",
+      "zh": "B 机错麦覆盖 A 机"
+    },
+    "source": "otio",
+    "file": "mic-swap.otio",
+    "rate": "25",
+    "frames": 50,
+    "clips": 4,
+    "pcm": "wrong-track"
+  },
+  {
+    "id": "mic-late",
+    "category": "media",
+    "title": {
+      "en": "Mic 80 ms late to picture",
+      "zh": "对白比画面晚 80 毫秒"
+    },
+    "source": "otio",
+    "file": "mic-late.otio",
+    "rate": "25",
+    "frames": 50,
+    "clips": 4,
+    "pcm": "late"
+  },
+  {
+    "id": "mic-early",
+    "category": "media",
+    "title": {
+      "en": "Mic 80 ms early to picture",
+      "zh": "对白比画面早 80 毫秒"
+    },
+    "source": "otio",
+    "file": "mic-early.otio",
+    "rate": "25",
+    "frames": 50,
+    "clips": 4,
+    "pcm": "early"
+  },
+  {
+    "id": "mic-duplicate",
+    "category": "media",
+    "title": {
+      "en": "Identical feeds on both channels",
+      "zh": "两路完全相同的收音"
+    },
+    "source": "otio",
+    "file": "mic-duplicate.otio",
+    "rate": "25",
+    "frames": 50,
+    "clips": 4,
+    "pcm": "duplicate"
+  },
+  {
+    "id": "zh-cut",
+    "category": "captions",
+    "title": {
+      "en": "Mandarin cue over a picture cut",
+      "zh": "中文字幕跨剪点"
+    },
+    "source": "manifest",
+    "file": "zh-cut.shot-manifest.json",
+    "rate": "25",
+    "frames": 100,
+    "clips": 3
+  },
+  {
+    "id": "en-cut",
+    "category": "captions",
+    "title": {
+      "en": "Quotes and ampersands at a cut",
+      "zh": "英文引号与连接符跨剪点"
+    },
+    "source": "manifest",
+    "file": "en-cut.shot-manifest.json",
+    "rate": "25",
+    "frames": 100,
+    "clips": 3
+  },
+  {
+    "id": "ja-cut",
+    "category": "captions",
+    "title": {
+      "en": "Japanese punctuation at a cut",
+      "zh": "日文标点跨剪点"
+    },
+    "source": "manifest",
+    "file": "ja-cut.shot-manifest.json",
+    "rate": "25",
+    "frames": 100,
+    "clips": 3
+  },
+  {
+    "id": "ar-rtl",
+    "category": "captions",
+    "title": {
+      "en": "Arabic RTL cue with numbers",
+      "zh": "阿拉伯语从右向左与数字跨剪点"
+    },
+    "source": "manifest",
+    "file": "ar-rtl.shot-manifest.json",
+    "rate": "25",
+    "frames": 100,
+    "clips": 3
+  },
+  {
+    "id": "ar-bidi",
+    "category": "captions",
+    "title": {
+      "en": "RTL with isolated Latin name",
+      "zh": "阿拉伯语混排拉丁名称"
+    },
+    "source": "manifest",
+    "file": "ar-bidi.shot-manifest.json",
+    "rate": "25",
+    "frames": 100,
+    "clips": 3
+  },
+  {
+    "id": "dual-overlap",
+    "category": "captions",
+    "title": {
+      "en": "Overlapping Chinese and English",
+      "zh": "中英双语字幕重叠"
+    },
+    "source": "manifest",
+    "file": "dual-overlap.shot-manifest.json",
+    "rate": "25",
+    "frames": 100,
+    "clips": 4
+  },
+  {
+    "id": "speaker-overlap",
+    "category": "captions",
+    "title": {
+      "en": "Two speakers talk over each other",
+      "zh": "多人对白交叠"
+    },
+    "source": "manifest",
+    "file": "speaker-overlap.shot-manifest.json",
+    "rate": "25",
+    "frames": 100,
+    "clips": 5
+  },
+  {
+    "id": "emoji-zwj",
+    "category": "captions",
+    "title": {
+      "en": "Emoji, joined glyphs and a line break",
+      "zh": "表情、组合字符与换行"
+    },
+    "source": "manifest",
+    "file": "emoji-zwj.shot-manifest.json",
+    "rate": "25",
+    "frames": 100,
+    "clips": 3
+  },
+  {
+    "id": "caption-flash",
+    "category": "captions",
+    "title": {
+      "en": "A single-frame subtitle",
+      "zh": "单帧闪现字幕"
+    },
+    "source": "manifest",
+    "file": "caption-flash.shot-manifest.json",
+    "rate": "25",
+    "frames": 100,
+    "clips": 3
+  },
+  {
+    "id": "caption-subframe",
+    "category": "captions",
+    "title": {
+      "en": "Off-grid caption near an edit",
+      "zh": "剪点旁非整帧字幕"
+    },
+    "source": "manifest",
+    "file": "caption-subframe.shot-manifest.json",
+    "rate": "25",
+    "frames": 100,
+    "clips": 3
+  },
+  {
+    "id": "caption-accent",
+    "category": "captions",
+    "title": {
+      "en": "Combining accents and XML specials",
+      "zh": "组合重音与 XML 特殊字符"
+    },
+    "source": "manifest",
+    "file": "caption-accent.shot-manifest.json",
+    "rate": "25",
+    "frames": 100,
+    "clips": 3
+  },
+  {
+    "id": "phone-vfr",
+    "category": "media",
+    "title": {
+      "en": "Phone recording tagged VFR",
+      "zh": "手机录屏标为可变帧率"
+    },
+    "source": "capcut",
+    "file": "phone-vfr.draft.json",
+    "rate": "25",
+    "frames": 50,
+    "clips": 1
+  },
+  {
+    "id": "mixed-screen",
+    "category": "timebase",
+    "title": {
+      "en": "VFR screen over a 25 fps edit",
+      "zh": "25 帧剪辑混合手机录屏"
+    },
+    "source": "capcut",
+    "file": "mixed-screen.draft.json",
+    "rate": "25",
+    "frames": 100,
+    "clips": 2
+  },
+  {
+    "id": "mixed-film",
+    "category": "timebase",
+    "title": {
+      "en": "23.976, 25 and 50 fps rushes",
+      "zh": "23.976、25、50 混帧率"
+    },
+    "source": "capcut",
+    "file": "mixed-film.draft.json",
+    "rate": "25",
+    "frames": 150,
+    "clips": 3
+  },
+  {
+    "id": "mixed-hdr",
+    "category": "media",
+    "title": {
+      "en": "HDR and SDR color tags",
+      "zh": "HDR 与 SDR 色彩混用"
+    },
+    "source": "capcut",
+    "file": "mixed-hdr.draft.json",
+    "rate": "25",
+    "frames": 100,
+    "clips": 2
+  },
+  {
+    "id": "mixed-hz",
+    "category": "audio",
+    "title": {
+      "en": "44.1 and 48 kHz recording clocks",
+      "zh": "44.1 与 48 kHz 音频混用"
+    },
+    "source": "capcut",
+    "file": "mixed-hz.draft.json",
+    "rate": "25",
+    "frames": 100,
+    "clips": 2
+  },
+  {
+    "id": "draft-photo",
+    "category": "formats",
+    "title": {
+      "en": "Jianying still followed by video",
+      "zh": "剪映明文草稿中静帧接视频"
+    },
+    "source": "capcut",
+    "file": "draft-photo.draft.json",
+    "rate": "25",
+    "frames": 100,
+    "clips": 2
+  },
+  {
+    "id": "draft-missing",
+    "category": "media",
+    "title": {
+      "en": "Empty draft media path",
+      "zh": "剪映素材路径为空"
+    },
+    "source": "capcut",
+    "file": "draft-missing.draft.json",
+    "rate": "25",
+    "frames": 50,
+    "clips": 1
+  },
+  {
+    "id": "styled-text",
+    "category": "captions",
+    "title": {
+      "en": "Bold orange caption over two shots",
+      "zh": "加粗橙色字幕跨两镜"
+    },
+    "source": "capcut",
+    "file": "styled-text.draft.json",
+    "rate": "25",
+    "frames": 100,
+    "clips": 3
+  },
+  {
+    "id": "draft-curve",
+    "category": "retime",
+    "title": {
+      "en": "Jianying variable speed curve",
+      "zh": "剪映曲线变速"
+    },
+    "source": "capcut",
+    "file": "draft-curve.draft.json",
+    "rate": "25",
+    "frames": 50,
+    "clips": 1
+  },
+  {
+    "id": "offline-file",
+    "category": "media",
+    "title": {
+      "en": "Missing file beside the project",
+      "zh": "工程旁缺失素材"
+    },
+    "source": "manifest",
+    "file": "offline-file.shot-manifest.json",
+    "rate": "25",
+    "frames": 50,
+    "clips": 1,
+    "probe": "offline"
+  },
+  {
+    "id": "same-take",
+    "category": "media",
+    "title": {
+      "en": "Two cards share take.mov",
+      "zh": "两张卡中同名素材"
+    },
+    "source": "manifest",
+    "file": "same-take.shot-manifest.json",
+    "rate": "25",
+    "frames": 50,
+    "clips": 1,
+    "probe": "cards"
+  },
+  {
+    "id": "same-stem",
+    "category": "media",
+    "title": {
+      "en": "Proxy and master share a stem",
+      "zh": "代理与原片同名不同后缀"
+    },
+    "source": "manifest",
+    "file": "same-stem.shot-manifest.json",
+    "rate": "25",
+    "frames": 50,
+    "clips": 1,
+    "probe": "stems"
+  },
+  {
+    "id": "fcp-1-9",
+    "category": "formats",
+    "title": {
+      "en": "FCPXML 1.9 • direct asset URL",
+      "zh": "FCPXML 1.9 直接素材地址"
+    },
+    "source": "fcpxml",
+    "file": "fcp-1-9.fcpxml",
+    "rate": "25",
+    "frames": 50,
+    "clips": 1
+  },
+  {
+    "id": "fcp-1-10",
+    "category": "formats",
+    "title": {
+      "en": "FCPXML 1.10 • fractional duration",
+      "zh": "FCPXML 1.10 分数时长"
+    },
+    "source": "fcpxml",
+    "file": "fcp-1-10.fcpxml",
+    "rate": "25",
+    "frames": 77,
+    "clips": 1
+  },
+  {
+    "id": "fcp-1-11",
+    "category": "formats",
+    "title": {
+      "en": "FCPXML 1.11 • single-frame media-rep",
+      "zh": "FCPXML 1.11 单帧媒体引用"
+    },
+    "source": "fcpxml",
+    "file": "fcp-1-11.fcpxml",
+    "rate": "25",
+    "frames": 1,
+    "clips": 1
+  },
+  {
+    "id": "ramp-up",
+    "category": "retime",
+    "title": {
+      "en": "Speed ramp from 0.5× to 2×",
+      "zh": "0.5 倍加速至 2 倍"
+    },
+    "source": "fcpxml",
+    "file": "ramp-up.fcpxml",
+    "rate": "25",
+    "frames": 50,
+    "clips": 1
+  },
+  {
+    "id": "ramp-reverse",
+    "category": "retime",
+    "title": {
+      "en": "Direction change inside one shot",
+      "zh": "镜头中途反向"
+    },
+    "source": "fcpxml",
+    "file": "ramp-reverse.fcpxml",
+    "rate": "25",
+    "frames": 50,
+    "clips": 1
+  },
+  {
+    "id": "ramp-flat",
+    "category": "retime",
+    "title": {
+      "en": "Freeze then advance",
+      "zh": "先定帧再前进"
+    },
+    "source": "fcpxml",
+    "file": "ramp-flat.fcpxml",
+    "rate": "25",
+    "frames": 50,
+    "clips": 1
+  },
+  {
+    "id": "ramp-smooth",
+    "category": "retime",
+    "title": {
+      "en": "Smoothed time map",
+      "zh": "平滑曲线变速"
+    },
+    "source": "fcpxml",
+    "file": "ramp-smooth.fcpxml",
+    "rate": "25",
+    "frames": 50,
+    "clips": 1
+  },
+  {
+    "id": "fcp-compound",
+    "category": "nested",
+    "title": {
+      "en": "FCPXML referenced compound",
+      "zh": "FCPXML 引用式复合片段"
+    },
+    "source": "fcpxml",
+    "file": "fcp-compound.fcpxml",
+    "rate": "25",
+    "frames": 50,
+    "clips": 1
+  },
+  {
+    "id": "fcp-surround",
+    "category": "audio",
+    "title": {
+      "en": "5.1 audio on a surround sequence",
+      "zh": "5.1 环绕声序列"
+    },
+    "source": "fcpxml",
+    "file": "fcp-surround.fcpxml",
+    "rate": "25",
+    "frames": 50,
+    "clips": 1
+  },
+  {
+    "id": "fcp-clock",
+    "category": "timebase",
+    "title": {
+      "en": "Sequence offset at one hour",
+      "zh": "整点起始偏移"
+    },
+    "source": "fcpxml",
+    "file": "fcp-clock.fcpxml",
+    "rate": "25",
+    "frames": 50,
+    "clips": 1,
+    "start": "01:00:00:00"
+  },
+  {
+    "id": "fcp7-trim",
+    "category": "formats",
+    "title": {
+      "en": "FCP7 XML • source trim",
+      "zh": "FCP7 XML 素材入点裁切"
+    },
+    "source": "xmeml",
+    "file": "fcp7-trim.xml",
+    "rate": "25",
+    "frames": 50,
+    "clips": 1
+  },
+  {
+    "id": "fcp7-link",
+    "category": "formats",
+    "title": {
+      "en": "FCP7 XML • linked edit",
+      "zh": "FCP7 XML 关联剪辑"
+    },
+    "source": "xmeml",
+    "file": "fcp7-link.xml",
+    "rate": "25",
+    "frames": 50,
+    "clips": 1
+  },
+  {
+    "id": "fcp7-nest",
+    "category": "nested",
+    "title": {
+      "en": "FCP7 XML • nested sequence",
+      "zh": "FCP7 XML 嵌套序列"
+    },
+    "source": "xmeml",
+    "file": "fcp7-nest.xml",
+    "rate": "25",
+    "frames": 50,
+    "clips": 1
+  },
+  {
+    "id": "fcp7-channel",
+    "category": "audio",
+    "title": {
+      "en": "FCP7 XML • source channel 3",
+      "zh": "FCP7 XML 第三源声道"
+    },
+    "source": "xmeml",
+    "file": "fcp7-channel.xml",
+    "rate": "25",
+    "frames": 50,
+    "clips": 1
+  },
+  {
+    "id": "json-nan",
+    "category": "boundary",
+    "title": {
+      "en": "Nonstandard JSON number NaN",
+      "zh": "非标准 JSON 数值 NaN"
+    },
+    "source": "otio",
+    "file": "json-nan.otio",
+    "rate": "25",
+    "reject": "invalid-json"
+  },
+  {
+    "id": "json-infinity",
+    "category": "boundary",
+    "title": {
+      "en": "Nonstandard JSON number Infinity",
+      "zh": "非标准 JSON 数值 Infinity"
+    },
+    "source": "otio",
+    "file": "json-infinity.otio",
+    "rate": "25",
+    "reject": "invalid-json"
+  },
+  {
+    "id": "json-minus-inf",
+    "category": "boundary",
+    "title": {
+      "en": "Nonstandard JSON number -Inf",
+      "zh": "非标准 JSON 数值 -Inf"
+    },
+    "source": "otio",
+    "file": "json-minus-inf.otio",
+    "rate": "25",
+    "reject": "invalid-json"
+  },
+  {
+    "id": "unsafe-otio",
+    "category": "boundary",
+    "title": {
+      "en": "Start exceeds exact integer precision",
+      "zh": "起始帧超过整数精度"
+    },
+    "source": "otio",
+    "file": "unsafe-otio.otio",
+    "rate": "25",
+    "reject": "unsafe-time"
+  },
+  {
+    "id": "unsafe-xml",
+    "category": "boundary",
+    "title": {
+      "en": "Extreme FCPXML start time",
+      "zh": "FCPXML 极值起码"
+    },
+    "source": "fcpxml",
+    "file": "unsafe-xml.fcpxml",
+    "rate": "25",
+    "reject": "unsafe-time"
+  },
+  {
+    "id": "bad-rational",
+    "category": "boundary",
+    "title": {
+      "en": "FCPXML time with zero denominator",
+      "zh": "FCPXML 时间分母为零"
+    },
+    "source": "fcpxml",
+    "file": "bad-rational.fcpxml",
+    "rate": "25",
+    "reject": "invalid-time"
+  },
+  {
+    "id": "bad-smpte",
+    "category": "boundary",
+    "title": {
+      "en": "FCP7 timecode outside the minute",
+      "zh": "FCP7 分秒或帧号越界"
+    },
+    "source": "xmeml",
+    "file": "bad-smpte.xml",
+    "rate": "25",
+    "reject": "invalid-timecode"
+  },
+  {
+    "id": "draft-encrypted",
+    "category": "boundary",
+    "title": {
+      "en": "Encrypted draft envelope",
+      "zh": "加密草稿封装"
+    },
+    "source": "capcut",
+    "file": "draft-encrypted.draft.json",
+    "rate": "25",
+    "reject": "encrypted-draft"
+  },
+  {
+    "id": "negative-shot",
+    "category": "boundary",
+    "title": {
+      "en": "Negative program in-point",
+      "zh": "负数时间线入点"
+    },
+    "source": "manifest",
+    "file": "negative-shot.shot-manifest.json",
+    "rate": "25",
+    "reject": "negative-time"
+  },
+  {
+    "id": "duplicate-shot",
+    "category": "boundary",
+    "title": {
+      "en": "Two shots share an ID",
+      "zh": "镜头编号重复"
+    },
+    "source": "manifest",
+    "file": "duplicate-shot.shot-manifest.json",
+    "rate": "25",
+    "reject": "duplicate-id"
+  },
+  {
+    "id": "missing-spine",
+    "category": "boundary",
+    "title": {
+      "en": "FCPXML sequence without a spine",
+      "zh": "FCPXML 序列缺失主线"
+    },
+    "source": "fcpxml",
+    "file": "missing-spine.fcpxml",
+    "rate": "25",
+    "reject": "missing-spine"
+  }
+]
