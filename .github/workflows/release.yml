@@ -45,9 +45,12 @@ jobs:
 
       - name: Pack npm tarball
         run: |
-          TARBALL=$(npm pack --silent)
+          # Keep the stable GitHub download name when npm prefixes the scope.
+          TARBALL="cutbridge-${GITHUB_REF_NAME#v}.tgz"
+          mv "$(npm pack --ignore-scripts --silent)" "$TARBALL"
           echo "TARBALL=$TARBALL" >> "$GITHUB_ENV"
           sha256sum "$TARBALL" > "$TARBALL.sha256"
+          bash scripts/check-package.sh "$TARBALL" "${GITHUB_REF_NAME#v}"
           test "$(npx -y --package "$PWD/$TARBALL" cutbridge --version)" = "${GITHUB_REF_NAME#v}"
 
       - name: Publish GitHub Release

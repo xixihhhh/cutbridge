@@ -141,6 +141,8 @@ describe("media diagnostics", () => {
         "-color_trc", "bt709", "-movflags", "+write_colr", file(id + ".mp4")]);
     }
     expect(inspectMediaFile(file("a.mp4"))?.mediaDiagnostics.assets[0]?.vfr).toBe("no-variation-observed");
+    const direct = execFileSync(process.execPath, ["dist/cli.js", "inspect", file("a.mp4"), "--json"], { encoding: "utf8" });
+    expect(JSON.parse(direct)).toMatchObject({ sourceFormat: "media", mediaChecked: true });
     const inputPath = file("check.json");
     writeFileSync(inputPath, JSON.stringify({ fps: 25, tracks: [], materials: {
       videos: ["a", "b"].map(id => ({ id, path: id + ".mp4" })),

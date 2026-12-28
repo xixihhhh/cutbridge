@@ -8,7 +8,8 @@ export default defineConfig([
     platform: "node",
     dts: true,
     clean: true,
-    sourcemap: true,
+    sourcemap: false,
+    minifyWhitespace: true,
     splitting: false,
   },
   {
@@ -18,7 +19,8 @@ export default defineConfig([
     platform: "node",
     dts: false,
     clean: false,
-    sourcemap: true,
+    sourcemap: false,
+    minifyWhitespace: true,
     splitting: false,
     banner: {
       js: "#!/usr/bin/env node",

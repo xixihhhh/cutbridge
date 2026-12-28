@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-28
+
+- Timeline inspection reports `mediaChecked`. Use `--check-media --fail-on-red` on trusted files to block missing local media and red fidelity results. Relative paths resolve beside the timeline. Strict lint still blocks warnings.
+- Use `--example hotclip|capcut|fcpxml` with inspect, convert or lint outside the repository.
+- Published a [reproducible OTIO baseline](https://xixihhhh.github.io/cutbridge/otio-benchmark.html) for all 13 pinned ASWF fixtures and four start timecodes.
+- The release archive uses the package name `@xixihhhh/cutbridge` and omits source maps. Update ESM imports to the scoped name. The binary remains `cutbridge`.
+
 ## [0.6.0] - 2026-12-27
 
 - Review per-cut offsets, microphone substitutions, coverage, reference digests and editor locks in a standalone HTML report.
@@ -75,7 +82,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Initial release of CutBridge (MIT, pure TypeScript, zero native addons): bidirectional NLE timeline converter across CapCut/Jianying drafts, DaVinci Resolve / Final Cut Pro FCPXML v1.10, Adobe Premiere Pro xmeml v4, OpenTimelineIO (`.otio`), CMX 3600 EDL, `shot-manifest.json` v1.0, and SRT/VTT/ASS subtitles.
 - Conversion Fidelity Doctor with timecoded `[CutBridge]` downgrade markers, Media Relinker (`--relink`), local CapCut/Jianying draft auto-scanner (`cutbridge scan`), cross-format visual `git diff` engine (`cutbridge diff --html`), interactive Web Studio, and local stdio MCP server.
 
-[Unreleased]: https://github.com/xixihhhh/cutbridge/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/xixihhhh/cutbridge/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.6.1
 [0.6.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.6.0
 [0.5.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.5.0
 [0.4.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.4.0

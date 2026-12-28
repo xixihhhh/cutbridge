@@ -1,6 +1,6 @@
 name: CutBridge Timeline Check
 author: xixihhhh
-description: Check a local timeline or compare it with a trusted baseline. Only aggregate counts leave the check.
+description: Structural checks only. For trusted local media, use the CLI separately with inspect FILE --check-media --fail-on-red to exit 1 on red.
 branding:
   icon: check-circle
   color: green
@@ -9,7 +9,7 @@ inputs:
     description: Workspace-relative timeline file
     required: true
   mode:
-    description: lint or diff
+    description: Strict structural lint or diff. Neither mode opens linked media.
     default: lint
     required: false
   base:

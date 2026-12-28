@@ -1,6 +1,6 @@
 {
-  "name": "cutbridge",
-  "version": "0.6.0",
+  "name": "@xixihhhh/cutbridge",
+  "version": "0.6.1",
   "description": "Local NLE timeline conversion, media relinking, delivery checks, chapter export and multi-track sync verification with 12 MCP tools.",
   "type": "module",
   "license": "MIT",
@@ -8,7 +8,7 @@
   "homepage": "https://xixihhhh.github.io/cutbridge/",
   "repository": {
     "type": "git",
-    "url": "https://github.com/xixihhhh/cutbridge.git"
+    "url": "git+https://github.com/xixihhhh/cutbridge.git"
   },
   "bugs": {
     "url": "https://github.com/xixihhhh/cutbridge/issues"
@@ -35,7 +35,7 @@
     "cli"
   ],
   "bin": {
-    "cutbridge": "./dist/cli.js"
+    "cutbridge": "dist/cli.js"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -45,10 +45,18 @@
       "import": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "files": [
-    "dist",
+    "dist/cli.js",
+    "dist/index.js",
+    "dist/index.d.ts",
+    "docs/otio-benchmark.html",
+    "docs/otio-benchmark.json",
+    "scripts/otio-benchmark.py",
     "examples",
-    "skills",
+    "skills/cutbridge",
     "README.md",
     "README.zh-CN.md",
     "LICENSE",
@@ -61,7 +69,8 @@
   },
   "scripts": {
     "build": "tsup",
-    "dev": "tsup --watch",
+    "prepack": "tsup --silent",
+    "dev": "tsup --watch --sourcemap",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

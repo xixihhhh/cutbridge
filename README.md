@@ -4,7 +4,7 @@
 **Open AI Video Suite**: [Hub](https://xixihhhh.github.io/) · **CutBridge (NLE Bridge, Linter & Diff)** · [HotClip (AI Clipper)](https://github.com/xixihhhh/hotclip) · [ClipForge (Commerce Video Factory)](https://github.com/xixihhhh/clipforge) · [Dramake (Short-Drama Director)](https://github.com/xixihhhh/ai-short-drama-skill)
 
 <a href="https://xixihhhh.github.io/cutbridge/">
-  <img src="docs/assets/social-preview.png" alt="CutBridge v0.6.0 — Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines" width="100%" />
+  <img src="docs/assets/social-preview.png" alt="CutBridge v0.6.1 — Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines" width="100%" />
 </a>
 
 # CutBridge
@@ -13,7 +13,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-[Website](https://xixihhhh.github.io/cutbridge/) · [Live Interactive Diff Demo](https://xixihhhh.github.io/cutbridge/demo-diff.html) · [Agent Skill](skills/cutbridge/SKILL.md) · [Security](SECURITY.md) · [Discussions](https://github.com/xixihhhh/cutbridge/discussions)
+[Website](https://xixihhhh.github.io/cutbridge/) · [OTIO benchmark · 13 samples](https://xixihhhh.github.io/cutbridge/otio-benchmark.html) · [Live Interactive Diff Demo](https://xixihhhh.github.io/cutbridge/demo-diff.html) · [Agent Skill](skills/cutbridge/SKILL.md) · [Security](SECURITY.md) · [Discussions](https://github.com/xixihhhh/cutbridge/discussions)
 
 <p>
   <a href="https://github.com/xixihhhh/cutbridge/actions/workflows/ci.yml"><img src="https://github.com/xixihhhh/cutbridge/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
@@ -28,7 +28,20 @@
 
 ---
 
-## Check a delivery with v0.6.0
+## Check a delivery with v0.6.1
+
+**Block red results in CI.** By default, `inspect` reports `mediaChecked: false`. A score of 100 only covers the checked structure. For trusted projects use the commands below. With `--fail-on-red` (alias `--strict`), a red fidelity report or missing local media exits 1 after printing the report. Without the gate a completed inspection exits 0 even on red. Use `lint --strict` to block warnings too.
+
+```sh
+cutbridge inspect timeline.fcpxml --to otio --check-media --fail-on-red --json
+cutbridge lint timeline.fcpxml --check-media --strict
+```
+
+`--check-media` checks local file presence relative to the timeline and can read paths outside the project. HTTP(S) media is never fetched. Presence alone cannot establish playability or visual fidelity. The [read-only Action](action/README.md) checks structure. Run the CLI separately on a trusted runner with media mounted and keep paths out of public logs.
+
+The [OTIO benchmark](https://xixihhhh.github.io/cutbridge/otio-benchmark.html) covers all 13 ASWF OpenTimelineIO v0.18.1 fixtures. Nine matched on top-level tracks, recursive clips and duration. Only two had no warnings. Three changed and one was rejected. Use this upstream baseline for preflight risk checks. It cannot establish an industry compatibility rate.
+
+### Other delivery checks
 
 ```sh
 cutbridge doctor projects --plan --to otio --relink media --json
@@ -36,12 +49,11 @@ cutbridge batch projects --to otio --strict --out-dir reviewed
 cutbridge convert timeline.fcpxmld -o handoff.shot-manifest.json --dialogues dialogues.v1.json --loss loss.json
 cutbridge chapters timeline.fcpxmld --format youtube --strict
 cutbridge verify-sync sync.json --html report.html --markers-out fixes.edl --json
-cutbridge inspect timeline.fcpxml --json
 ```
 
 Open [the sample report](https://xixihhhh.github.io/cutbridge/sync-report.html) or [make one locally](examples/verify-sync/README.md). Filter by verdict or wrong mic and expand a cut to see the program and source samples. Use `--markers-out fixes.fcpxml` for a marked Final Cut gap timeline, `fixes.edl` for Resolve timeline marker import, or `fixes.json` for CapCut-compatible `materials.time_marks` in microseconds. Import into a copy and check the start timecode. The CapCut JSON is for draft tooling, not an automatic modification of a live draft.
 
-`inspect` and MCP `inspect_timeline` include `mediaDiagnostics` for variable cadence, mixed frame rates, color tags and audio sample rates. They use timeline metadata and bounded ffprobe reads of up to 256 local files in the project directory, with at most 512 packets per file. `--check-media` includes trusted regular files outside the project. Unavailable or inconclusive evidence cannot certify constant cadence. CMX now retains independent audio lanes and combined A/V assignments. Extended audio channel numbers and picture layers use CutBridge lane comments. Strict CMX readers can flatten those layers.
+`inspect` and MCP `inspect_timeline` include `mediaDiagnostics` for variable cadence, mixed frame rates, color tags and audio sample rates. The CLI uses timeline metadata until you pass `--check-media`. Direct media inputs always require ffprobe and report `mediaChecked: true` on success. MCP can probe files within a local project by default. Probes sample up to 256 files and 512 packets per file. Unavailable or inconclusive evidence cannot certify constant cadence. CMX now retains independent audio lanes and combined A/V assignments. Extended audio channel numbers and picture layers use CutBridge lane comments. Strict CMX readers can flatten those layers.
 
 - **Avoid overwrites.** Batch plans all paths first, uses unique names and reads each output back. Without an output path it chooses a fresh sibling directory. `--strict` rejects the entire batch on a collision. Single conversions also create files exclusively.
 - **Choose the correct card.** A tie stops that conversion. Run `--relink media --json` to see every relative path, byte count, SHA-256 and available ffprobe metadata. Supply `--relink-map choices.json` alongside `--relink`, for example `{"/old/input.mp4":"B/input.mp4"}`. Use the full candidate object instead of its path to check the digest again.
@@ -89,47 +101,51 @@ brew install xixihhhh/tap/cutbridge
 cutbridge --version
 ```
 
-### Run the v0.6.0 release tarball
+### Run v0.6.1 from an empty directory
 
-Use your own input paths or run the example commands from the repository root.
+With Node.js 20+ and npm, run these commands anywhere. The GitHub release includes the examples. The first command checks structure and the second writes `resolve.fcpxml`. No checkout or footage is required.
 
-```bash
-# 1. Auto-discover local macOS / Windows CapCut & 剪映 Desktop drafts
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge scan
-
-# 2. Convert a CapCut / 剪映 draft to DaVinci Resolve FCPXML v1.10 (with Reel Names & downgrade markers)
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge convert ./examples/sample-capcut-draft --to fcpxml -o ./resolve.fcpxml
-
-# 3. Exact rational frame-rate conform (24 / 25 / 29.97 / 30 / 50 / 60 / 1001/24000s) with drift diagnostics
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --json
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge conform ./resolve-24p.fcpxml --fps 29.97 -o ./premiere-2997.xml --json
-
-# 4. Frame-accurate timeline ripple edit (insert +2.5s gap or ripple-delete -3.0s across all tracks)
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge ripple ./resolve.fcpxml --at 5.0 --delta +2.5 -o ./inserted.fcpxml
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge ripple ./resolve.fcpxml --at 4.5 --delta -3.0 -o ./trimmed.fcpxml --json
-
-# 5. Run the deterministic Pre-Delivery Linter before export
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge lint ./resolve.fcpxml --check-media --strict
-
-# 6. Programmatically reframe 16:9 → 9:16, ripple-delete gaps, concat, or batch-convert
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps --only video,subtitle -o ./vertical.fcpxml
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge concat ./part1.fcpxml ./part2.fcpxml --gap 0.5 -o ./merged.fcpxml
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge batch ./my-drafts --to fcpxml --out-dir ./resolve-exports --lint
-
-# 7. Extract or inject SRT / WebVTT / ASS subtitles & round-trip Resolve Marker CSV
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge subtitles ./examples/sample-capcut-draft --format ass -o ./captions.ass
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge inject-subs ./resolve.fcpxml ./captions.ass -o ./subtitled.fcpxml
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge markers export ./resolve.fcpxml -o ./markers.csv
-
-# 8. Cross-format visual git diff & local Cinema Grading Suite Studio
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge diff ./examples/sample-capcut-draft ./examples/sample-edited.fcpxml --html ./diff.html
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge ui
+```sh
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge inspect --example hotclip --to manifest --json
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge convert --example capcut --to fcpxml -o ./resolve.fcpxml
 ```
 
-> Or run directly from the latest GitHub Release tarball without cloning:
-> ```bash
-> npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge --help
-> ```
+Use `--example hotclip`, `--example capcut` or `--example fcpxml` in place of an input path with `inspect`, `convert` or `lint`. The HotClip fixture references footage that is absent from the package. This deliberate negative check should report missing media and exit 1.
+
+```sh
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge inspect --example hotclip --to manifest --check-media --fail-on-red --json
+```
+
+### Work with your own projects
+
+These recipes assume an installed CLI and your own input files.
+
+```sh
+# Exact rational frame-rate conform (24 / 25 / 29.97 / 30 / 50 / 60 / 1001/24000s) with drift diagnostics
+cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --json
+cutbridge conform ./resolve-24p.fcpxml --fps 29.97 -o ./premiere-2997.xml --json
+
+# Frame-accurate timeline ripple edit (insert +2.5s gap or ripple-delete -3.0s across all tracks)
+cutbridge ripple ./resolve.fcpxml --at 5.0 --delta +2.5 -o ./inserted.fcpxml
+cutbridge ripple ./resolve.fcpxml --at 4.5 --delta -3.0 -o ./trimmed.fcpxml --json
+
+# Run the deterministic Pre-Delivery Linter before export
+cutbridge lint ./resolve.fcpxml --check-media --strict
+
+# Programmatically reframe 16:9 → 9:16, ripple-delete gaps, concat, or batch-convert
+cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps --only video,subtitle -o ./vertical.fcpxml
+cutbridge concat ./part1.fcpxml ./part2.fcpxml --gap 0.5 -o ./merged.fcpxml
+cutbridge batch ./my-drafts --to fcpxml --out-dir ./resolve-exports --lint
+
+# Extract or inject SRT / WebVTT / ASS subtitles & round-trip Resolve Marker CSV
+cutbridge subtitles ./my-capcut-draft --format ass -o ./captions.ass
+cutbridge inject-subs ./resolve.fcpxml ./captions.ass -o ./subtitled.fcpxml
+cutbridge markers export ./resolve.fcpxml -o ./markers.csv
+
+# Cross-format visual git diff & local Cinema Grading Suite Studio
+cutbridge diff ./my-capcut-draft ./resolve.fcpxml --html ./diff.html
+cutbridge ui
+```
 
 ---
 
@@ -158,6 +174,7 @@ node dist/cli.js convert examples/hotclip.shot-manifest.json --to manifest -o ro
 python3 -m venv .tmp/otio
 . .tmp/otio/bin/activate
 python3 -m pip install opentimelineio==0.18.1
+python3 scripts/otio-benchmark.py --check
 CUTBRIDGE_REQUIRE_OTIO=1 npm test -- tests/otio-reference.test.ts tests/fidelity-readback.test.ts tests/manifest.test.ts tests/conform.test.ts
 ```
 
@@ -170,10 +187,10 @@ Give **Claude Code**, **OpenAI Codex CLI**, **Cursor**, or **Claude Desktop** 12
 
 ```bash
 # Claude Code
-claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge mcp
+claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge mcp
 
 # Codex CLI
-codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge mcp
+codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge mcp
 ```
 
 | MCP Tool | What It Does |
@@ -195,7 +212,7 @@ codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridg
 
 ## Programmatic TypeScript API
 
-Install the pinned build with `npm install https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz`.
+The package name is now `@xixihhhh/cutbridge`. The executable is still `cutbridge`. Install the pinned GitHub archive with `npm install --ignore-scripts https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz`.
 
 ```ts
 import {
@@ -211,9 +228,9 @@ import {
   diffTimelines,
   renderDiffHtml,
   writeSerializedOutput,
-} from "cutbridge";
+} from "@xixihhhh/cutbridge";
 
-const { ir } = readTimelineFile("./examples/sample-capcut-draft");
+const { ir } = readTimelineFile("./node_modules/@xixihhhh/cutbridge/examples/sample-capcut-draft");
 
 // 1. Exact rational frame-rate conform (30fps -> 23.976fps) with measured drift diagnostics
 const conformed = conformTimeline(ir, { targetFps: "1001/24000s" });
@@ -242,7 +259,7 @@ const converted = convertTimeline(vertical.ir, {
 await writeSerializedOutput(converted.output, "./resolve-vertical.fcpxml");
 
 // 6. Cross-format visual git diff
-const { ir: edited } = readTimelineFile("./examples/sample-edited.fcpxml");
+const { ir: edited } = readTimelineFile("./node_modules/@xixihhhh/cutbridge/examples/sample-edited.fcpxml");
 const html = renderDiffHtml(diffTimelines(ir, edited));
 ```
 

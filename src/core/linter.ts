@@ -12,7 +12,7 @@
  * 7. `subtitle-high-cps`: unreadable caption speed (>25 chars/sec by default)
  * 8. `subtitle-flash-caption`: sub-readable flash captions (<0.6s by default)
  */
-import { existsSync } from "node:fs";
+import { missingLocalFile } from "./media-path.js";
 import { type TimelineFormat, type TimelineIR } from "./ir.js";
 import {
   compareRational,
@@ -65,6 +65,7 @@ export interface LintReport {
 export interface LintOptions {
   /** Verify local referenced media files exist on disk (default: false for pure-memory linting). */
   checkMediaExists?: boolean;
+  mediaRoot?: string;
   /** Maximum characters per second before flagging subtitle readability (default: 25). */
   maxSubtitleCps?: number;
   /** Minimum subtitle duration in seconds before flagging flash captions (default: 0.6). */
@@ -94,11 +95,7 @@ export function lintTimeline(ir: TimelineIR, opts?: LintOptions): LintReport {
   for (const asset of ir.assets) {
     const missingEmpty = !asset.path || !asset.path.trim();
     const missingMarked = Boolean(asset.missing);
-    const missingDisk =
-      checkMediaExists &&
-      !missingEmpty &&
-      !/^https?:\/\//i.test(asset.path) &&
-      !existsSync(asset.path);
+    const missingDisk = checkMediaExists && !missingEmpty && missingLocalFile(asset.path, opts?.mediaRoot);
 
     if (missingEmpty || missingMarked || missingDisk) {
       const key = asset.path || asset.id;
@@ -164,6 +161,11 @@ export function lintTimeline(ir: TimelineIR, opts?: LintOptions): LintReport {
       const endSec = toSeconds(clip.timelineOut);
       const durSec = endSec - startSec;
       const tcIn = formatTimecode(clip.timelineIn, ir.fps);
+
+      if (checkMediaExists && ir.sourceFormat === "manifest" && track.kind === "video" && !clip.assetId && !clip.sourcePath) {
+        issues.push({ ruleId: "offline-media", severity: "error", clipId: clip.id, timecode: tcIn,
+          message: `Shot "${clip.name}" has no source_uri.`, suggestion: "Link the shot to its source file." });
+      }
 
       // 4. Same-track clip overlaps & 1-3 frame flash gaps
       if (i > 0) {

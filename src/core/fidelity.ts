@@ -1,5 +1,5 @@
 /** Structural read-back audit. This is not a render or an editor compatibility test. */
-import { existsSync } from "node:fs";
+import { missingLocalFile } from "./media-path.js";
 import { isDeepStrictEqual } from "node:util";
 import { decodeTimeline, encodeTimeline } from "./codecs.js";
 import {
@@ -45,6 +45,7 @@ export interface FidelityReport {
 
 export interface AuditOptions {
   checkMediaExists?: boolean;
+  mediaRoot?: string;
   /** Actual target bytes. If omitted (inspect), perform a dry-run export. */
   serialized?: string;
   injectDowngradeMarkers?: boolean;
@@ -138,7 +139,7 @@ export function auditConversionFidelity(
     });
   }
   for (const asset of ir.assets) {
-    if (!asset.path || asset.missing || (opts.checkMediaExists && !/^https?:\/\//i.test(asset.path) && !existsSync(asset.path))) {
+    if (!asset.path?.trim() || asset.missing || (opts.checkMediaExists && missingLocalFile(asset.path, opts.mediaRoot))) {
       loss("media", "Unlinked / missing media", asset.path || asset.name, undefined, "red",
         "Relink the source media before delivery.");
     }
@@ -202,6 +203,10 @@ export function auditConversionFidelity(
   }
   for (const { track, clip } of flattenTrackClips(ir)) {
     const kind = domain(track.kind);
+    // A manifest shot can have an empty source_uri and no asset entry at all.
+    if (opts.checkMediaExists && ir.sourceFormat === "manifest" && kind === "video" && !clip.assetId && !clip.sourcePath) {
+      loss("media", "Unlinked / missing media", clip.name, clip, "red", "Set source_uri before delivery.");
+    }
     const sameKind = (e: typeof candidates[number]) => !taken.has(e.clip) && domain(e.track.kind) === kind;
     const idMatch = byId.get(clip.id);
     const timed = byTime.get(timeKey(clip)) ?? [];

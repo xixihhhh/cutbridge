@@ -3,10 +3,10 @@
   "name": "io.github.xixihhhh/cutbridge",
   "title": "CutBridge",
   "description": "Inspect and convert local video timelines, check edits and verify exported audio against cuts.",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "repository": {
     "source": "github",
     "url": "https://github.com/xixihhhh/cutbridge"
   },
-  "websiteUrl": "https://github.com/xixihhhh/cutbridge/blob/v0.6.0/MCP.md"
+  "websiteUrl": "https://github.com/xixihhhh/cutbridge/blob/v0.6.1/MCP.md"
 }

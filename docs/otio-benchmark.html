@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OTIO round-trip benchmark · CutBridge 0.6.1</title>
+<meta name="description" content="Compare tracks, clips and duration across 13 ASWF OpenTimelineIO 0.18.1 samples. Inspect real differences and reproduce the results locally.">
+<link rel="canonical" href="https://xixihhhh.github.io/cutbridge/otio-benchmark.html">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23111216'/%3E%3Cpath stroke='%23f5f6fa' stroke-width='4' d='M3 8h7m4 0h7M3 16h7m4 0h7'/%3E%3Cpath stroke='%23ffab6b' stroke-width='2' d='M12 2v20'/%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg:#111216; --sheet:#1b1d23; --line:#343740; --ink:#f5f6fa; --dim:#b0b5c2;
+    --accent:#ffab6b; --blue:#9ac9fe; --green:#70d9ae; --red:#ff998e;
+    --mono:ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing:border-box }
+  body { margin:0; color:var(--ink); background:var(--bg); font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif }
+  html[lang="zh-CN"] [lang="en"], html[lang="en"] [lang="zh-CN"] { display:none }
+  a { color:var(--blue); text-underline-offset:.23em; text-decoration-thickness:1px }
+  a:hover { color:white }
+  :focus-visible { outline:3px solid var(--blue); outline-offset:3px }
+  button { font:inherit; color:inherit; border:1px solid var(--line); background:var(--sheet); border-radius:6px; padding:8px 14px; cursor:pointer }
+  button:hover { border-color:var(--dim) }
+  code,pre,.number { font: .89em/1.55 var(--mono); overflow-wrap:anywhere }
+  .wrap { width:min(1136px, 92%); margin:auto }
+  nav, .brand, .links, .actions, .bar, .filter, .track-label { display:flex; align-items:center; gap:16px }
+  nav, .bar, .track-label { justify-content:space-between }
+  nav { padding:16px 0; border-bottom:1px solid var(--line); font-size:14px }
+  .brand { color:var(--ink); font-size:18px; font-weight:680; letter-spacing:-.55px; text-decoration:none; gap:9px }
+  .brand small { font:12px var(--mono); color:var(--dim); letter-spacing:0 }
+  .links { gap:24px }
+  .links a { color:var(--dim); text-decoration:none }
+  .links a:hover { color:var(--ink) }
+  header { display:grid; grid-template-columns:1.04fr 1fr; align-items:center; gap:6%; padding:60px 0 48px }
+  h1,h2,p,figure { margin:0 }
+  h1 { font-size:clamp(38px,4.1vw,58px); letter-spacing:-.035em; line-height:1.07; text-wrap:balance }
+  h1 .term { white-space:nowrap }
+  html[lang="zh-CN"] h1 { letter-spacing:-.035em; line-height:1.24 }
+  h2 { font-size:26px; line-height:1.24; letter-spacing:-.03em; font-weight:640 }
+  p { color:var(--dim); max-width:76ch; margin-top:14px }
+  strong { font-weight:640; color:var(--ink) }
+  header p { font-size:16px; line-height:1.6; margin-top:20px }
+  .actions { flex-wrap:wrap; margin-top:22px; font-size:14px; gap:22px }
+  .primary { background:var(--ink); color:var(--bg); padding:10px 16px; border-radius:6px; text-decoration:none; font-weight:650 }
+  .primary:hover { background:var(--blue); color:var(--bg) }
+  figure { border:1px solid #414652; border-radius:12px; overflow:hidden; background:var(--sheet); min-width:0 }
+  .shot { padding:17px 22px; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:8px }
+  .shot code { color:var(--ink); font-size:14px }
+  .shot span { color:var(--dim); font:13px var(--mono) }
+  .timeline { padding:18px 22px 0 }
+  .track-label { font-size:13px; margin-bottom:7px; color:var(--dim) }
+  .track-label b { color:var(--ink); font:13px var(--mono) }
+  .track { display:grid; grid-template-columns:10fr 50fr 50fr 50fr 10fr; margin-bottom:14px; border-radius:4px; overflow:hidden; background:#101116 }
+  .track > * { text-align:center; line-height:34px; font-size:13px; font-weight:650; background:#38516f; color:#e5f0ff }
+  .track > * + * { border-left:2px solid var(--sheet) }
+  .track i { background:repeating-linear-gradient(125deg,#344b68 0 4px,#536f8f 4px 7px) }
+  .track .head { background:repeating-linear-gradient(125deg,#ee9856 0 4px,#985633 4px 7px) }
+  .track .absent { background:transparent; border:1px dashed var(--accent) }
+  figcaption { font-size:14px; line-height:1.55; color:var(--dim); padding:4px 22px 19px }
+  figcaption strong,.changed { color:var(--accent) }
+  .bar { flex-wrap:wrap; margin:0 0 15px }
+  .filter { gap:6px; flex-wrap:wrap }
+  .filter button { font-size:13px; font-weight:540; background:transparent; border-color:transparent; color:var(--dim); padding:8px 11px }
+  .filter button[aria-pressed="true"] { color:var(--ink); background:#292e39; border-color:#4a5261 }
+  table { border-collapse:collapse; width:100%; text-align:left; font-variant-numeric:tabular-nums }
+  th,td { padding:15px 13px; border-bottom:1px solid var(--line); vertical-align:top }
+  thead th { color:var(--dim); font-size:13px; font-weight:540; background:var(--sheet); white-space:nowrap }
+  tbody { font-size:14px }
+  tbody th { font-weight:500 }
+  tbody tr:hover { background:#181a21 }
+  tbody a { font:13px var(--mono); color:var(--ink); text-decoration-color:#656d7d; overflow-wrap:anywhere }
+  .name { width:25% }
+  td.num { white-space:nowrap; font-family:var(--mono); font-size:13px }
+  .diff { color:var(--accent) }
+  .grade { font-size:13px; display:block; margin-top:3px; white-space:normal }
+  .red,.rejected { color:var(--red) }
+  .yellow { color:#f8ce7f }
+  .green { color:var(--green) }
+  .matched { color:var(--blue) }
+  .note { color:var(--dim); line-height:1.5; width:33% }
+  .method { font-size:14px; max-width:92ch; margin-top:18px }
+  section + section { padding-top:54px }
+  #clock p { margin-bottom:20px }
+  #clock td:not(:first-child) { font:14px var(--mono) }
+  #replay { margin-bottom:56px }
+  #replay .bar { margin-bottom:10px }
+  #replay p { max-width:90ch }
+  #copy { font-weight:610; font-size:14px; background:var(--ink); color:var(--bg) }
+  #copy:hover { background:var(--blue) }
+  pre { background:var(--sheet); padding:20px; white-space:pre-wrap; line-height:1.7; border-radius:8px; font-size:13px; color:#dbe9fb }
+  footer { padding:20px 0 36px; border-top:1px solid var(--line); color:var(--dim); font-size:13px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  @media (max-width:960px) {
+    header { gap:4%; padding:40px 0 }
+    .name { width:21% }
+    .note { width:28% }
+    th,td { padding:13px 7px }
+    .shot,.timeline,figcaption { padding-inline:16px }
+  }
+  @media (max-width:790px) {
+    header { display:block; padding:34px 0 }
+    .wrap { width:auto; margin:0 20px }
+    figure { margin-top:28px }
+    .links { gap:12px }
+    .links a:first-child { display:none }
+    h1 { max-width:16ch; font-size:clamp(34px,8vw,46px) }
+    header p { font-size:15px; margin-top:16px }
+    h2 { font-size:23px }
+    .bar { gap:12px; margin-bottom:4px }
+    .filter { gap:4px }
+    .filter button { font-size:13px; padding:9px 8px }
+    #samples table,#samples tbody { display:block }
+    #samples thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+    #samples tr { display:grid; grid-template-columns:1fr 1fr 1.5fr; gap:9px; border-top:1px solid var(--line); padding:18px 0 }
+    #samples th,#samples td { border:none; padding:0; width:auto }
+    #samples .name { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:4px 10px; justify-content:space-between }
+    .name a { font-size:14px }
+    .name .grade { margin-top:0 }
+    #samples .num::before { display:block; content:attr(data-label); color:var(--dim); font:12px/1.5 system-ui; margin-bottom:3px }
+    #samples .note { grid-column:1/-1 }
+    #samples .num { white-space:normal }
+    #samples .method { border-top:1px solid var(--line); padding-top:16px; margin:0 }
+    section + section { padding-top:38px }
+    #clock thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+    #clock table,#clock tbody { display:block }
+    #clock tr { display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:14px 0; border-bottom:1px solid var(--line) }
+    #clock td { border:0; padding:0; min-width:0 }
+    #clock td::before { display:block; content:attr(data-label); color:var(--dim); font:12px/1.5 system-ui; margin-bottom:3px }
+    #replay .bar { margin-bottom:12px }
+    pre { padding:15px; font-size:12px }
+  }
+  @media (max-width:430px) {
+    .wrap { margin:0 16px }
+    .brand { font-size:16px; gap:6px }
+    .links { gap:10px }
+    .links button { padding:8px 10px }
+    .actions { gap:16px }
+    .brand small { display:none }
+    .shot code { font-size:13px }
+    .track > * { line-height:27px }
+    .filter button { padding:8px 6px }
+    .name a { font-size:13px }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="brand" href="./">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7">
+        <rect x="2" y="5" width="7.5" height="5.5" rx="1"/><rect x="14.5" y="5" width="7.5" height="5.5" rx="1"/>
+        <rect x="2" y="14" width="7.5" height="5" rx="1"/><rect x="14.5" y="14" width="7.5" height="5" rx="1"/>
+        <path stroke="#ffab6b" d="M12 2v20"/>
+      </svg>CutBridge <small>v0.6.1</small>
+    </a>
+    <div class="links">
+      <a href="#clock"><span lang="en">Timecode</span><span lang="zh-CN">时间码</span></a>
+      <a href="otio-benchmark.json"><span lang="en">Raw JSON</span><span lang="zh-CN">原始 JSON</span></a>
+      <button type="button" id="language">中文</button>
+    </div>
+  </nav>
+  <main>
+    <header>
+      <div>
+        <h1><span lang="en">OTIO <span class="term">round-trip</span> benchmark</span><span lang="zh-CN">OTIO 往返基准</span></h1>
+        <p lang="en">Of 13 ASWF OpenTimelineIO v0.18.1 test files, <strong>9 matched on all three measures</strong>. Only 2 had no audit warnings. Use this baseline to spot risks before editing. These fixtures cannot establish an industry compatibility rate.</p>
+        <p lang="zh-CN">ASWF OpenTimelineIO v0.18.1 的 13 个官方测试样本中，<strong>9 个往返后三项结构一致</strong>，仅 2 个零警告。这份上游测试语料往返基线供开工前排查兼容性风险，不能据此推算行业兼容率。</p>
+        <div class="actions">
+          <a class="primary" href="#samples"><span lang="en">Compare 13 samples</span><span lang="zh-CN">查看 13 个样本</span></a>
+          <a href="#replay"><span lang="en">Reproduce locally</span><span lang="zh-CN">本地复跑</span></a>
+        </div>
+      </div>
+      <figure>
+        <div class="shot"><code>transition_test.otio</code><span>24 fps</span></div>
+        <div class="timeline">
+          <div class="track-label"><span lang="en">Source</span><span lang="zh-CN">原件</span><b>170 f</b></div>
+          <div class="track" aria-hidden="true"><i class="head"></i><span>A</span><span>B</span><span>C</span><i></i></div>
+          <div class="track-label"><span lang="en">After round trip</span><span lang="zh-CN">往返回读</span><b>160 f</b></div>
+          <div class="track" aria-hidden="true"><i class="absent"></i><span>A</span><span>B</span><span>C</span><i></i></div>
+        </div>
+        <figcaption lang="en"><strong>10 frames shorter.</strong> All three clips remain, but the opening transition disappears. Check the first cut before handoff.</figcaption>
+        <figcaption lang="zh-CN"><strong>少了 10 帧。</strong>三个片段都在，开场转场丢失，时间线少了开头的 10 帧余量。交接前先核对片头。</figcaption>
+      </figure>
+    </header>
+    <section id="samples">
+      <div class="bar">
+        <h2><span lang="en">Structure and audit</span><span lang="zh-CN">结构与审计结果</span></h2>
+        <div class="filter" role="group" id="filters"></div>
+      </div>
+      <div id="count" class="sr" aria-live="polite"></div>
+      <table aria-label="OTIO"><thead></thead><tbody></tbody></table>
+      <noscript><a href="otio-benchmark.json">Read the full results / 查看全部结果</a></noscript>
+      <p class="method" lang="en">Python OTIO reads the originals, performs a control round trip, then reads CutBridge’s export. We compare top-level tracks, recursive clips and total seconds rounded to seven decimals. Frames are shown at the source rate. Audit colors flag potential losses separately. No media files were checked and no editor was used to render these samples.</p>
+      <p class="method" lang="zh-CN">Python 官方库先读原件并自回读，再读取 CutBridge 导出的 OTIO。对比顶层轨道数、递归片段数和保留七位小数的总秒数。表中按原始帧率展示帧数。审计颜色独立提示风险。未检查媒体文件，也未在剪辑软件内渲染。</p>
+    </section>
+    <section id="clock">
+      <h2><span lang="en">Frame numbers and timecode</span><span lang="zh-CN">帧号与时间码</span></h2>
+      <p lang="en">These four extra starts keep the same numeric frame. Drop-frame (DF) skips timecode numbers. Without an explicit flag, CutBridge displays 29.97 and 59.94 as DF. Select non-drop (NDF) to recover the original colon label.</p>
+      <p lang="zh-CN">另测四组起点，数字帧位都保留了。丢帧制 DF 跳过的是时间码编号，画面帧仍在。没有明确标记时，CutBridge 默认按 DF 显示 29.97 和 59.94。按非丢帧制 NDF 显示可恢复原来的冒号标签。</p>
+      <table aria-label="DF / NDF"><thead></thead><tbody></tbody></table>
+    </section>
+    <section id="replay">
+      <div class="bar">
+        <h2><span lang="en">Reproduce locally</span><span lang="zh-CN">本地复跑</span></h2>
+        <button type="button" id="copy" aria-live="polite"><span lang="en">Copy command</span><span lang="zh-CN">复制复跑命令</span></button>
+      </div>
+      <p lang="en">Run in a POSIX shell with Node.js 20+, npm and Python 3 with venv. The command uses a fresh temporary directory, installs the pinned release and checks each sample hash, measurement and audit against this page. It downloads the ASWF source archive and reads only the 13 timeline files.</p>
+      <p lang="zh-CN">需要 POSIX 终端、Node.js 20+、npm 和带 venv 的 Python 3。命令会在新建的临时目录安装固定版本，下载 ASWF 源码归档，只读取 13 份时间线，逐项核对文件摘要、实测数据和审计结果。</p>
+      <pre id="command" tabindex="0">work=$(mktemp -d) &amp;&amp; cd "$work" &amp;&amp;
+npm install --ignore-scripts --no-audit --no-fund https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz &amp;&amp;
+python3 -m venv .venv &amp;&amp;
+.venv/bin/python -m pip install opentimelineio==0.18.1 &amp;&amp;
+.venv/bin/python node_modules/@xixihhhh/cutbridge/scripts/otio-benchmark.py --check</pre>
+      <p><a href="https://github.com/AcademySoftwareFoundation/OpenTimelineIO/tree/44236713c1db295a6ffc66189ae98dbdfd0cb9c4/tests/sample_data"><span lang="en">ASWF source files</span><span lang="zh-CN">ASWF 原始样本</span></a> · <a href="https://github.com/xixihhhh/cutbridge/blob/v0.6.1/scripts/otio-benchmark.py"><span lang="en">Replay script</span><span lang="zh-CN">复跑脚本</span></a> · <a href="otio-benchmark.json" download>JSON</a></p>
+    </section>
+  </main>
+  <footer><span id="versions"></span><a href="https://github.com/xixihhhh/cutbridge/releases/tag/v0.6.1">CutBridge v0.6.1</a></footer>
+</div>
+<script id="baseline" type="application/json">{"cutbridge":"0.6.1","reference":{"project":"AcademySoftwareFoundation/OpenTimelineIO","version":"0.18.1","commit":"44236713c1db295a6ffc66189ae98dbdfd0cb9c4","directory":"tests/sample_data"},"run":{"dateUTC":"2026-12-28","python":"3.9.6","node":"v26.13.0"},"method":{"control":"OTIO Python read, write and read back","roundTrip":"CutBridge serializeOtio(parseOtio(raw)) followed by OTIO Python read","compare":["top-level tracks","recursive clips","duration in seconds rounded to 7 decimals"],"mediaChecked":false,"scope":"Upstream test fixtures for preflight risk checks. No editor or rendering certification."},"summary":{"total":13,"matched":9,"changed":3,"rejected":1,"cleanMatches":2},"samples":[{"name":"big_int.otio","sha256":"065de8d684cd8598d6d21f8915008ccadf74b7ab978587703bf47597a8c556a7","source":"https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/44236713c1db295a6ffc66189ae98dbdfd0cb9c4/tests/sample_data/big_int.otio","input":{"tracks":1,"clips":1,"frames":24.0,"rate":24.0,"seconds":1.0},"control":{"tracks":1,"clips":1,"frames":24.0,"rate":24.0,"seconds":1.0},"status":"rejected","output":null,"audit":null,"rejection":{"code":"INVALID_JSON","numbers":["Inf","-Infinity"]}},{"name":"clip_example.otio","sha256":"b87fbdaf96561c4ba2b361c572b298a91aa2a73613e215402dd5ae400220b326","source":"https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/44236713c1db295a6ffc66189ae98dbdfd0cb9c4/tests/sample_data/clip_example.otio","input":{"tracks":1,"clips":1,"frames":19.0,"rate":24.0,"seconds":0.7916667},"control":{"tracks":1,"clips":1,"frames":19.0,"rate":24.0,"seconds":0.7916667},"output":{"tracks":1,"clips":1,"frames":19.0,"rate":24.0,"seconds":0.7916667},"differences":[],"status":"matched","audit":{"grade":"red","score":78,"summary":{"green":2,"yellow":0,"red":1,"downgradedMarkersCount":0},"issues":[{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-1: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-1"]}]}},{"name":"effects.otio","sha256":"2507d49a7c14b391116da515521bd087dee238fbb27b9a83faec0dc1ffeb151c","source":"https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/44236713c1db295a6ffc66189ae98dbdfd0cb9c4/tests/sample_data/effects.otio","input":{"tracks":19,"clips":37,"frames":1125.0,"rate":24.0,"seconds":46.875},"control":{"tracks":19,"clips":37,"frames":1125.0,"rate":24.0,"seconds":46.875},"output":{"tracks":19,"clips":37,"frames":1125.0,"rate":24.0,"seconds":46.875},"differences":[],"status":"matched","audit":{"grade":"red","score":78,"summary":{"green":5,"yellow":0,"red":17,"downgradedMarkersCount":0},"issues":[{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-17: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-17"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-18: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-18"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-19: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-19"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-20: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-20"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-25: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-25"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-26: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-26"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-27: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-27"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-28: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-28"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-29: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-29"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-30: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-30"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-31: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-31"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-32: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-32"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-33: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-33"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-34: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-34"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-35: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-35"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-36: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-36"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-37: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-37"]}]}},{"name":"generator_reference_test.otio","sha256":"85c0a9eca537134ee75809820e6555e9cbec0ef64be5d1806c23cedf382a8c59","source":"https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/44236713c1db295a6ffc66189ae98dbdfd0cb9c4/tests/sample_data/generator_reference_test.otio","input":{"tracks":1,"clips":1,"frames":50.0,"rate":24.0,"seconds":2.0833333},"control":{"tracks":1,"clips":1,"frames":50.0,"rate":24.0,"seconds":2.0833333},"output":{"tracks":1,"clips":0,"frames":0.0,"rate":1.0,"seconds":0.0},"differences":["clips","seconds"],"status":"changed","audit":{"grade":"red","score":78,"summary":{"green":0,"yellow":0,"red":1,"downgradedMarkersCount":0},"issues":[{"level":"red","category":"cuts","feature":"Unsupported OTIO item","message":"VIDEO 1: omitted Sequence.1.","count":1}]},"afterOfficialResave":{"output":{"tracks":1,"clips":1,"frames":50.0,"rate":24.0,"seconds":2.0833333},"audit":{"grade":"yellow","score":92,"summary":{"green":1,"yellow":1,"red":0,"downgradedMarkersCount":0},"issues":[{"level":"yellow","category":"media","feature":"No directly relinkable media","message":"otio-c-1: GeneratorReference.1 has no target URL.","count":1,"clipIds":["otio-c-1"]}]}}},{"name":"multiple_track.otio","sha256":"8cfcaa5f346a302a3e3c23ed03b35f85046c9d9a6a67e5c894652d814a0b5668","source":"https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/44236713c1db295a6ffc66189ae98dbdfd0cb9c4/tests/sample_data/multiple_track.otio","input":{"tracks":3,"clips":5,"frames":19.0,"rate":24.0,"seconds":0.7916667},"control":{"tracks":3,"clips":5,"frames":19.0,"rate":24.0,"seconds":0.7916667},"output":{"tracks":3,"clips":5,"frames":19.0,"rate":24.0,"seconds":0.7916667},"differences":[],"status":"matched","audit":{"grade":"yellow","score":92,"summary":{"green":1,"yellow":1,"red":0,"downgradedMarkersCount":0},"issues":[{"level":"yellow","category":"cuts","feature":"Container trim","message":"Track-003: container source_range is not applied to child edits.","count":1}]}},{"name":"multitrack.otio","sha256":"8982f905993ca4c7113423e63fdd7d2eff69d56ed4659a080e3281b7e7f038e0","source":"https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/44236713c1db295a6ffc66189ae98dbdfd0cb9c4/tests/sample_data/multitrack.otio","input":{"tracks":3,"clips":5,"frames":3282.0,"rate":24.0,"seconds":136.75},"control":{"tracks":3,"clips":5,"frames":3282.0,"rate":24.0,"seconds":136.75},"output":{"tracks":3,"clips":5,"frames":3282.0,"rate":24.0,"seconds":136.75},"differences":[],"status":"matched","audit":{"grade":"red","score":78,"summary":{"green":2,"yellow":0,"red":5,"downgradedMarkersCount":0},"issues":[{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-1: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-1"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-2: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-2"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-3: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-3"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-4: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-4"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-5: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-5"]}]}},{"name":"nested_example.otio","sha256":"2d11b95eb34522952b8b3d99ddac8935be6700649fd9726f6f2424bacd22ccd0","source":"https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/44236713c1db295a6ffc66189ae98dbdfd0cb9c4/tests/sample_data/nested_example.otio","input":{"tracks":1,"clips":7,"frames":636.0,"rate":24.0,"seconds":26.5},"control":{"tracks":1,"clips":7,"frames":636.0,"rate":24.0,"seconds":26.5},"output":{"tracks":4,"clips":7,"frames":634.0,"rate":24.0,"seconds":26.4166667},"differences":["tracks","seconds"],"status":"changed","audit":{"grade":"red","score":54,"summary":{"green":0,"yellow":8,"red":7,"downgradedMarkersCount":0},"issues":[{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-1: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-1"]},{"level":"yellow","category":"tracks","feature":"Nested OTIO Stack / Track flattened","message":"Nested Stack 1 at 9.916666666666666s expands to absolute tracks; parent grouping is lost.","count":1},{"level":"yellow","category":"cuts","feature":"Container trim","message":"Nested Stack 1: container source_range is not applied to child edits.","count":1},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-2: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-2"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-3: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-3"]},{"level":"yellow","category":"tracks","feature":"Nested OTIO Stack / Track flattened","message":"Nested Stack 2 (with effects) at 12.833333333333334s expands to absolute tracks; parent grouping is lost.","count":1},{"level":"yellow","category":"cuts","feature":"Container trim","message":"Nested Stack 2 (with effects): container source_range is not applied to child edits.","count":1},{"level":"yellow","category":"effects","feature":"Container effect omitted","message":"Nested Stack 2 (with effects): LinearTimeWarp is not a clip effect.","count":1},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-4: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-4"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-5: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-5"]},{"level":"yellow","category":"tracks","feature":"Nested OTIO Stack / Track flattened","message":"Nested Track at 16.458333333333332s expands to absolute tracks; parent grouping is lost.","count":1},{"level":"yellow","category":"cuts","feature":"Container trim","message":"Nested Track: container source_range is not applied to child edits.","count":1},{"level":"yellow","category":"effects","feature":"Container effect omitted","message":"Nested Track: FreezeFrame is not a clip effect.","count":1},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-6: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-6"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-7: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-7"]}]}},{"name":"preflattened.otio","sha256":"553240152332819a8b0a7bb3ab0469ac9f91e075ffb2a24e3e975f7473770424","source":"https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/44236713c1db295a6ffc66189ae98dbdfd0cb9c4/tests/sample_data/preflattened.otio","input":{"tracks":1,"clips":5,"frames":3282.0,"rate":24.0,"seconds":136.75},"control":{"tracks":1,"clips":5,"frames":3282.0,"rate":24.0,"seconds":136.75},"output":{"tracks":1,"clips":5,"frames":3282.0,"rate":24.0,"seconds":136.75},"differences":[],"status":"matched","audit":{"grade":"red","score":78,"summary":{"green":1,"yellow":0,"red":5,"downgradedMarkersCount":0},"issues":[{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-1: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-1"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-2: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-2"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-3: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-3"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-4: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-4"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-5: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-5"]}]}},{"name":"premiere_example.otio","sha256":"412c2dc0cd78397ea1c5ecf9e76c8f12c853c4c32203564644e2df82e561e35a","source":"https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/44236713c1db295a6ffc66189ae98dbdfd0cb9c4/tests/sample_data/premiere_example.otio","input":{"tracks":8,"clips":13,"frames":1271.0,"rate":30.0,"seconds":42.3666667},"control":{"tracks":8,"clips":13,"frames":1271.0,"rate":30.0,"seconds":42.3666667},"output":{"tracks":8,"clips":13,"frames":1271.0,"rate":30.0,"seconds":42.3666667},"differences":[],"status":"matched","audit":{"grade":"yellow","score":76,"summary":{"green":3,"yellow":5,"red":0,"downgradedMarkersCount":0},"issues":[{"level":"yellow","category":"tracks","feature":"Nested OTIO Stack / Track flattened","message":"sc01_sh010_anim at 21.2s expands to absolute tracks; parent grouping is lost.","count":1},{"level":"yellow","category":"cuts","feature":"Container trim","message":"sc01_sh010_anim: container source_range is not applied to child edits.","count":1},{"level":"yellow","category":"media","feature":"No directly relinkable media","message":"otio-c-5: GeneratorReference.1 has no target URL.","count":1,"clipIds":["otio-c-5"]},{"level":"yellow","category":"tracks","feature":"Nested OTIO Stack / Track flattened","message":"sc01_sh010_anim at 21.2s expands to absolute tracks; parent grouping is lost.","count":1},{"level":"yellow","category":"cuts","feature":"Container trim","message":"sc01_sh010_anim: container source_range is not applied to child edits.","count":1}]}},{"name":"screening_example.otio","sha256":"13a8f4151382791c1090dab3d35f4f33b25918132e7328d440cdd4bd971e3749","source":"https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/44236713c1db295a6ffc66189ae98dbdfd0cb9c4/tests/sample_data/screening_example.otio","input":{"tracks":1,"clips":9,"frames":1049.0,"rate":24.0,"seconds":43.7083333},"control":{"tracks":1,"clips":9,"frames":1049.0,"rate":24.0,"seconds":43.7083333},"output":{"tracks":1,"clips":9,"frames":1049.0,"rate":24.0,"seconds":43.7083333},"differences":[],"status":"matched","audit":{"grade":"red","score":70,"summary":{"green":1,"yellow":1,"red":9,"downgradedMarkersCount":0},"issues":[{"level":"yellow","category":"cuts","feature":"Container trim","message":"V: container source_range is not applied to child edits.","count":1},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-1: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-1"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-2: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-2"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-3: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-3"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-4: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-4"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-5: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-5"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-6: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-6"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-7: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-7"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-8: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-8"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-9: MissingReference.1 has no target URL.","count":1,"clipIds":["otio-c-9"]}]}},{"name":"simple_cut.otio","sha256":"a85440060aa8b421fb7430dcf4c6d9a89a78b256198767afcfff1496ededf7eb","source":"https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/44236713c1db295a6ffc66189ae98dbdfd0cb9c4/tests/sample_data/simple_cut.otio","input":{"tracks":1,"clips":4,"frames":19.0,"rate":24.0,"seconds":0.7916667},"control":{"tracks":1,"clips":4,"frames":19.0,"rate":24.0,"seconds":0.7916667},"output":{"tracks":1,"clips":4,"frames":19.0,"rate":24.0,"seconds":0.7916667},"differences":[],"status":"matched","audit":{"grade":"green","score":100,"summary":{"green":1,"yellow":0,"red":0,"downgradedMarkersCount":0},"issues":[]}},{"name":"transition.otio","sha256":"976f608b6feb511ce6a1155d3d3c4703d51ea4c81a240a513d2cfc2939c3d246","source":"https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/44236713c1db295a6ffc66189ae98dbdfd0cb9c4/tests/sample_data/transition.otio","input":{"tracks":1,"clips":4,"frames":19.0,"rate":24.0,"seconds":0.7916667},"control":{"tracks":1,"clips":4,"frames":19.0,"rate":24.0,"seconds":0.7916667},"output":{"tracks":1,"clips":4,"frames":19.0,"rate":24.0,"seconds":0.7916667},"differences":[],"status":"matched","audit":{"grade":"green","score":100,"summary":{"green":2,"yellow":0,"red":0,"downgradedMarkersCount":0},"issues":[]}},{"name":"transition_test.otio","sha256":"fe2a88668728386c1083cb964196e8966a5cc2062cfc022c7548fb43f21691da","source":"https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/44236713c1db295a6ffc66189ae98dbdfd0cb9c4/tests/sample_data/transition_test.otio","input":{"tracks":1,"clips":3,"frames":170.0,"rate":24.0,"seconds":7.0833333},"control":{"tracks":1,"clips":3,"frames":170.0,"rate":24.0,"seconds":7.0833333},"output":{"tracks":1,"clips":3,"frames":160.0,"rate":24.0,"seconds":6.6666667},"differences":["seconds"],"status":"changed","audit":{"grade":"red","score":70,"summary":{"green":1,"yellow":3,"red":3,"downgradedMarkersCount":0},"issues":[{"level":"yellow","category":"transitions","feature":"Unanchored transition","message":"Sequence1 SMPTE_Dissolve has no preceding clip. Its placement may change.","count":1},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-1: missing reference has no target URL.","count":1,"clipIds":["otio-c-1"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-2: missing reference has no target URL.","count":1,"clipIds":["otio-c-2"]},{"level":"red","category":"media","feature":"No directly relinkable media","message":"otio-c-3: missing reference has no target URL.","count":1,"clipIds":["otio-c-3"]},{"level":"yellow","category":"transitions","feature":"End transition","message":"Sequence1 ends with SMPTE_Dissolve. Verify the final handle.","count":1},{"category":"transitions","feature":"Transition missing or changed","message":"\"A\" (otio-c-1) transitionIn \"SMPTE_Dissolve\" (0.8333333333333334s, offsets 0.4166666666666667/0.4166666666666667s).","level":"yellow","count":1,"clipIds":["otio-c-1"],"timecode":"00:00:00:00"}]}}],"timecodes":[{"rate":"30000/1001","mode":"DF","inputLabel":"01:00:00;00","inputFrame":107892.0,"outputFrame":107892.0,"cutbridgeLabel":"01:00:00;00","originalModeLabel":"01:00:00;00"},{"rate":"30000/1001","mode":"NDF","inputLabel":"01:00:00:00","inputFrame":108000.0,"outputFrame":108000.0,"cutbridgeLabel":"01:00:03;18","originalModeLabel":"01:00:00:00"},{"rate":"60000/1001","mode":"DF","inputLabel":"01:00:00;00","inputFrame":215784.0,"outputFrame":215784.0,"cutbridgeLabel":"01:00:00;00","originalModeLabel":"01:00:00;00"},{"rate":"60000/1001","mode":"NDF","inputLabel":"01:00:00:00","inputFrame":216000.0,"outputFrame":216000.0,"cutbridgeLabel":"01:00:03;36","originalModeLabel":"01:00:00:00"}]}</script>
+<script>
+  const $ = selector => document.querySelector(selector);
+  const baseline = JSON.parse($("#baseline").textContent);
+  const { samples, timecodes, summary, run } = baseline;
+  const url = new URL(location.href);
+  let zh = (url.searchParams.get("lang") || navigator.language).startsWith("zh");
+  const tr = (en, cn) => zh ? cn : en;
+  let current = "all";
+  const labels = {
+    matched: ["Matched", "三项一致"], changed: ["Changed", "有差异"], rejected: ["Rejected", "拒读"],
+    cleanMatches: ["No warnings", "零警告"], green: ["Green", "全绿"], yellow: ["yellow", "黄"], red: ["red", "红"]
+  };
+  const notes = {
+    transition_test: ["Opening transition omitted. Check the first 10 frames.", "开场转场丢失，先核对片头的 10 帧余量。"],
+    nested_example: ["Nested edits expand into four tracks. Review each container trim.", "嵌套结构展开为 4 轨，逐个检查容器的裁切范围。"],
+    generator_reference_test: ["Legacy Sequence.1 omitted. Resaving first with Python OTIO retains 50 frames with a media warning.", "旧版 Sequence.1 被跳过。先用官方库重存可保留 50 帧，仍有媒体警告。"],
+    big_int: ["OTIO accepts Inf and -Infinity. Strict JSON rejects this file.", "官方库能读，严格 JSON 解析拒绝非标准数值 Inf 和 -Infinity。"],
+    multiple_track: ["A container trim was ignored.", "容器的裁切范围未应用到子片段。"],
+    premiere_example: ["Check expanded tracks, trims and media references.", "核对展开的轨道、裁切和媒体引用。"],
+    screening_example: ["Missing media URLs and a container trim need review.", "缺少媒体地址，另有容器裁切需复核。"]
+  };
+  function cell(row, tag, text, className, label) {
+    const entry = document.createElement(tag);
+    entry.className = className || "";
+    entry.textContent = text;
+    if (label) entry.dataset.label = label;
+    if (tag === "th") entry.scope = row.parentElement.tagName === "THEAD" ? "col" : "row";
+    row.append(entry);
+    return entry;
+  }
+  function table(id, headings) {
+    const head = $(id + " thead"), body = $(id + " tbody");
+    head.replaceChildren();
+    body.replaceChildren();
+    const row = head.insertRow();
+    for (const h of headings) cell(row, "th", h);
+    return body;
+  }
+  function renderSamples() {
+    const headings = zh ? ["样本与结果", "轨道", "片段", "帧数", "复核重点"] :
+      ["Sample and result", "Tracks", "Clips", "Frames", "What to review"];
+    const body = table("#samples", headings);
+    const rank = {changed:0, rejected:1, matched:2};
+    const selected = samples.filter(s => current === "all" || s.status === current ||
+      (current === "cleanMatches" && s.status === "matched" && !s.audit.issues.length));
+    selected.sort((a,b) => rank[a.status] - rank[b.status]);
+    for (const s of selected) {
+      const row = body.insertRow();
+      const title = cell(row, "th", "", "name");
+      const name = s.name.replace(/\.otio$/, "");
+      const link = cell(title, "a", s.name);
+      link.href = s.source;
+      const badge = cell(title, "span", tr(...labels[s.status]), "grade " + s.status);
+      if (s.audit) {
+        const {grade, summary} = s.audit;
+        if (grade === "green") cell(badge, "span", " · " + tr(...labels.green), "green");
+        for (const level of ["red", "yellow"]) {
+          if (summary[level]) cell(badge, "span", " · " + summary[level] + " " + tr(...labels[level]), level);
+        }
+      }
+      for (const [i,key] of ["tracks","clips","frames"].entries()) {
+        const before = s.input[key], after = s.output?.[key];
+        const delta = before !== after;
+        const value = delta ? before + " → " + (after ?? "—") : before;
+        const col = cell(row, "td", value, "num" + (delta ? " diff" : ""), headings[i+1]);
+        if (key === "frames") cell(col, "span", s.input.rate + " fps", "grade");
+      }
+      const text = notes[name] || (s.audit?.issues.length ?
+        ["Media references have no target URLs.", "媒体引用缺少目标地址。"] :
+        ["Three measures match with no audit warnings.", "三项一致，审计零警告。"]);
+      cell(row, "td", tr(...text), "note");
+    }
+    $("#count").textContent = zh ? "显示 " + selected.length + " 个样本" : selected.length + " samples shown";
+  }
+  function render() {
+    document.documentElement.lang = zh ? "zh-CN" : "en";
+    document.title = tr("OTIO round-trip benchmark", "OTIO 往返基准") + " · CutBridge " + baseline.cutbridge;
+    $("#language").textContent = tr("中文", "English");
+    $("#copy").textContent = tr("Copy command", "复制复跑命令");
+    $("#versions").textContent = run.dateUTC + " UTC · Python " + run.python + " · Node " + run.node;
+    const filters = $("#filters");
+    filters.replaceChildren();
+    filters.setAttribute("aria-label", tr("Filter samples", "筛选样本"));
+    for (const key of ["all","matched","changed","rejected","cleanMatches"]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.filter = key;
+      button.textContent = key === "all" ? tr("All ", "全部 ") + summary.total : tr(...labels[key]) + " " + summary[key];
+      button.setAttribute("aria-pressed", String(current === key));
+      button.onclick = () => {
+        current = key;
+        for (const item of filters.children) item.setAttribute("aria-pressed", String(item === button));
+        renderSamples();
+      };
+      filters.append(button);
+    }
+    renderSamples();
+    const headers = zh ? ["帧率与模式","输入显示","往返帧号","默认读回显示"] :
+      ["Rate and mode","Input label","Frame in → out","Default read-back"];
+    const body = table("#clock", headers);
+    for (const item of timecodes) {
+      const row = body.insertRow();
+      const rate = item.rate === "30000/1001" ? "29.97" : "59.94";
+      const values = [rate + " " + item.mode, item.inputLabel, item.inputFrame + " → " + item.outputFrame, item.cutbridgeLabel];
+      values.forEach((v,i) => cell(row, "td", v, i === 3 && item.inputLabel !== v ? "diff" : "", headers[i]));
+    }
+  }
+  $("#language").onclick = () => {
+    zh = !zh;
+    render();
+    if (location.protocol !== "file:") {
+      const page = new URL(location.href);
+      page.searchParams.set("lang", zh ? "zh" : "en");
+      history.replaceState(null, "", page);
+    }
+  };
+  $("#copy").onclick = async () => {
+    const text = $("#command").textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      $("#copy").textContent = tr("Copied", "已复制");
+    } catch {
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents($("#command"));
+      selection.removeAllRanges();
+      selection.addRange(range);
+      $("#copy").textContent = tr("Selected, copy manually", "已选中，请手动复制");
+    }
+  };
+  render();
+</script>
+</body>
+</html>

@@ -2,7 +2,7 @@
  * CutBridge CLI (`cutbridge`).
  *
  * Commands:
- *   cutbridge inspect <input> [--to <fmt>] [--check-media] [--json]
+ *   cutbridge inspect <input> [--to <fmt>] [--check-media] [--fail-on-red] [--json]
  *   cutbridge convert <input> --to <fmt> -o <output> [--relink <dir>] [--tc-offset <tc>] [--no-markers] [--json]
  *   cutbridge conform <input> --fps <rate> [-o <out>] [--to <fmt>] [--drop-frame|--ndf] [--strict] [--json]
  *   cutbridge ripple <input> --at <sec> --delta <+sec|-sec> [-o <out>] [--to <fmt>] [--spanning split|extend] [--json]
@@ -22,6 +22,7 @@ import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { diagnoseMedia, inspectMediaFile } from "./core/media-diagnostics.js";
 import { basename, dirname, extname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { importMarkersCsv, serializeMarkersCsv } from "./adapters/markers-csv.js";
 import {
   type SubtitleFormat,
@@ -68,13 +69,15 @@ import {
 import { startMcpStdioServer } from "./mcp/server.js";
 import { startUiServer } from "./ui/server.js";
 
-const VERSION = "0.6.0";
+const VERSION = "0.6.1";
 
 const HELP_TEXT = `
 cutbridge v${VERSION} — Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines
 
 Usage:
-  cutbridge inspect <input> [options]                    Inspect tracks, clips, Reel Names & Fidelity Doctor
+  cutbridge inspect <input> [--to <fmt>] [--json]        Structural check only by default
+    [--check-media] [--fail-on-red]                     Check local media paths and exit 1 on red (--strict alias)
+  Use --example hotclip|capcut|fcpxml instead of <input> with inspect, convert or lint.
   cutbridge convert <input> --to <fmt> -o <out>          Convert timelines [--relink <dir> --relink-map <json>]
     [--loss loss.json] [--dialogues dialogues.v1.json]    Save structural losses or the complete dialogue table
   cutbridge conform <input> --fps <rate> -o <out>        Measure drift, refuse excessive shift with --strict
@@ -105,6 +108,9 @@ Supported Formats (--from / --to):
   srt / vtt / ass     SubRip, WebVTT & Advanced SubStation Alpha subtitle tracks
 
 Examples:
+  cutbridge inspect --example hotclip --to manifest --json
+  cutbridge inspect ./edit.otio --to fcpxml --check-media --fail-on-red
+  cutbridge convert --example capcut --to fcpxml -o ./sample.fcpxml
   cutbridge convert ./my-capcut-draft --to fcpxml -o ./resolve.fcpxml
   cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --json
   cutbridge ripple ./resolve.fcpxml --at 5.0 --delta -2.5 -o ./trimmed.fcpxml
@@ -134,6 +140,7 @@ function parseArgv(argv: string[]): ParsedArgs {
     "no-chapters",
     "no-color",
     "check-media",
+    "fail-on-red",
     "strict",
     "plan",
     "from-clips",
@@ -312,30 +319,46 @@ export async function runCli(argv: string[]): Promise<number> {
   }
 
   try {
+    if (flags.example !== undefined) {
+      const examples = new Map([
+        ["hotclip", "hotclip.shot-manifest.json"],
+        ["capcut", "sample-capcut-draft"],
+        ["fcpxml", "sample-edited.fcpxml"],
+      ]);
+      const sample = typeof flags.example === "string" && examples.get(flags.example);
+      if (!sample || !["inspect", "lint", "convert"].includes(cmd))
+        throw new Error("Use --example hotclip, capcut or fcpxml with inspect, lint or convert.");
+      if (positional.length !== 1) throw new Error("Choose a file or --example, not both.");
+      positional.push(fileURLToPath(new URL("../examples/" + sample, import.meta.url)));
+    }
     switch (cmd) {
       case "inspect": {
         const input = positional[1];
-        if (!input) throw new Error("Usage: cutbridge inspect <input> [--to <fmt>] [--json]");
+        if (!input) throw new Error("Usage: cutbridge inspect <input> [--to <fmt>] [--check-media] [--fail-on-red] [--json]");
+        for (const flag of ["check-media", "fail-on-red", "strict"]) {
+          if (typeof flags[flag] === "string") throw new Error(`Use --${flag} without a value.`);
+        }
         const media = !flags.from && inspectMediaFile(input);
         if (media) {
           const data = media.mediaDiagnostics;
-          process.stdout.write((flags.json ? JSON.stringify(media, null, 2) :
-            [media.name, JSON.stringify(data.assets[0]), ...data.warnings.map(w => w.message)].join("\n")) + "\n");
+          process.stdout.write((flags.json ? JSON.stringify({ ...media, mediaChecked: true }, null, 2) :
+            [media.name, "mediaChecked: true", JSON.stringify(data.assets[0]), ...data.warnings.map(w => w.message)].join("\n")) + "\n");
           return 0;
         }
         const { ir, resolvedFilePath } = readTimelineFile(input, {
           format: typeof flags.from === "string" ? (flags.from as FormatAlias) : undefined,
         });
-        const mediaDiagnostics = diagnoseMedia(ir, {
-          root: dirname(resolvedFilePath), external: Boolean(flags["check-media"]),
-        });
+        const mediaChecked = Boolean(flags["check-media"]);
+        const mediaCheckNote = mediaChecked ? "local file references only" :
+          "structural check only; pass --check-media to verify media files";
+        const mediaRoot = dirname(resolvedFilePath);
+        const checks = { checkMediaExists: mediaChecked, mediaRoot };
+        const mediaDiagnostics = diagnoseMedia(ir, mediaChecked ? { root: mediaRoot, external: true } : {});
         const targetFmt = normalizeFormat(typeof flags.to === "string" ? flags.to : "fcpxml");
-        const report = auditConversionFidelity(ir, targetFmt, {
-          checkMediaExists: Boolean(flags["check-media"]),
-        });
-        const lintReport = lintTimeline(ir, {
-          checkMediaExists: Boolean(flags["check-media"]),
-        });
+        const report = auditConversionFidelity(ir, targetFmt, checks);
+        const lintReport = lintTimeline(ir, checks);
+        const offline = mediaChecked && lintReport.issues.some(issue => issue.ruleId === "offline-media");
+        const exitCode = (flags["fail-on-red"] || flags.strict) && (report.grade === "red" || offline) ? 1 : 0;
         const duration = computeTimelineDuration(ir);
 
         if (flags.json) {
@@ -361,6 +384,8 @@ export async function runCli(argv: string[]): Promise<number> {
                   clips: t.clips.length,
                 })),
                 markers: ir.markers.length,
+                mediaChecked,
+                mediaCheckNote,
                 mediaDiagnostics,
                 fidelityReport: report,
                 lintReport,
@@ -369,12 +394,13 @@ export async function runCli(argv: string[]): Promise<number> {
               2
             )}\n`
           );
-          return 0;
+          return exitCode;
         }
 
         const lines = [
           `Timeline: ${ir.name} (${ir.sourceFormat})`,
           `Source:   ${resolvedFilePath}`,
+          `mediaChecked: ${mediaChecked} — ${mediaCheckNote}`,
           `Specs:    ${ir.width}x${ir.height} · ${Math.round(frameRateToNumber(ir.fps) * 1000) / 1000} fps (${ir.fps.num}/${ir.fps.den}) · Duration ${formatTimecode(duration, ir.fps)} (${toSeconds(duration).toFixed(2)}s)`,
           `Tracks:   ${ir.tracks.map((t) => `${t.name}[${t.kind}:${t.clips.length}]`).join(", ")}`,
           `Assets:   ${ir.assets.length} · Markers: ${ir.markers.length} · Subtitles: ${getSubtitleClips(ir).length} · Lint: ${lintReport.errorCount} err / ${lintReport.warningCount} warn`,
@@ -383,7 +409,7 @@ export async function runCli(argv: string[]): Promise<number> {
           formatFidelityTerminal(report, useColor),
         ];
         process.stdout.write(`${lines.join("\n")}\n`);
-        return 0;
+        return exitCode;
       }
 
       case "convert": {
@@ -617,11 +643,12 @@ export async function runCli(argv: string[]): Promise<number> {
             "Usage: cutbridge lint <input> [--check-media] [--max-cps 25] [--min-sub-dur 0.6] [--strict] [--json]"
           );
         }
-        const { ir } = readTimelineFile(input, {
+        const { ir, resolvedFilePath } = readTimelineFile(input, {
           format: typeof flags.from === "string" ? (flags.from as FormatAlias) : undefined,
         });
         const report = lintTimeline(ir, {
           checkMediaExists: Boolean(flags["check-media"]),
+          mediaRoot: dirname(resolvedFilePath),
           maxSubtitleCps: typeof flags["max-cps"] === "string" ? Number(flags["max-cps"]) : undefined,
           minSubtitleDurationSec:
             typeof flags["min-sub-dur"] === "string" ? Number(flags["min-sub-dur"]) : undefined,

@@ -15,13 +15,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: xixihhhh/cutbridge@v0.6.0
+      - uses: xixihhhh/cutbridge@v0.6.1
         with:
           mode: lint
           input: fixtures/edit.fcpxml
 ```
 
 Use `mode: lint` for strict structural linting or `mode: diff` with `base: fixtures/baseline.fcpxml` for a trusted reference. Materialize that reference from a protected revision first. Changes to clips, markers, key asset bindings, fps, duration or resolution block the comparison. Supply `Info.fcpxml` inside a bundle or the readable draft JSON. The checker does not scan folders, open linked media, relink, export, run media tools or assess rendered pixels.
+
+## Block missing local media in trusted CI
+
+Run the pinned CLI separately on a trusted runner with the source files mounted. Keep this step away from untrusted pull requests. The timeline can refer to files outside the project, and CLI output can contain private paths. These flags are CLI options only.
+
+```sh
+cutbridge inspect fixtures/edit.fcpxml --to otio --check-media --fail-on-red --json
+cutbridge lint fixtures/edit.fcpxml --check-media --strict
+```
+
+`inspect` reports `mediaChecked: false` by default. A score of 100 then covers structure alone. With `--fail-on-red` (alias `--strict`), a red fidelity report or a missing local reference found by `--check-media` exits 1 after printing the report. Without the gate a completed inspection exits 0 even on red. `lint --strict` also fails on warnings. HTTP(S) references are never downloaded. File presence alone cannot confirm playback or matching pictures.
 
 The `status` output is `pass`, `fail`, `unverified` or `error`. Only pass exits zero. Inputs must be regular files within the checkout, up to 16 MiB, without symlinks, hard links or traversal. The parser has a 30-second limit and receives a blank environment and read-only access under Node's permission model. No PR scripts or installation hooks execute. The stable summary template includes the verdict and allowlisted nonnegative counts only. No paths, names, customer dialogue, raw errors or artifacts are published. Use synthetic inputs for public PRs. A hosted runner still receives any files you check out.
 

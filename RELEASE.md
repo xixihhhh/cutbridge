@@ -1,13 +1,15 @@
-# CutBridge v0.6.0
+# CutBridge v0.6.1
 
-Open the [offline sync report example](https://xixihhhh.github.io/cutbridge/sync-report.html). Run `cutbridge verify-sync plan.json --html report.html --markers-out fixes.edl` to produce it locally. The marker extension selects Resolve EDL, a Final Cut .fcpxml review timeline or CapCut-compatible .json time marks. Original cuts are untouched.
+Run a [bundled example](https://github.com/xixihhhh/cutbridge/tree/v0.6.1/examples) with Node.js 20+ from any directory.
 
-Use `cutbridge inspect PATH --json` or `inspect_timeline` in MCP to check source frame cadence, color tags and sample rates. CMX audio lanes stay separate. Strict CMX readers may flatten secondary picture layers. Check marker placement in a project copy.
+```sh
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge inspect --example hotclip --to manifest --json
+```
 
-- Run `cutbridge doctor PROJECTS --plan --to otio` before batch conversion. Collisions get separate filenames. Strict mode stops before writing. Ambiguous media needs an explicit mapping.
-- Pass a Final Cut `.fcpxmld` folder as a single timeline. Export chapters with `cutbridge chapters FILE --format youtube` or `--format bilibili`.
-- Use [the local sync fixtures](https://github.com/xixihhhh/cutbridge/tree/v0.6.0/examples/verify-sync) to test microphone substitutions, late audio and insufficient evidence. File checks require FFmpeg and ffprobe. A 10 ms synthetic example is not a guarantee for arbitrary mixes.
-- Exchange [complete dialogue and per-shot subtitle ranges](https://github.com/xixihhhh/cutbridge/tree/v0.6.0/spec/shot-manifest) with RevCut. Structural checks do not certify an editor's native render.
-- The [read-only Action](https://github.com/xixihhhh/cutbridge/tree/v0.6.0/action) emits counts. [Connect the local MCP server](https://github.com/xixihhhh/cutbridge/blob/v0.6.0/MCP.md) for twelve tools.
+The example scores 100 on structure and reports `mediaChecked: false`. Its source footage is absent. Add `--check-media --fail-on-red` to see the missing file and exit 1. For trusted projects use `cutbridge inspect FILE --to otio --check-media --fail-on-red --json`. Relative paths resolve beside the timeline. Use `lint --check-media --strict` to block warnings too. The [read-only Action](https://github.com/xixihhhh/cutbridge/tree/v0.6.1/action) remains a structural check for untrusted inputs.
 
-Download the archive and its SHA-256 file below. The CLI runs on Node.js 20 or later.
+[Open the OTIO benchmark](https://xixihhhh.github.io/cutbridge/otio-benchmark.html) · [中文实测页](https://xixihhhh.github.io/cutbridge/otio-benchmark.html?lang=zh) · [Download the JSON](https://xixihhhh.github.io/cutbridge/otio-benchmark.json)
+
+Of 13 ASWF v0.18.1 fixtures, 9 matched on track count, recursive clip count and duration. Only 2 were free of audit warnings. Three changed and one contained invalid JSON. These results help identify risks before editing. They do not establish an industry compatibility rate or certify a render.
+
+**Library consumers** should use `@xixihhhh/cutbridge` for ESM imports after installing the attached GitHub archive. The executable is still `cutbridge`. The package includes 12 [MCP tools](https://github.com/xixihhhh/cutbridge/blob/v0.6.1/MCP.md), type declarations, examples and the benchmark replay script, with zero runtime npm dependencies. Verify the archive against the attached SHA-256 file before installation.

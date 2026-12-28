@@ -4,7 +4,7 @@
 **Open AI Video Suite 开源 AI 视频套件**：[总览 Hub](https://xixihhhh.github.io/) · **CutBridge（时间轴互转、交付体检与 Diff）** · [HotClip（AI 直播/播客切片）](https://github.com/xixihhhh/hotclip) · [ClipForge（AI 带货短视频工厂）](https://github.com/xixihhhh/clipforge) · [Dramake（AI 短剧导演 Skill）](https://github.com/xixihhhh/ai-short-drama-skill)
 
 <a href="https://xixihhhh.github.io/cutbridge/">
-  <img src="docs/assets/social-preview.png" alt="CutBridge v0.6.0 — 视频时间轴界的 Pandoc + git diff + 帧率统一/波纹剪辑 + 交付体检器" width="100%" />
+  <img src="docs/assets/social-preview.png" alt="CutBridge v0.6.1 — 视频时间轴界的 Pandoc + git diff + 帧率统一/波纹剪辑 + 交付体检器" width="100%" />
 </a>
 
 # CutBridge
@@ -13,7 +13,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-[官网首页](https://xixihhhh.github.io/cutbridge/) · [在线交互式 Diff 演示](https://xixihhhh.github.io/cutbridge/demo-diff.html) · [Agent Skill](skills/cutbridge/SKILL.md) · [安全说明](SECURITY.md) · [讨论区](https://github.com/xixihhhh/cutbridge/discussions)
+[官网首页](https://xixihhhh.github.io/cutbridge/) · [OTIO 13 样本往返基准](https://xixihhhh.github.io/cutbridge/otio-benchmark.html?lang=zh) · [在线交互式 Diff 演示](https://xixihhhh.github.io/cutbridge/demo-diff.html) · [Agent Skill](skills/cutbridge/SKILL.md) · [安全说明](SECURITY.md) · [讨论区](https://github.com/xixihhhh/cutbridge/discussions)
 
 <p>
   <a href="https://github.com/xixihhhh/cutbridge/actions/workflows/ci.yml"><img src="https://github.com/xixihhhh/cutbridge/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
@@ -28,7 +28,20 @@
 
 ---
 
-## 用 v0.6.0 核对交付
+## 用 v0.6.1 核对交付
+
+**CI 阻断红项。** 默认 `inspect` 输出 `mediaChecked: false`，100 分只表示所查结构一致。对可信工程运行下面的命令。加上 `--fail-on-red` 或别名 `--strict` 后，保真报告为红或媒体检查发现缺片，打印报告后退出 1。省略阻断开关时，检查完成仍返回 0。需要连警告一起拦截时，使用 `lint --strict`。
+
+```sh
+cutbridge inspect timeline.fcpxml --to otio --check-media --fail-on-red --json
+cutbridge lint timeline.fcpxml --check-media --strict
+```
+
+`--check-media` 按时间线所在目录解析相对路径，检查本地文件是否存在，可读取工程外的路径。不会下载 HTTP(S) 地址，文件存在也不能保证能播放或画面一致。[只读 Action](action/README.md) 只检查结构。请在挂载素材的可信环境单独运行 CLI，避免在公开日志中暴露路径。
+
+[OTIO 往返基准](https://xixihhhh.github.io/cutbridge/otio-benchmark.html?lang=zh)列出全部 13 个 ASWF OpenTimelineIO v0.18.1 样本。9 个的顶层轨数、递归片段数和总时长一致，其中 2 个零警告。另有 3 个差异、1 个拒读。这是上游测试语料的基线，供开工前排查风险，不能据此推算行业兼容率。
+
+### 更多交付检查
 
 ```sh
 cutbridge doctor projects --plan --to otio --relink media --json
@@ -36,12 +49,11 @@ cutbridge batch projects --to otio --strict --out-dir reviewed
 cutbridge convert timeline.fcpxmld -o handoff.shot-manifest.json --dialogues dialogues.v1.json --loss loss.json
 cutbridge chapters timeline.fcpxmld --format youtube --strict
 cutbridge verify-sync sync.json --html report.html --markers-out fixes.edl --json
-cutbridge inspect timeline.fcpxml --json
 ```
 
 打开[示例报告](https://xixihhhh.github.io/cutbridge/sync-report.html)，或按[离线样例](examples/verify-sync/README.md)生成。可筛选错麦、延迟和待复核剪点，展开后查看节目与素材的采样位置。把 `fixes.edl` 作为时间线标记导入 Resolve。也可换成 `fixes.fcpxml`，在 Final Cut 中查看带标记的空白时间线，或写出 `fixes.json`，供剪映草稿工具读取微秒级 `materials.time_marks`。请先在工程副本中确认时间码起点，工具不会改动原草稿。
 
-`inspect` 与 MCP `inspect_timeline` 的 `mediaDiagnostics` 提示可变帧率、混帧率、色彩标签与音频采样率不一致。默认结合时间线声明和工程目录内的本地文件，每个文件最多取前 512 个包，最多探测 256 个文件。只对可信工程加 `--check-media` 检测外部路径。未检测到变帧不代表整片恒定。CMX 导出保留独立音轨及音视频组合通道。额外画面层和扩展声道通过轨道注释保留，严格 CMX 读取器可能会合并图层。
+`inspect` 与 MCP `inspect_timeline` 的 `mediaDiagnostics` 提示可变帧率、混帧率、色彩标签与音频采样率不一致。CLI 读取时间线时默认只使用元数据，加 `--check-media` 后才探测文件。直接传入媒体文件时会调用 ffprobe，成功后返回 `mediaChecked: true`。MCP 读取本地时间线时默认可探测工程内文件。每个文件最多取前 512 个包，最多探测 256 个文件。未检测到变帧不代表整片恒定。CMX 导出保留独立音轨及音视频组合通道。额外画面层和扩展声道通过轨道注释保留，严格 CMX 读取器可能会合并图层。
 
 - 批转先检查所有目标，默认另建目录、同名加后缀、每件落盘回读。加 `--strict` 后，有重名就整批停写。单文件转换也保护已有目标。
 - `--relink media --json` 遇到同名候选会停写，列出相对路径、大小、SHA-256 和 ffprobe 能读到的时长、分辨率。将 `{"/old/input.mp4":"B/input.mp4"}` 存为 `choices.json`，追加 `--relink-map choices.json`。也可用候选对象代替路径，重连时再次核对摘要。
@@ -87,39 +99,52 @@ brew install xixihhhh/tap/cutbridge
 cutbridge --version
 ```
 
-### 或直接运行 `v0.6.0` Release 压缩包（零克隆）
+### 空目录试跑 v0.6.1，无需克隆
 
-```bash
-# 1. 自动扫描本机 macOS / Windows 剪映与 CapCut 草稿目录
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge scan
+安装 Node.js 20 或以上版本后，在任意空目录运行。样例随 GitHub Release 包提供，无需准备原片。第一条只查结构，第二条生成 `resolve.fcpxml`。
 
-# 2. 剪映 / CapCut 草稿转 DaVinci Resolve FCPXML v1.10（自动合成 Reel Name）
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge convert ./examples/sample-capcut-draft --to fcpxml -o ./resolve.fcpxml
+包名改为 `@xixihhhh/cutbridge`。通过 GitHub 压缩包安装后，ESM 代码请从这个名称导入。命令名仍为 `cutbridge`。
 
-# 3. 精确帧率统一（支持 24/25/29.97/30/50/60 及 1001/24000s 有理数，报告实测漂移）
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --json
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge conform ./resolve-24p.fcpxml --fps 29.97 -o ./premiere-2997.xml --json
+```sh
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge inspect --example hotclip --to manifest --json
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge convert --example capcut --to fcpxml -o ./resolve.fcpxml
+```
 
-# 4. 全轨波纹剪辑（+sec 插入空隙 / -sec 波纹删除区间，音视频字幕标记全同步）
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge ripple ./resolve.fcpxml --at 5.0 --delta +2.5 -o ./inserted.fcpxml
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge ripple ./resolve.fcpxml --at 4.5 --delta -3.0 -o ./trimmed.fcpxml --json
+在 `inspect`、`convert` 和 `lint` 中，用 `--example hotclip`、`--example capcut` 或 `--example fcpxml` 代替输入路径。HotClip 样例引用的原片没有打包。下面是有意触发的反例，预期报告缺片并退出 1。
 
-# 5. 交付前确定性体检（查闪黑帧、重叠、越界、断链、超速字幕）
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge lint ./resolve.fcpxml --check-media --strict
+```sh
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge inspect --example hotclip --to manifest --check-media --fail-on-red --json
+```
 
-# 6. 16:9 转 9:16 竖屏重构图、首尾拼接 & 整目录批量转换
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps --only video,subtitle -o ./vertical.fcpxml
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge concat ./part1.fcpxml ./part2.fcpxml --gap 0.5 -o ./merged.fcpxml
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge batch ./my-drafts --to fcpxml --out-dir ./resolve-exports --lint
+### 继续处理自己的工程
 
-# 7. 提取 / 注入 SRT·VTT·ASS 字幕 & 达芬奇标记 CSV 互导
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge subtitles ./examples/sample-capcut-draft --format ass -o ./captions.ass
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge inject-subs ./resolve.fcpxml ./captions.ass -o ./subtitled.fcpxml
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge markers export ./resolve.fcpxml -o ./markers.csv
+以下命令假设已安装 CLI 并准备好对应的输入文件。
 
-# 8. 跨格式可视化 git diff & 启动本地工作台
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge diff ./examples/sample-capcut-draft ./examples/sample-edited.fcpxml --html ./diff.html
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge ui
+```sh
+# 精确帧率统一（支持 24/25/29.97/30/50/60 及 1001/24000s 有理数，报告实测漂移）
+cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --json
+cutbridge conform ./resolve-24p.fcpxml --fps 29.97 -o ./premiere-2997.xml --json
+
+# 全轨波纹剪辑（+sec 插入空隙 / -sec 波纹删除区间，音视频字幕标记全同步）
+cutbridge ripple ./resolve.fcpxml --at 5.0 --delta +2.5 -o ./inserted.fcpxml
+cutbridge ripple ./resolve.fcpxml --at 4.5 --delta -3.0 -o ./trimmed.fcpxml --json
+
+# 交付前确定性体检（查闪黑帧、重叠、越界、断链、超速字幕）
+cutbridge lint ./resolve.fcpxml --check-media --strict
+
+# 16:9 转 9:16 竖屏重构图、首尾拼接 & 整目录批量转换
+cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps --only video,subtitle -o ./vertical.fcpxml
+cutbridge concat ./part1.fcpxml ./part2.fcpxml --gap 0.5 -o ./merged.fcpxml
+cutbridge batch ./my-drafts --to fcpxml --out-dir ./resolve-exports --lint
+
+# 提取 / 注入 SRT·VTT·ASS 字幕 & 达芬奇标记 CSV 互导
+cutbridge subtitles ./my-capcut-draft --format ass -o ./captions.ass
+cutbridge inject-subs ./resolve.fcpxml ./captions.ass -o ./subtitled.fcpxml
+cutbridge markers export ./resolve.fcpxml -o ./markers.csv
+
+# 跨格式可视化 git diff & 启动本地工作台
+cutbridge diff ./my-capcut-draft ./resolve.fcpxml --html ./diff.html
+cutbridge ui
 ```
 
 ---
@@ -149,6 +174,7 @@ node dist/cli.js convert examples/hotclip.shot-manifest.json --to manifest -o ro
 python3 -m venv .tmp/otio
 . .tmp/otio/bin/activate
 python3 -m pip install opentimelineio==0.18.1
+python3 scripts/otio-benchmark.py --check
 CUTBRIDGE_REQUIRE_OTIO=1 npm test -- tests/otio-reference.test.ts tests/fidelity-readback.test.ts tests/manifest.test.ts tests/conform.test.ts
 ```
 
@@ -160,7 +186,7 @@ CUTBRIDGE_REQUIRE_OTIO=1 npm test -- tests/otio-reference.test.ts tests/fidelity
 直接接入 **Claude Code**、**Codex CLI**、**Cursor** 或 **Claude Desktop**：
 
 ```bash
-claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.0/cutbridge-0.6.0.tgz cutbridge mcp
+claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.6.1/cutbridge-0.6.1.tgz cutbridge mcp
 ```
 
 提供 12 个强类型本地工具：`verify_sync`、`inspect_timeline`、`convert_timeline`、`conform_timeline`、`ripple_timeline`、`diff_timelines`、`extract_subtitles`、`scan_local_drafts`、`lint_timeline`、`transform_timeline`、`concat_timelines`、`inject_subtitles`。
