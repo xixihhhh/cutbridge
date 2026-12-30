@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-30
+
+- Preserve OTIO opening and closing handles, asymmetric transition offsets and trailing gaps across sequence formats. The 50-frame tail clips keep their full 59- and 67-frame sequences.
+- Apply nested OTIO source windows, flatten simple FCPXML referenced storylines and export concurrent captions on parallel OTIO tracks. Keep warnings for grouping loss and input overlaps.
+- Recheck the same 88 inputs with Python OTIO 0.18.1 and XML. Failures fell from 19 to 14 and independent duration differences from three to zero. The 11 input rejections remain unchanged.
+- Add canonical links across the published HTML pages and a Chinese version of the interactive timeline diff.
+
 ## [0.7.0] - 2026-12-28
 
 - Add `cutbridge conformance run` with 88 offline inputs, five target adapters, signed frame deltas, per-target review CSVs and optional strict exits. Results retain all 19 failing cases and 11 expected boundary rejections.

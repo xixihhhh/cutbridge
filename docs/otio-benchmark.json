@@ -1,5 +1,5 @@
 {
-  "cutbridge": "0.7.0",
+  "cutbridge": "0.7.1",
   "reference": {
     "project": "AcademySoftwareFoundation/OpenTimelineIO",
     "version": "0.18.1",
@@ -7,7 +7,7 @@
     "directory": "tests/sample_data"
   },
   "run": {
-    "dateUTC": "2026-12-28",
+    "dateUTC": "2026-12-30",
     "python": "3.12.16",
     "node": "v26.13.0"
   },
@@ -24,10 +24,10 @@
   },
   "summary": {
     "total": 13,
-    "matched": 9,
-    "changed": 3,
+    "matched": 10,
+    "changed": 2,
     "rejected": 1,
-    "cleanMatches": 2
+    "cleanMatches": 3
   },
   "samples": [
     {
@@ -428,23 +428,15 @@
       "differences": [],
       "status": "matched",
       "audit": {
-        "grade": "yellow",
-        "score": 92,
+        "grade": "green",
+        "score": 100,
         "summary": {
-          "green": 1,
-          "yellow": 1,
+          "green": 2,
+          "yellow": 0,
           "red": 0,
           "downgradedMarkersCount": 0
         },
-        "issues": [
-          {
-            "level": "yellow",
-            "category": "cuts",
-            "feature": "Container trim",
-            "message": "Track-003: container source_range is not applied to child edits.",
-            "count": 1
-          }
-        ]
+        "issues": []
       }
     },
     {
@@ -558,21 +550,20 @@
       "output": {
         "tracks": 4,
         "clips": 7,
-        "frames": 634.0,
+        "frames": 636.0,
         "rate": 24.0,
-        "seconds": 26.4166667
+        "seconds": 26.5
       },
       "differences": [
-        "tracks",
-        "seconds"
+        "tracks"
       ],
       "status": "changed",
       "audit": {
         "grade": "red",
-        "score": 54,
+        "score": 62,
         "summary": {
-          "green": 0,
-          "yellow": 8,
+          "green": 1,
+          "yellow": 5,
           "red": 7,
           "downgradedMarkersCount": 0
         },
@@ -592,13 +583,6 @@
             "category": "tracks",
             "feature": "Nested OTIO Stack / Track flattened",
             "message": "Nested Stack 1 at 9.916666666666666s expands to absolute tracks; parent grouping is lost.",
-            "count": 1
-          },
-          {
-            "level": "yellow",
-            "category": "cuts",
-            "feature": "Container trim",
-            "message": "Nested Stack 1: container source_range is not applied to child edits.",
             "count": 1
           },
           {
@@ -625,14 +609,7 @@
             "level": "yellow",
             "category": "tracks",
             "feature": "Nested OTIO Stack / Track flattened",
-            "message": "Nested Stack 2 (with effects) at 12.833333333333334s expands to absolute tracks; parent grouping is lost.",
-            "count": 1
-          },
-          {
-            "level": "yellow",
-            "category": "cuts",
-            "feature": "Container trim",
-            "message": "Nested Stack 2 (with effects): container source_range is not applied to child edits.",
+            "message": "Nested Stack 2 (with effects) at 12.583333333333334s expands to absolute tracks; parent grouping is lost.",
             "count": 1
           },
           {
@@ -666,14 +643,7 @@
             "level": "yellow",
             "category": "tracks",
             "feature": "Nested OTIO Stack / Track flattened",
-            "message": "Nested Track at 16.458333333333332s expands to absolute tracks; parent grouping is lost.",
-            "count": 1
-          },
-          {
-            "level": "yellow",
-            "category": "cuts",
-            "feature": "Container trim",
-            "message": "Nested Track: container source_range is not applied to child edits.",
+            "message": "Nested Track at 16.416666666666668s expands to absolute tracks; parent grouping is lost.",
             "count": 1
           },
           {
@@ -825,10 +795,10 @@
       "status": "matched",
       "audit": {
         "grade": "yellow",
-        "score": 76,
+        "score": 84,
         "summary": {
-          "green": 3,
-          "yellow": 5,
+          "green": 4,
+          "yellow": 3,
           "red": 0,
           "downgradedMarkersCount": 0
         },
@@ -838,13 +808,6 @@
             "category": "tracks",
             "feature": "Nested OTIO Stack / Track flattened",
             "message": "sc01_sh010_anim at 21.2s expands to absolute tracks; parent grouping is lost.",
-            "count": 1
-          },
-          {
-            "level": "yellow",
-            "category": "cuts",
-            "feature": "Container trim",
-            "message": "sc01_sh010_anim: container source_range is not applied to child edits.",
             "count": 1
           },
           {
@@ -862,13 +825,6 @@
             "category": "tracks",
             "feature": "Nested OTIO Stack / Track flattened",
             "message": "sc01_sh010_anim at 21.2s expands to absolute tracks; parent grouping is lost.",
-            "count": 1
-          },
-          {
-            "level": "yellow",
-            "category": "cuts",
-            "feature": "Container trim",
-            "message": "sc01_sh010_anim: container source_range is not applied to child edits.",
             "count": 1
           }
         ]
@@ -915,7 +871,7 @@
             "level": "yellow",
             "category": "cuts",
             "feature": "Container trim",
-            "message": "V: container source_range is not applied to child edits.",
+            "message": "V: the entire source window precedes this container. Review its time origin.",
             "count": 1
           },
           {
@@ -1110,20 +1066,18 @@
       "output": {
         "tracks": 1,
         "clips": 3,
-        "frames": 160.0,
+        "frames": 170.0,
         "rate": 24.0,
-        "seconds": 6.6666667
+        "seconds": 7.0833333
       },
-      "differences": [
-        "seconds"
-      ],
-      "status": "changed",
+      "differences": [],
+      "status": "matched",
       "audit": {
         "grade": "red",
         "score": 70,
         "summary": {
           "green": 1,
-          "yellow": 3,
+          "yellow": 2,
           "red": 3,
           "downgradedMarkersCount": 0
         },
@@ -1171,17 +1125,6 @@
             "feature": "End transition",
             "message": "Sequence1 ends with SMPTE_Dissolve. Verify the final handle.",
             "count": 1
-          },
-          {
-            "category": "transitions",
-            "feature": "Transition missing or changed",
-            "message": "\"A\" (otio-c-1) transitionIn \"SMPTE_Dissolve\" (0.8333333333333334s, offsets 0.4166666666666667/0.4166666666666667s).",
-            "level": "yellow",
-            "count": 1,
-            "clipIds": [
-              "otio-c-1"
-            ],
-            "timecode": "00:00:00:00"
           }
         ]
       }

@@ -71,7 +71,7 @@ import {
 import { startMcpStdioServer } from "./mcp/server.js";
 import { startUiServer } from "./ui/server.js";
 
-const VERSION = "0.7.0";
+const VERSION = "0.7.1";
 
 const HELP_TEXT = `
 cutbridge v${VERSION} — Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines

@@ -1,8 +1,8 @@
 """Rebuild the offline matrix with independent OTIO, XML and CSV checks.
 
 Install opentimelineio==0.18.1 for this development check. The packaged Node CLI
-does not run Python or fetch any inputs. XML observations are declared sequence
-durations, not a simulation of an editor's timeline or a DTD validation.
+does not run Python or fetch any inputs. XML observations cover sequence
+headers and two tail layouts. No editor rendering or DTD validation is implied.
 """
 import argparse
 import csv
@@ -57,6 +57,47 @@ def read_xml(path, fps):
     return {"frames": frames, "version": root.attrib["version"]}
 
 
+def check_tail(folder, source, fps, measurements):
+    """Check actual child intervals so a padded sequence header cannot hide drift."""
+    original = otio.adapters.read_from_file(str(source))
+    exported = otio.adapters.read_from_file(str(folder / "target.otio"))
+    require(len(original.tracks[0]) == len(exported.tracks[0]) == 2, f"Missing tail in {source}")
+    clip, tail = original.tracks[0]
+    out_clip, out_tail = exported.tracks[0]
+    require(clip.source_range == out_clip.source_range and clip.range_in_parent() == out_clip.range_in_parent(),
+            f"Clip moved or resized in {source}")
+    require(tail.schema_name() == out_tail.schema_name() and tail.range_in_parent() == out_tail.range_in_parent(),
+            f"OTIO tail shifted in {source}")
+    cut = clip.range_in_parent().end_time_exclusive().rescaled_to(float(fps)).value
+    start = tail.range_in_parent().start_time.rescaled_to(float(fps)).value
+    end = tail.range_in_parent().end_time_exclusive().rescaled_to(float(fps)).value
+    require(cut.is_integer() and start.is_integer() and end.is_integer(), f"Subframe tail in {source}")
+    spine = ET.parse(folder / "target.fcpxml").find("./library/event/project/sequence/spine")
+    track = ET.parse(folder / "target.xml").find("./sequence/media/video/track")
+    require(spine is not None and track is not None, f"No primary XML edits in {source}")
+    item = track.find("clipitem")
+    require(item is not None and (int(item.findtext("start")), int(item.findtext("end"))) == (0, cut),
+            f"FCP7 clip changed in {source}")
+
+    def interval(node):
+        left = Fraction(node.attrib["offset"].removesuffix("s")) * fps
+        return left, left + Fraction(node.attrib["duration"].removesuffix("s")) * fps
+
+    require(interval(spine.find("asset-clip")) == (0, cut), f"FCPXML clip changed in {source}")
+    if isinstance(tail, otio.schema.Transition):
+        require(interval(spine.find("transition")) == (start, end), f"FCPXML transition shifted in {source}")
+        require(tuple(int(track.findtext("transitionitem/" + k)) for k in ["start", "end"]) == (start, end),
+                f"FCP7 transition shifted in {source}")
+    else:
+        require(interval(spine.find("gap")) == (start, end), f"FCPXML gap changed in {source}")
+        require(len(track.findall("clipitem")) == 1 and track.find("transitionitem") is None,
+                f"FCP7 gap covered by another edit in {source}")
+    for target, measurement in measurements.items():
+        require(measurement["frames"] == end, f"Incorrect {target} sequence end in {source}")
+        measurement["clipFrames"] = int(cut)
+        measurement["tailFrames"] = int(end - cut)
+
+
 def measure(directory):
     require(otio.__version__ == VERSION, f"Install opentimelineio=={VERSION}.")
     command = ["node", str(ROOT / "dist/cli.js"), "conformance", "run", "--json", "--output", str(directory)]
@@ -84,6 +125,8 @@ def measure(directory):
             "fcpxml": read_xml(folder / "target.fcpxml", fps),
             "xmeml": read_xml(folder / "target.xml", fps),
         }
+        if slug in ("tail-dissolve", "tail-gap"):
+            check_tail(folder, original, fps, measurements)
         proof["samples"][slug] = measurements
         for cell in case["results"]:
             target = cell["target"]

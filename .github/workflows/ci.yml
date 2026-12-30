@@ -86,12 +86,12 @@ jobs:
         shell: bash
         run: bash scripts/check-package.sh "$(npm pack --silent)" "$(node -p "require('./package.json').version")"
 
-      - name: CLI v0.7.0 multi-format round-trip, conform, ripple & pipeline smoke
+      - name: CLI v0.7.1 multi-format round-trip, conform, ripple & pipeline smoke
         shell: bash
         run: |
           SMOKE_DIR=$(node -e "const fs=require('fs'),os=require('os'),path=require('path');const d=path.join(os.tmpdir(),'cutbridge-smoke');fs.mkdirSync(d,{recursive:true});console.log(d.replace(/\\\\/g,'/'));")
           VER=$(node dist/cli.js --version)
-          test "$VER" = "0.7.0"
+          test "$VER" = "0.7.1"
           node dist/cli.js inspect examples/sample-capcut-draft --to fcpxml
           node dist/cli.js inspect --example hotclip --to manifest --fail-on-red --json
           node dist/cli.js lint examples/sample-capcut-draft --no-color

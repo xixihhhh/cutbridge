@@ -32,6 +32,7 @@ import {
   hasClipKeyframes,
   isNonIdentityCrop,
   isNonIdentityTransform,
+  preserveSequenceEnd,
   synthesizeReelName,
 } from "../core/ir.js";
 import {
@@ -509,13 +510,18 @@ export function parseXmeml(xmlSource: string, opts?: { name?: string }): Timelin
       if (endF <= startF) continue;
       const effEl = findChild(trEl, "effect");
       const transType = childText(effEl, "name") || childText(effEl, "effectid") || "Cross Dissolve";
-      const transObj = { type: transType, duration: fromFrames(endF - startF, fps) };
-      const cutFrame = Math.round((startF + endF) / 2);
+      // The adjacent edit, when present, is a better anchor than the
+      // midpoint of an asymmetric transition.
+      const prev = trackEl.children[trackEl.children.indexOf(trEl) - 1];
+      const edit = prev?.tag === "clipitem" ? Number(childText(prev, "end")) : NaN;
+      const cutFrame = edit >= startF && edit <= endF ? edit : Math.round((startF + endF) / 2);
+      const transObj = { type: transType, duration: fromFrames(endF - startF, fps),
+        inOffset: fromFrames(cutFrame - startF, fps), outOffset: fromFrames(endF - cutFrame, fps) };
       for (const c of clips) {
-        if (Math.abs(toFrames(c.timelineOut, fps) - cutFrame) <= 1) {
+        if (toFrames(c.timelineOut, fps) === cutFrame) {
           c.transitionOut = transObj;
         }
-        if (Math.abs(toFrames(c.timelineIn, fps) - cutFrame) <= 1) {
+        if (toFrames(c.timelineIn, fps) === cutFrame) {
           c.transitionIn = transObj;
         }
       }
@@ -584,6 +590,10 @@ export function parseXmeml(xmlSource: string, opts?: { name?: string }): Timelin
       aIdx++;
     }
   }
+
+  const sequenceFrames = Number(childText(sequence, "duration") ?? 0);
+  if (!Number.isSafeInteger(sequenceFrames)) throw new Error("Unsafe time value in FCP7 sequence duration.");
+  preserveSequenceEnd(tracks, fromFrames(sequenceFrames, fps));
 
   // Sequence-level markers
   for (const mEl of findChildren(sequence, "marker")) {
@@ -901,8 +911,10 @@ export function serializeXmeml(ir: TimelineIR): string {
         );
         if (clip.transitionOut && compareRational(clip.transitionOut.duration, zeroTime(fps.num)) > 0) {
           const durF = Math.max(1, toFrames(clip.transitionOut.duration, fps));
-          const halfLeft = Math.floor(durF / 2);
-          const tStart = Math.max(0, endF - halfLeft);
+          const atEnd = clip === track.clips.at(-1) && !track.trailingGap?.value;
+          const before = clip.transitionOut.inOffset ? toFrames(clip.transitionOut.inOffset, fps) :
+            atEnd ? durF : Math.floor(durF / 2);
+          const tStart = Math.max(0, endF - before);
           const tEnd = tStart + durF;
           const trName = clip.transitionOut.type || "Cross Dissolve";
           items.push(

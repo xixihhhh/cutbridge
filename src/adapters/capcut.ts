@@ -35,6 +35,7 @@ import {
   hasAudioFade,
   hasClipKeyframes,
   isNonIdentityCrop,
+  preserveSequenceEnd,
   synthesizeReelName,
 } from "../core/ir.js";
 import {
@@ -883,6 +884,9 @@ export function parseCapCutDraft(
     }
   }
 
+  if (typeof root.duration === "number" && Number.isSafeInteger(root.duration)) {
+    preserveSequenceEnd(tracks, fromMicroseconds(root.duration));
+  }
   return {
     schemaVersion: "1.0",
     id: str(root.id, str(meta?.draft_id, randomUUID().toUpperCase())),

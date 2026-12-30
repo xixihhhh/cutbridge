@@ -6,13 +6,13 @@ These 88 original synthetic fixtures are separate from the [13 ASWF upstream tes
 
 ## Run offline
 
-Install the [release archive](https://github.com/xixihhhh/cutbridge/releases/tag/v0.7.0) once with Node.js 20+. From a checkout, use `npm ci && npm run build` and replace `cutbridge` with `node dist/cli.js`. For a local npm install use `./node_modules/.bin/cutbridge`.
+Install the [release archive](https://github.com/xixihhhh/cutbridge/releases/tag/v0.7.1) once with Node.js 20+. From a checkout, use `npm ci && npm run build` and replace `cutbridge` with `node dist/cli.js`. For a local npm install use `./node_modules/.bin/cutbridge`.
 
 ```sh
 cutbridge conformance run
 cutbridge conformance run --json --output replay
 cutbridge conformance run --case mic-late --to fcpxml --json
-cutbridge conformance run --case head-dissolve --strict
+cutbridge conformance run --case mic-late --strict
 ```
 
 The CLI needs no network, Python, FFmpeg, external media or running editor. The default returns 0 when the measurement completes, including known red cases, and 1 on execution errors or unexpected boundary behavior. The last command intentionally returns 1 because strict mode also blocks any Fail. Expected rejections remain valid. Node tests compare every field against the checked-in baseline so a newly red result cannot silently replace a clean case.
@@ -48,9 +48,20 @@ python3 -m venv .tmp/reference
 .tmp/reference/bin/python scripts/conformance-reference.py --check
 ```
 
-The [Python check](../scripts/conformance-reference.py) runs the packaged CLI in a fresh temporary folder. It checks source hashes, source OTIO and XML durations, all 77 OTIO exports with the official Python library, all 154 XML exports with ElementTree, JSON shape for the other two formats, and all 385 Fix CSV files. XML checks cover syntax, rate and declared sequence duration. They make no DTD or editing-application claim. The public JSON and offline HTML include those independent measurements under `reference`. The Node-only replay reports its own measurements without implying that Python ran locally.
+The [Python check](../scripts/conformance-reference.py) runs the packaged CLI in a fresh temporary folder. It checks source hashes, source OTIO and XML durations, all 77 OTIO exports with the official Python library, all 154 XML exports with ElementTree, JSON shape for the other two formats, and all 385 Fix CSV files. XML checks cover syntax, rate and declared sequence duration. For both tails they also inspect the clip and transition or gap intervals. They make no DTD or editing-application claim. The public JSON and offline HTML include those independent measurements under `reference`. The Node-only replay reports its own measurements without implying that Python ran locally.
 
-In v0.7.0 the OTIO end transition measures 59 frames with the official library and 50 with CutBridge. FCPXML and xmeml declare 67 frames for the trailing gap but CutBridge recovers 50. All three are displayed as failures. See [reader differences](https://xixihhhh.github.io/cutbridge/conformance-matrix.html?diff=1).
+The same 88 files and expected values give the following worst outcomes per input.
+
+| Version | Pass | Degraded | Rejected | Fail | Reader differences |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [v0.7.0](https://github.com/xixihhhh/cutbridge/blob/v0.7.0/docs/conformance-matrix.json) | 11 | 47 | 11 | 19 | 3 |
+| [v0.7.1](../docs/conformance-matrix.json) | 12 | 51 | 11 | 14 | 0 |
+
+[Compare both tails](https://xixihhhh.github.io/cutbridge/conformance-matrix.html?q=tail-&case=tail-dissolve&focus=otio). The main clip in each occupies frames [0, 50). The dissolve spans [46, 59), with four frames over the clip and nine beyond it. The gap spans [50, 67). v0.7.0 read only 50 frames for the OTIO dissolve and both XML gap exports. v0.7.1 agrees with the independent readers. Check the transition warning even at zero frame drift.
+
+The opening dissolve, trimmed stack and simple FCPXML compound now measure 58, 65 and 50 frames respectively. Flattening still loses grouping. Concurrent captions use parallel OTIO tracks, eliminating 24- and 11-frame cut shifts. Their original same-track overlaps remain red.
+
+The 14 failing cases are three CapCut non-drop clock changes, one zero-duration edit, three incorrect microphone deliveries, two caption overlaps, four missing or ambiguous media cases and one empty nested FCP7 sequence. These and the 11 input rejections remain visible.
 
 For a new fixture, start with a minimal synthetic reproducer that you have permission to share. Add a unique ID and independent expected values to the index, run the Python script without flags and review the differences. Use `--write` to refresh both public copies only after review. Keep sample counts and the description of any reader disagreements in sync across the page and release documentation. Never infer commercial editor approval from automated checks.
 
@@ -58,4 +69,4 @@ For a new fixture, start with a minimal synthetic reproducer that you have permi
 
 以上 88 条为独立合成样本，另有 13 条 ASWF 上游样本。默认按每条最差结果计一次，选定目标后只看该格式。帧差按源帧率计算，等于回读总帧数减预期总帧数。拒读不产生导出件，帧差为空。Fix CSV 使用时间线相对帧位，整条序列的提示放在零帧。内嵌标记另计。缺片、错麦等输入风险可能导致五个目标全部报红。
 
-安装后可离线执行上述命令。默认完成测量返回 0，运行出错返回 1。加 `--strict` 后，实测出现失败项也返回 1。Python 独立核对 OTIO、XML 和 CSV，XML 只比对声明时长与时基。所有商业剪辑软件的实机盲测均为 **Unverified in Commercial NLE**。提交失败案例前，请先记录两端实测结果，并彻底脱敏。
+安装后可离线执行上述命令。默认完成测量返回 0，运行出错返回 1。加 `--strict` 后，实测出现失败项也返回 1。Python 独立核对 OTIO、XML 和 CSV，XML 比对声明时长、时基和两组片尾区间。同样的 88 份输入，v0.7.0 到 v0.7.1 失败从 19 降至 14，独立读数差异从 3 降至 0。两条片尾的主素材各为 50 帧，加上 9 帧转场余量与 17 帧留黑，序列分别为 59 和 67 帧。所有商业剪辑软件的实机盲测均为 **Unverified in Commercial NLE**。提交失败案例前，请先记录两端实测结果，并彻底脱敏。

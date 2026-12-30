@@ -246,14 +246,52 @@ export interface TimelineIR {
   metadata?: Record<string, unknown>;
 }
 
+/** OTIO counts only the outside handle of an edge transition. An adjacent gap
+ * occupies that side of the edit just like another clip. Never grow the media. */
+function trackExtent(track: TimelineTrack, rate: number) {
+  let first: TimelineClip | undefined, last: TimelineClip | undefined;
+  for (const clip of track.clips) {
+    if (!first || compareRational(clip.timelineIn, first.timelineIn) < 0) first = clip;
+    if (!last || compareRational(clip.timelineOut, last.timelineOut) >= 0) last = clip;
+  }
+  const end = last?.timelineOut ?? zeroTime(rate);
+  const head = first?.timelineIn.value === 0 && first.transitionIn?.inOffset;
+  const occupied = head ? addRational(end, head) : end;
+  const tail = track.trailingGap?.value ? track.trailingGap : last?.transitionOut?.outOffset;
+  return { occupied, duration: tail ? addRational(occupied, tail) : occupied };
+}
+
 /** Calculate total timeline duration as exact RationalTime. */
 export function computeTimelineDuration(ir: TimelineIR): RationalTime {
   let maxEnd = zeroTime(ir.fps.num);
   for (const track of ir.tracks) {
-    const end = maxClipEnd(track.clips, ir.fps.num);
-    maxEnd = maxRational(maxEnd, track.trailingGap ? addRational(end, track.trailingGap) : end);
+    maxEnd = maxRational(maxEnd, trackExtent(track, ir.fps.num).duration);
   }
   return maxEnd;
+}
+
+/** Some formats store trailing black only in the sequence duration. Restore it
+ * once, without shortening edits or adding padding to shorter parallel tracks. */
+export function preserveSequenceEnd(tracks: TimelineTrack[], end: RationalTime): void {
+  if (end.value <= 0) return;
+  if (!tracks.length) tracks.push({ id: "v1", kind: "video", index: 0, name: "V1 Main", clips: [] });
+  let longest = tracks[0]!;
+  let extent: ReturnType<typeof trackExtent> | undefined;
+  for (const track of tracks) {
+    const candidate = trackExtent(track, end.rate);
+    // When the final gap is shorter than an outgoing handle, the transition
+    // overlaps that gap. The sequence ends at the gap, not the inferred handle.
+    if (!track.trailingGap?.value && compareRational(end, candidate.occupied) > 0 &&
+        compareRational(end, candidate.duration) < 0) {
+      track.trailingGap = subRational(end, candidate.occupied);
+      candidate.duration = end;
+    }
+    if (!extent || compareRational(candidate.duration, extent.duration) > 0) {
+      longest = track;
+      extent = candidate;
+    }
+  }
+  if (extent && compareRational(end, extent.duration) > 0) longest.trailingGap = subRational(end, extent.occupied);
 }
 
 /** Compute timeline duration of a single clip (`timelineOut - timelineIn`). */

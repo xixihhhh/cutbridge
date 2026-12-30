@@ -1,12 +1,12 @@
-# CutBridge 0.7.0 · local MCP server
+# CutBridge 0.7.1 · local MCP server
 
-Install the exact [GitHub release](https://github.com/xixihhhh/cutbridge/releases/tag/v0.7.0) with Node.js 20+. Compare the SHA-256 of the downloaded archive with the release checksum before installing.
+Install the exact [GitHub release](https://github.com/xixihhhh/cutbridge/releases/tag/v0.7.1) with Node.js 20+. Compare the SHA-256 of the downloaded archive with the release checksum before installing.
 
 ```sh
-curl -fLO https://github.com/xixihhhh/cutbridge/releases/download/v0.7.0/cutbridge-0.7.0.tgz
-curl -fLO https://github.com/xixihhhh/cutbridge/releases/download/v0.7.0/cutbridge-0.7.0.tgz.sha256
-shasum -a 256 -c cutbridge-0.7.0.tgz.sha256
-npm install --global --ignore-scripts ./cutbridge-0.7.0.tgz
+curl -fLO https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz
+curl -fLO https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz.sha256
+shasum -a 256 -c cutbridge-0.7.1.tgz.sha256
+npm install --global --ignore-scripts ./cutbridge-0.7.1.tgz
 cutbridge --version
 ```
 

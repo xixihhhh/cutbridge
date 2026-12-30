@@ -13,6 +13,18 @@ const cli = resolve("dist/cli.js");
 const text = (path: string) => readFileSync(path, "utf8");
 
 describe("NLE conformance matrix", () => {
+  it("publishes one canonical URL in every documentation page and embeds the measured report", () => {
+    const pages = readdirSync("docs", { recursive: true, encoding: "utf8" }).filter(name => name.endsWith(".html"));
+    for (const path of pages) {
+      const head = text(join("docs", path)).split("</head>")[0]!;
+      const links = [...head.matchAll(/<link rel="canonical" href="([^"]+)"/g)].map(match => match[1]);
+      expect(links, path).toEqual(["https://xixihhhh.github.io/cutbridge/" + path.replaceAll("\\", "/").replace(/index\.html$/, "")]);
+    }
+    const page = text("docs/conformance-matrix.html");
+    const embedded = page.split('<script type="application/json" id="baseline">')[1]!.split("</script>")[0]!;
+    expect(JSON.parse(embedded)).toEqual({ ...publicData, reference });
+  });
+
   it("reproduces every published cell without optional tools", async () => {
     const report = await runConformance(version);
     expect(JSON.parse(JSON.stringify(report))).toEqual(publicData);
@@ -33,6 +45,8 @@ describe("NLE conformance matrix", () => {
           expect(row.inputBoundary?.code).toBe(row.reject);
           expect(cell).toMatchObject({ status: "rejected", readbackFrames: null, frameDelta: null, fixMarkers: 0 });
         } else {
+          const measured = reference.samples[row.id][cell.target];
+          if (measured) expect(cell.readbackFrames, row.id + "/" + cell.target).toBe(measured.frames);
           expect(cell.frameDelta).toBe(cell.readbackFrames! - row.frames!);
           expect(cell.warningCodes.length === 0).toBe(cell.status === "pass");
           expect(cell.fixMarkers).toBeGreaterThanOrEqual(cell.warningCodes.length);
@@ -43,9 +57,25 @@ describe("NLE conformance matrix", () => {
     }
     const sample = (id: string) => report.cases.find(c => c.id === id)!;
     const first = (id: string) => sample(id).results[0]!;
-    expect(first("head-dissolve")).toMatchObject({ readbackFrames: 50, frameDelta: -8 });
-    expect(first("nested-trim").frameDelta).toBe(60);
-    expect(first("dual-overlap").maxCutDelta).toBeGreaterThan(0);
+    for (const [id, frames] of [["head-dissolve", 58], ["tail-dissolve", 59], ["tail-gap", 67],
+      ["nested-trim", 65], ["fcp-compound", 50]] as const) {
+      const row = sample(id);
+      expect(row.inputFrames).toBe(frames);
+      for (const cell of row.results) {
+        expect(cell).toMatchObject({ readbackFrames: frames, frameDelta: 0, maxCutDelta: 0, clips: row.clips });
+      }
+    }
+    for (const id of ["dual-overlap", "speaker-overlap"]) {
+      expect(first(id).maxCutDelta).toBe(0);
+      expect(first(id).redCodes).toContain("clip-overlap");
+      expect(first(id).warningCodes).toContain("overlapping-edits-split-across-tracks");
+    }
+    expect(sample("tail-dissolve").results[3]!.warningCodes).toContain("transition-missing-or-changed");
+    expect(first("zero-duration").redCodes).toContain("source-out-of-bounds");
+    expect(first("fcp7-nest").redCodes).toContain("nested-sequence-omitted");
+    for (const id of ["ndf-hour", "ndf-minute", "hfr-ndf"]) {
+      expect(sample(id).results[3]!.redCodes).toContain("timebase-changed");
+    }
     expect(first("phone-vfr").warningCodes).toContain("vfr");
     expect(first("ramp-up").warningCodes).toContain("nonlinear-or-non-forward-timemap");
     expect(first("offline-file").redCodes).toContain("offline-media");
@@ -57,7 +87,6 @@ describe("NLE conformance matrix", () => {
     expect(first("mic-duplicate").warningCodes).toContain("ambiguous");
     expect(sample("same-take").candidates).toEqual(["A/take.mov", "B/take.mov"]);
     expect(sample("me-stems").results[1]!.warningCodes).toContain("stem-label-changed");
-    expect(first("tail-dissolve").readbackFrames).toBe(50);
     expect(reference.samples["tail-dissolve"].otio.frames).toBe(59);
     expect(reference.samples["tail-gap"].xmeml.frames).toBe(67);
   }, 60000);
@@ -107,7 +136,8 @@ describe("NLE conformance matrix", () => {
     const result = run("run", "--json");
     expect(result.status, result.stderr).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual(publicData);
-    expect(run("run", "--case", "head-dissolve", "--strict").status).toBe(1);
+    expect(run("run", "--case", "head-dissolve", "--strict").status).toBe(0);
+    expect(run("run", "--case", "mic-late", "--strict").status).toBe(1);
     expect(run("run", "--case", "json-nan", "--strict").status).toBe(0);
     expect(run("run", "--case", "unknown").status).toBe(1);
     expect(run("run", "--to", "edl").status).toBe(1);

@@ -11,7 +11,7 @@ import { startUiServer } from "../src/ui/server.js";
 const SAMPLE_CAPCUT_DIR = resolve("examples/sample-capcut-draft");
 const SAMPLE_FCPXML = resolve("examples/sample-edited.fcpxml");
 
-describe("Local Draft Scanner, CLI v0.7.0, Cinema Studio Web UI & 12-Tool MCP Server", () => {
+describe("Local Draft Scanner, CLI v0.7.1, Cinema Studio Web UI & 12-Tool MCP Server", () => {
   it("scans plaintext, encrypted, and template.json-fallback CapCut draft folders", () => {
     const root = mkdtempSync(join(tmpdir(), "cutbridge-scan-"));
     try {
@@ -146,7 +146,7 @@ describe("Local Draft Scanner, CLI v0.7.0, Cinema Studio Web UI & 12-Tool MCP Se
         version: string;
       };
       expect(health.ok).toBe(true);
-      expect(health.version).toBe("0.7.0");
+      expect(health.version).toBe("0.7.1");
 
       const pageHtml = await fetch(`${server.url}/`).then((r) => r.text());
       expect(pageHtml).toContain("CutBridge Studio");
@@ -233,7 +233,7 @@ describe("Local Draft Scanner, CLI v0.7.0, Cinema Studio Web UI & 12-Tool MCP Se
     const init = await handleMcpMessage({ jsonrpc: "2.0", id: 1, method: "initialize" });
     const info = (init?.result as { serverInfo: { name: string; version: string } }).serverInfo;
     expect(info.name).toBe("cutbridge");
-    expect(info.version).toBe("0.7.0");
+    expect(info.version).toBe("0.7.1");
 
     const list = await handleMcpMessage({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     const tools = (list?.result as { tools: typeof CUTBRIDGE_MCP_TOOLS }).tools;
@@ -324,7 +324,7 @@ describe("Local Draft Scanner, CLI v0.7.0, Cinema Studio Web UI & 12-Tool MCP Se
     expect((rip.stats as { durationAfterSec: number }).durationAfterSec).toBeCloseTo(23, 2);
   });
 
-  it("prints exact version 0.7.0 via `node dist/cli.js --version`", async () => {
+  it("prints exact version 0.7.1 via `node dist/cli.js --version`", async () => {
     const cliDist = resolve("dist/cli.js");
     expect(existsSync(cliDist)).toBe(true);
     const out = await new Promise<string>((resolvePromise, reject) => {
@@ -339,7 +339,7 @@ describe("Local Draft Scanner, CLI v0.7.0, Cinema Studio Web UI & 12-Tool MCP Se
         else resolvePromise(buf.trim());
       });
     });
-    expect(out).toBe("0.7.0");
+    expect(out).toBe("0.7.1");
   });
 
   it("speaks real stdio JSON-RPC 2.0 via spawned `node dist/cli.js mcp` across all 12 tools", async () => {
@@ -410,7 +410,7 @@ describe("Local Draft Scanner, CLI v0.7.0, Cinema Studio Web UI & 12-Tool MCP Se
     });
 
     expect(responses.length).toBe(6);
-    expect((responses[0]!.result as { serverInfo: { name: string; version: string } }).serverInfo.version).toBe("0.7.0");
+    expect((responses[0]!.result as { serverInfo: { name: string; version: string } }).serverInfo.version).toBe("0.7.1");
     const exposed = (responses[1]!.result as { tools: typeof CUTBRIDGE_MCP_TOOLS }).tools;
     expect(exposed).toEqual(CUTBRIDGE_MCP_TOOLS);
     expect(exposed.map((tool) => tool.name)).toContain("verify_sync");

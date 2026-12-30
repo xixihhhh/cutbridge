@@ -33,6 +33,7 @@ import {
   hasClipKeyframes,
   isNonIdentityCrop,
   isNonIdentityTransform,
+  preserveSequenceEnd,
   synthesizeReelName,
 } from "../core/ir.js";
 import {
@@ -45,6 +46,8 @@ import {
   formatFcpxmlTime,
   frameRateFromFcpxmlDuration,
   fromFrames,
+  maxRational,
+  minRational,
   parseFcpxmlTime,
   scaleRational,
   snapToFrame,
@@ -420,8 +423,6 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
     }
     for (const child of node.children) inspectNative(child, label);
   }
-  inspectNative(spine, "spine");
-
   const laneBuckets = new Map<string, { kind: TrackKind; laneNum: number; name: string; clips: TimelineClip[] }>();
   const markers: TimelineMarker[] = [];
   let clipCounter = 0;
@@ -590,16 +591,62 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
   const v1Clips = ensureBucket("video:0", "video", 0, "V1 Main");
   let spineCursor = zeroTime(seqFormat.fps.num);
   let pendingTransitionIn: TimelineClip["transitionIn"];
+  const media = new Map(findChildren(resources, "media").map(m => [m.attrs.id, findChild(m, "sequence")]));
 
-  for (const node of spine.children) {
+  // Flatten a bounded, linear primary storyline only. Never guess media for
+  // unresolved references, recursive nests, retimes or connected storylines.
+  function expandCompound(node: XmlElement, at: RationalTime, duration: RationalTime) {
+    if (!node.attrs.ref) return false;
+    const nested = media.get(node.attrs.ref);
+    const inner = findChild(nested, "spine");
+    if (!nested || !inner?.children.length || duration.value <= 0 || node.children.length ||
+        inner.children.some(child => !["asset-clip", "gap"].includes(child.tag) ||
+          child.children.length || !child.attrs.duration || Number(child.attrs.lane ?? 0) !== 0 ||
+          (child.tag === "asset-clip" && !assetById.get(child.attrs.ref ?? "")?.hasVideo))) return false;
+    let cursor = parseFcpxmlTime(nested.attrs.tcStart);
+    const start = node.attrs.start ? parseFcpxmlTime(node.attrs.start) : cursor;
+    const end = addRational(start, duration);
+    const edits: XmlElement[] = [];
+    for (const child of inner.children) {
+      const offset = child.attrs.offset ? parseFcpxmlTime(child.attrs.offset) : cursor;
+      const length = parseFcpxmlTime(child.attrs.duration);
+      if (length.value <= 0 || compareRational(offset, cursor) < 0) return false;
+      cursor = addRational(offset, length);
+      const left = maxRational(offset, start);
+      const right = minRational(cursor, end);
+      if (compareRational(left, right) >= 0) continue;
+      edits.push({ ...child, attrs: {
+        ...child.attrs,
+        offset: formatFcpxmlTime(addRational(tcStart, addRational(at, subRational(left, start)))),
+        start: formatFcpxmlTime(addRational(parseFcpxmlTime(child.attrs.start), subRational(left, offset))),
+        duration: formatFcpxmlTime(subRational(right, left)),
+        enabled: node.attrs.enabled === "0" ? "0" : child.attrs.enabled ?? "1",
+      } });
+    }
+    if (!edits.length) return false;
+    importWarnings.push({ category: "tracks", feature: "Compound clip flattened",
+      message: `${node.attrs.name || node.attrs.ref}: edits were cropped to the parent window. The compound grouping is lost.` });
+    for (const edit of edits) readPrimary(edit);
+    return true;
+  }
+
+  function readPrimary(node: XmlElement) {
     if (node.tag === "transition") {
+      inspectNative(node, "spine");
       const dur = parseFcpxmlTime(node.attrs.duration ?? "1/2s");
-      const transObj = { type: node.attrs.name || "Cross Dissolve", duration: dur };
-      if (v1Clips.length > 0) {
-        v1Clips[v1Clips.length - 1]!.transitionOut = transObj;
+      const transObj: NonNullable<TimelineClip["transitionOut"]> = { type: node.attrs.name || "Cross Dissolve", duration: dur };
+      const previous = v1Clips.at(-1);
+      if (node.attrs.offset) {
+        const offset = subRational(parseFcpxmlTime(node.attrs.offset), tcStart);
+        const before = subRational(spineCursor, offset);
+        if (before.value >= 0 && compareRational(before, dur) <= 0) {
+          transObj.inOffset = before;
+          transObj.outOffset = subRational(dur, before);
+        }
       }
+      if (previous && compareRational(previous.timelineOut, spineCursor) === 0) previous.transitionOut = transObj;
       pendingTransitionIn = transObj;
-      continue;
+      return;
     }
 
     const dur = parseFcpxmlTime(node.attrs.duration ?? "0s");
@@ -613,10 +660,16 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
         : explicitOffset;
     const timelineOut = addRational(timelineIn, dur);
 
+    if (node.tag === "ref-clip" && expandCompound(node, timelineIn, dur)) {
+      spineCursor = timelineOut;
+      return;
+    }
+    inspectNative(node, "spine");
     if (node.tag === "gap") {
       processConnectedChildren(node, timelineIn, nodeStart);
+      pendingTransitionIn = undefined;
       spineCursor = timelineOut;
-      continue;
+      return;
     }
 
     if (node.tag === "asset-clip" || node.tag === "clip" || node.tag === "video") {
@@ -651,8 +704,12 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
       pendingTransitionIn = undefined;
       processConnectedChildren(node, timelineIn, nodeStart);
       spineCursor = timelineOut;
+    } else if (dur.value > 0) {
+      pendingTransitionIn = undefined;
+      spineCursor = timelineOut;
     }
   }
+  for (const node of spine.children) readPrimary(node);
 
   // Assemble ordered tracks
   const tracks: TimelineTrack[] = [];
@@ -684,6 +741,8 @@ export function parseFcpxml(xmlSource: string, opts?: { name?: string }): Timeli
     });
   }
 
+  preserveSequenceEnd(tracks.slice(0, 1), spineCursor);
+  preserveSequenceEnd(tracks, parseFcpxmlTime(sequence.attrs.duration));
   return {
     schemaVersion: "1.0",
     id: project?.attrs.uid ?? `fcpxml-${Date.now()}`,
@@ -1137,8 +1196,9 @@ export function serializeFcpxml(ir: TimelineIR, opts?: { bundle?: boolean }): st
         const transDurRaw = snapToFrame(clip.transitionOut.duration, fps);
         const transDur =
           compareRational(transDurRaw, zeroTime(fps.num)) > 0 ? transDurRaw : fromFrames(1, fps);
-        const halfDur = snapToFrame(scaleRational(transDur, 0.5), fps);
-        const rawOffset = subRational(tlOut, halfDur);
+        const atEnd = clip === sorted.at(-1) && !primaryTrack.trailingGap?.value;
+        const before = clip.transitionOut.inOffset ?? (atEnd ? transDur : scaleRational(transDur, 0.5));
+        const rawOffset = subRational(tlOut, snapToFrame(before, fps));
         const transOffset =
           compareRational(rawOffset, zeroTime(fps.num)) >= 0 ? rawOffset : zeroTime(fps.num);
         spineNodes.push(
@@ -1151,16 +1211,19 @@ export function serializeFcpxml(ir: TimelineIR, opts?: { bundle?: boolean }): st
       }
       cursor = tlOut;
     }
+    if (primaryTrack.trailingGap?.value) {
+      spineNodes.push(el("gap", {
+        name: "Gap", offset: formatFcpxmlTime(cursor, fps), start: "0s",
+        duration: formatFcpxmlTime(primaryTrack.trailingGap, fps),
+      }));
+    }
   } else {
     // Audio/subtitle-only timeline: anchor everything to a spine <gap> spanning the timeline
     const gapEl = el("gap", {
       name: "Gap",
       offset: "0s",
       start: "0s",
-      duration: formatFcpxmlTime(
-        compareRational(totalDur, zeroTime(fps.num)) > 0 ? totalDur : fromFrames(30, fps),
-        fps
-      ),
+      duration: formatFcpxmlTime(totalDur, fps),
     });
     spineNodes.push(gapEl);
     anchorNode = gapEl;

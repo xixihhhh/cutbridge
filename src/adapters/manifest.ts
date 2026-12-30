@@ -18,12 +18,14 @@ import {
   computeAspectRatio,
   computeTimelineDuration,
   dimensionsFromAspectRatio,
+  preserveSequenceEnd,
 } from "../core/ir.js";
 import {
   compareRational,
   dbToGain,
   frameRateFromNumber,
   frameRateToNumber,
+  fromMicroseconds,
   fromSeconds,
   gainToDb,
   subRational,
@@ -488,8 +490,8 @@ export function parseShotManifest(
   };
   const durationUs = companion?.durationUs;
   if (typeof durationUs === "number" && Number.isSafeInteger(durationUs) &&
-      durationUs > Math.round(toSeconds(computeTimelineDuration(ir)) * 1e6)) {
-    tracks[0]!.trailingGap = fromSeconds(durationUs / 1e6 - totalSec);
+      durationUs !== Math.round(toSeconds(computeTimelineDuration(ir)) * 1e6)) {
+    preserveSequenceEnd(tracks, fromMicroseconds(durationUs));
   }
   return ir;
 }

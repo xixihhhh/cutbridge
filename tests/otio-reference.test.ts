@@ -20,6 +20,30 @@ function reference(mode: "fixture" | "read", input = "") {
 }
 
 describe.skipIf(!python)("Python OpenTimelineIO reference", () => {
+  it.each([
+    ["plain", 50, 0, 0], ["tail transition", 41, 9, 0], ["trailing gap", 33, 0, 17],
+    ["short handle", 47, 3, 0], ["short gap", 48, 0, 2],
+  ] as const)("keeps a 50-frame sequence with %s", (_, clipFrames, handle, gap) => {
+    const rt = (value: number) => ({ rate: 25, value });
+    const clip = { OTIO_SCHEMA: "Clip.1", source_range: { start_time: rt(5), duration: rt(clipFrames) },
+      media_reference: { OTIO_SCHEMA: "ExternalReference.1", target_url: "file:///take.mov" } };
+    const children: object[] = [clip];
+    if (handle) children.push({ OTIO_SCHEMA: "Transition.1", in_offset: rt(4), out_offset: rt(handle) });
+    if (gap) children.push({ OTIO_SCHEMA: "Gap.1", source_range: { start_time: rt(0), duration: rt(gap) } });
+    const ir = parseOtio({ OTIO_SCHEMA: "Timeline.1", tracks: { children: [{ OTIO_SCHEMA: "Track.1", children }] } });
+    const serialized = serializeOtio(ir);
+    const actual = reference("read", serialized);
+    expect(actual.duration * 25).toBe(50);
+    expect(actual.clips[0].duration * 25).toBeCloseTo(clipFrames, 8);
+    expect(actual.transitions).toEqual(handle ? [[4, handle]] : []);
+    for (const to of ["otio", "fcpxml", "xmeml", "capcut", "manifest"] as const) {
+      const output = convertTimeline(ir, { to }).output;
+      const back = parseTimelineString(output.content, { format: to });
+      expect(toSeconds(computeTimelineDuration(back)) * 25, to).toBeCloseTo(50, 8);
+      expect(toSeconds(back.tracks[0]!.clips[0]!.timelineOut) * 25, to).toBeCloseTo(clipFrames, 8);
+    }
+  });
+
   it("reads the full CapCut sample with two review markers and one user marker", () => {
     const { ir } = readTimelineFile("examples/sample-capcut-draft");
     const { output, report } = convertTimeline(ir, { to: "otio" });

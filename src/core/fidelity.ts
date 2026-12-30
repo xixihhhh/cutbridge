@@ -153,6 +153,11 @@ export function auditConversionFidelity(
     return scoreReport(ir.sourceFormat, targetFormat, items, generatedMarkers);
   }
 
+  if (targetFormat === "otio" && back.tracks.length > ir.tracks.length) {
+    loss("tracks", "Overlapping edits split across tracks",
+      "OTIO needs parallel tracks for simultaneous clips. Check layer order and caption placement.");
+  }
+
   function auditMarkers(input: TimelineMarker[], actual: TimelineMarker[], owner?: TimelineClip) {
     const remaining = [...actual];
     for (const m of input) {

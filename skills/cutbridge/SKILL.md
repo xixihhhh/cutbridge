@@ -1,10 +1,10 @@
 ---
 name: cutbridge
-version: 0.7.0
+version: 0.7.1
 description: Convert, compare, conform and lint local timelines using the CutBridge CLI or 12 stdio MCP tools. Supports plaintext CapCut and Jianying drafts, FCPXML 1.10, FCP7 XML, OpenTimelineIO, CMX 3600 EDL, shot-manifest.json v1.0, marker CSV and subtitle files. Review serialized read-back and drift reports before delivery.
 ---
 
-# CutBridge v0.7.0 — Pandoc + `git diff` + Conform/Ripple + Pre-Delivery Linter for Video Timelines
+# CutBridge v0.7.1 — Pandoc + `git diff` + Conform/Ripple + Pre-Delivery Linter for Video Timelines
 
 Use CutBridge to inspect an edit, convert it to a new file and identify changes that need review in the receiving editor.
 
@@ -17,10 +17,10 @@ Try `cutbridge inspect --example hotclip --to manifest --json` from any director
 brew install xixihhhh/tap/cutbridge
 
 # Claude Code (zero-clone tarball)
-claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.0/cutbridge-0.7.0.tgz cutbridge mcp
+claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz cutbridge mcp
 
 # OpenAI Codex CLI (zero-clone tarball)
-codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.0/cutbridge-0.7.0.tgz cutbridge mcp
+codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz cutbridge mcp
 ```
 
 ## 12 Composable MCP Tools

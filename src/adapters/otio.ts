@@ -8,6 +8,7 @@ import { dialogueIdentity } from "./dialogues.js";
 import { basename } from "node:path";
 import {
   type AudioFade,
+  type ClipTransition,
   type ClipCrop,
   type ClipKeyframes,
   type MarkerColor,
@@ -22,6 +23,7 @@ import {
   hasAudioFade,
   hasClipKeyframes,
   isNonIdentityCrop,
+  preserveSequenceEnd,
   synthesizeReelName,
 } from "../core/ir.js";
 import {
@@ -38,6 +40,7 @@ import {
   formatTimecode,
   parseTimecode,
   maxRational,
+  minRational,
   toSeconds,
   zeroTime,
 } from "../core/rational.js";
@@ -205,7 +208,7 @@ export function parseOtio(rawInput: string | OtioNode, opts?: { name?: string })
   const importWarnings: ImportWarning[] = [];
   let markerIndex = 0;
   const readMarkers = (raw: unknown) => nodes(raw).map((m) => markerFromOtio(m, fps, `m-${++markerIndex}`));
-  const markers = [...readMarkers(stack.markers), ...readMarkers(root.markers)];
+  const markers: TimelineMarker[] = [];
   let vIdx = 0, aIdx = 0, subIdx = 0, clipIndex = 0;
 
   function parseClip(item: OtioNode, kind: TrackKind, cursor: RationalTime): TimelineClip {
@@ -312,18 +315,74 @@ export function parseOtio(rawInput: string | OtioNode, opts?: { name?: string })
     };
   }
 
-  function auditContainer(node: OtioNode) {
-    if (node.source_range) importWarnings.push({
-      category: "cuts", feature: "Container trim", message: `${node.name || node.OTIO_SCHEMA}: container source_range is not applied to child edits.`,
-    });
+  /** Projects a container's source window into parent time. Only descendants
+   * created in this call are clipped, never earlier tracks at the same level. */
+  function projectContainer(node: OtioNode, base: RationalTime, read: (origin: RationalTime) => RationalTime) {
     for (const effect of nodes(node.effects)) importWarnings.push({
       category: "effects", feature: "Container effect omitted",
       message: `${node.name || node.OTIO_SCHEMA}: ${effect.name || effect.effect_name || effect.OTIO_SCHEMA} is not a clip effect.`,
     });
+    const range = asRec(node.source_range);
+    if (!range?.duration) return read(base);
+    const start = readTime(range.start_time);
+    const duration = readTime(range.duration);
+    if (compareRational(addRational(start, duration), zero) < 0) {
+      importWarnings.push({ category: "cuts", feature: "Container trim",
+        message: `${node.name || node.OTIO_SCHEMA}: the entire source window precedes this container. Review its time origin.` });
+      return read(base);
+    }
+    const end = addRational(base, duration);
+    const firstTrack = tracks.length;
+    const firstMarker = markers.length;
+    const untrimmedEnd = read(subRational(base, start));
+    if (!start.value && compareRational(end, untrimmedEnd) === 0) return end;
+    const visible = (t: RationalTime) => compareRational(t, base) >= 0 && compareRational(t, end) < 0;
+    const children = tracks.slice(firstTrack);
+    for (const track of children) {
+      track.clips = track.clips.filter(clip => {
+        if (compareRational(clip.timelineOut, base) <= 0 || compareRational(clip.timelineIn, end) >= 0) return false;
+        const begin = maxRational(base, clip.timelineIn);
+        const finish = minRational(end, clip.timelineOut);
+        const left = subRational(begin, clip.timelineIn);
+        const right = subRational(clip.timelineOut, finish);
+        if (left.value) delete clip.transitionIn;
+        if (right.value) delete clip.transitionOut;
+        if (clip.speed !== 0 && (left.value || right.value)) {
+          clip.sourceIn = addRational(clip.sourceIn, scaleRational(clip.speed > 0 ? left : right, Math.abs(clip.speed)));
+          clip.sourceOut = subRational(clip.sourceOut, scaleRational(clip.speed > 0 ? right : left, Math.abs(clip.speed)));
+        }
+        clip.timelineIn = begin;
+        clip.timelineOut = finish;
+        // A cut exactly on a window edge can lose its neighbour. Retain
+        // only the visible side instead of inventing a new outside handle.
+        for (const side of ["transitionIn", "transitionOut"] as const) {
+          const tr = clip[side];
+          if (!tr?.inOffset || !tr.outOffset) continue;
+          const cut = side === "transitionIn" ? begin : finish;
+          const inOffset = minRational(tr.inOffset, subRational(cut, base));
+          const outOffset = minRational(tr.outOffset, subRational(end, cut));
+          const length = addRational(inOffset, outOffset);
+          if (compareRational(length, tr.duration) === 0) continue;
+          clip[side] = length.value ? { ...tr, inOffset, outOffset, duration: length } : undefined;
+          importWarnings.push({ category: "transitions", feature: "Transition trimmed at container edge", clipId: clip.id,
+            message: `${clip.name}: review the portion of ${tr.type} inside the parent trim.` });
+        }
+        return true;
+      });
+      track.markers = track.markers?.filter(m => visible(m.time));
+      delete track.trailingGap;
+    }
+    const nestedMarkers = markers.splice(firstMarker);
+    markers.push(...nestedMarkers.filter(m => visible(m.time)));
+    if (children.length) preserveSequenceEnd(children, end);
+    return end;
   }
 
   function parseTrack(node: OtioNode, base: RationalTime, disabled = false): RationalTime {
-    auditContainer(node);
+    return projectContainer(node, base, origin => readTrack(node, origin, disabled));
+  }
+
+  function readTrack(node: OtioNode, base: RationalTime, disabled: boolean): RationalTime {
     const metadata = asRec(node.metadata) ?? {};
     const cb = asRec(metadata.cutbridge) ?? {};
     const name = String(node.name ?? "");
@@ -339,7 +398,8 @@ export function parseOtio(rawInput: string | OtioNode, opts?: { name?: string })
       name: name || `${kind.toUpperCase()} ${index + 1}`,
       kind, index: typeof cb.index === "number" ? cb.index : index,
       muted: disabled || node.enabled === false, clips: [],
-      markers: readMarkers(node.markers), metadata: { otioMetadata: metadata },
+      markers: readMarkers(node.markers).map(m => ({ ...m, time: addRational(base, m.time) })),
+      metadata: { otioMetadata: metadata },
     };
     tracks.push(track);
     let cursor = base;
@@ -385,6 +445,11 @@ export function parseOtio(rawInput: string | OtioNode, opts?: { name?: string })
     });
     const last = track.clips.at(-1)?.timelineOut ?? zero;
     if (compareRational(cursor, last) > 0) track.trailingGap = subRational(cursor, last);
+    // OTIO keeps the first clip at zero. Its opening handle contributes to
+    // track duration, while only the outgoing handle extends the final cut.
+    const head = track.clips[0]?.transitionIn?.inOffset;
+    if (head && compareRational(track.clips[0]!.timelineIn, base) === 0) cursor = addRational(cursor, head);
+    if (transition?.outOffset) cursor = addRational(cursor, transition.outOffset);
     return cursor;
   }
 
@@ -394,12 +459,15 @@ export function parseOtio(rawInput: string | OtioNode, opts?: { name?: string })
       message: `${node.name || node.OTIO_SCHEMA} at ${toSeconds(base)}s expands to absolute tracks; parent grouping is lost.`,
     });
     if (isSchema(node, "Track")) return parseTrack(node, base, disabled);
-    for (const m of readMarkers(node.markers)) markers.push({ ...m, time: addRational(base, m.time) });
     return parseStack(node, base, disabled);
   }
 
   function parseStack(node: OtioNode, base: RationalTime, disabled = false): RationalTime {
-    auditContainer(node);
+    return projectContainer(node, base, origin => readStack(node, origin, disabled));
+  }
+
+  function readStack(node: OtioNode, base: RationalTime, disabled: boolean): RationalTime {
+    for (const m of readMarkers(node.markers)) markers.push({ ...m, time: addRational(base, m.time) });
     let end = base;
     for (const child of nodes(node.children)) {
       const muted = disabled || node.enabled === false;
@@ -410,7 +478,9 @@ export function parseOtio(rawInput: string | OtioNode, opts?: { name?: string })
     }
     return end;
   }
-  parseStack(stack, zero);
+  const end = parseStack(stack, zero);
+  preserveSequenceEnd(tracks, end);
+  markers.push(...readMarkers(root.markers));
   return {
     schemaVersion: "1.0",
     id: typeof cbMeta.id === "string" ? cbMeta.id : `otio-${Date.now()}`,
@@ -420,6 +490,26 @@ export function parseOtio(rawInput: string | OtioNode, opts?: { name?: string })
     assets, tracks, markers, importWarnings,
     metadata: { otioGlobalStart: globalStart, otioMetadata: rootMeta, otioStackMetadata: stack.metadata },
   };
+}
+
+/** OTIO Track children are sequential. Move concurrent cues onto parallel
+ * tracks so the preceding cue cannot push the next one past its edit point. */
+function parallelTracks(track: TimelineTrack): TimelineTrack[] {
+  const lanes: TimelineTrack[] = [{ ...track, clips: [] }];
+  for (const clip of [...track.clips].sort((a, b) => compareRational(a.timelineIn, b.timelineIn))) {
+    const lane = lanes.find(t => !t.clips.length || compareRational(t.clips.at(-1)!.timelineOut, clip.timelineIn) <= 0);
+    if (lane) lane.clips.push(clip);
+    else lanes.push({
+      ...track, id: track.id + "-lane-" + (lanes.length + 1), name: track.name + " " + (lanes.length + 1),
+      index: track.index + lanes.length, clips: [clip], markers: [], trailingGap: undefined,
+    });
+  }
+  if (lanes.length > 1 && track.trailingGap) {
+    const longest = lanes.reduce((a, b) => compareRational(a.clips.at(-1)!.timelineOut, b.clips.at(-1)!.timelineOut) >= 0 ? a : b);
+    delete lanes[0]!.trailingGap;
+    longest.trailingGap = track.trailingGap;
+  }
+  return lanes;
 }
 
 /** Serialize canonical TimelineIR as OpenTimelineIO JSON. */
@@ -434,14 +524,26 @@ export function serializeOtio(ir: TimelineIR): string {
     OTIO_SCHEMA: "Gap.1", name: "", source_range: range(zero, duration), effects: [], markers: [], metadata: {},
   });
   const assets = new Map(ir.assets.map((a) => [a.id, a]));
-  const trackNodes = ir.tracks.map((track) => {
+  const transition = (tr: ClipTransition, edge?: "head" | "tail") => {
+    const inOffset = tr.inOffset ?? (tr.outOffset ? subRational(tr.duration, tr.outOffset) :
+      edge === "tail" ? tr.duration : edge === "head" ? zero : scaleRational(tr.duration, 0.5));
+    return {
+      OTIO_SCHEMA: "Transition.1", name: tr.type, transition_type: tr.type,
+      in_offset: time(inOffset), out_offset: time(tr.outOffset ?? subRational(tr.duration, inOffset)), metadata: {},
+    };
+  };
+  const trackNodes = ir.tracks.flatMap(parallelTracks).map((track) => {
     const audio = track.kind === "audio" || track.kind === "voiceover" || track.kind === "bgm";
     const children: OtioNode[] = [];
     let cursor = zero;
-    const sorted = [...track.clips].sort((a, b) => compareRational(a.timelineIn, b.timelineIn));
+    const sorted = track.clips;
     for (let index = 0; index < sorted.length; index++) {
       const clip = sorted[index]!;
-      if (compareRational(clip.timelineIn, cursor) > 0) children.push(gap(subRational(clip.timelineIn, cursor)));
+      const hasGap = compareRational(clip.timelineIn, cursor) > 0;
+      if (hasGap) children.push(gap(subRational(clip.timelineIn, cursor)));
+      if (clip.transitionIn && (hasGap || !sorted[index - 1]?.transitionOut)) {
+        children.push(transition(clip.transitionIn, children.length ? undefined : "head"));
+      }
       const asset = assets.get(clip.assetId ?? "");
       const effects: OtioNode[] = [];
       if (clip.speed !== 1) {
@@ -506,18 +608,13 @@ export function serializeOtio(ir: TimelineIR): string {
           },
         },
       });
-      const tr = clip.transitionOut ?? sorted[index + 1]?.transitionIn;
-      if (tr) {
-        const inOffset = tr.inOffset ?? scaleRational(tr.duration, 0.5);
-        children.push({
-          OTIO_SCHEMA: "Transition.1", name: tr.type, transition_type: tr.type,
-          in_offset: time(inOffset), out_offset: time(tr.outOffset ?? subRational(tr.duration, inOffset)),
-          metadata: {},
-        });
+      if (clip.transitionOut) {
+        const atEnd = index === sorted.length - 1 && !track.trailingGap?.value;
+        children.push(transition(clip.transitionOut, atEnd ? "tail" : undefined));
       }
       cursor = clip.timelineOut;
     }
-    if (track.trailingGap) children.push(gap(track.trailingGap));
+    if (track.trailingGap?.value) children.push(gap(track.trailingGap));
     const metadata = asRec(track.metadata?.otioMetadata);
     return {
       OTIO_SCHEMA: "Track.1", name: track.name, kind: audio ? "Audio" : "Video",
