@@ -1,12 +1,12 @@
-# CutBridge 0.7.1 · local MCP server
+# CutBridge 0.8.0 · local MCP server
 
-Install the exact [GitHub release](https://github.com/xixihhhh/cutbridge/releases/tag/v0.7.1) with Node.js 20+. Compare the SHA-256 of the downloaded archive with the release checksum before installing.
+Install the exact [GitHub release](https://github.com/xixihhhh/cutbridge/releases/tag/v0.8.0) with Node.js 20+. Compare the SHA-256 of the downloaded archive with the release checksum before installing.
 
 ```sh
-curl -fLO https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz
-curl -fLO https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz.sha256
-shasum -a 256 -c cutbridge-0.7.1.tgz.sha256
-npm install --global --ignore-scripts ./cutbridge-0.7.1.tgz
+curl -fLO https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz
+curl -fLO https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz.sha256
+shasum -a 256 -c cutbridge-0.8.0.tgz.sha256
+npm install --global --ignore-scripts ./cutbridge-0.8.0.tgz
 cutbridge --version
 ```
 
@@ -20,7 +20,7 @@ Configure a **stdio** server in a trusted local client. The command must resolve
 }
 ```
 
-Call `tools/list` for the 12 supported tools. `verify_sync` accepts a `planPath` with optional `exportPath` under the same folder. Install FFmpeg and ffprobe for media checks. Treat `review` as unresolved. This tool never patches a cut or changes an editor lock.
+Call `tools/list` for the 13 supported tools. `verify_sync` accepts a `planPath` with optional `exportPath` under the same folder. Install FFmpeg and ffprobe for media checks. Treat `review` as unresolved. This tool never patches a cut or changes an editor lock. Use `repair_timeline` for explicit opt-in repairs (flattening FCP7 nests, splitting overlapping caption lanes into `S1`/`S2`/`Sn`, fixing A/V sync offsets, or scoring ambiguous relink candidates) with an auditable before/after diff.
 
 Inspect a timeline or regular media file with `inspect_timeline`. In `mediaDiagnostics` each asset lists its probe status, cadence evidence, frame rates, sample rates and color tags. Warnings use `vfr`, `mixed-frame-rates`, `mixed-color-spaces` and `mixed-sample-rates`. Inline content uses metadata only. A file path enables bounded local ffprobe inspection inside the project. Only set `checkMediaExists` for trusted projects because external local media paths are then allowed.
 

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>CutBridge · Timeline conversion and delivery checks</title>
 <meta name="description" content="Check cuts, captions and sync across five timeline formats. Convert locally with CutBridge and replay 88 conformance cases with measured frame differences." />
-<meta property="og:title" content="CutBridge v0.7.1 — Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines" />
+<meta property="og:title" content="CutBridge v0.8.0 — Pandoc + git diff + Conform/Ripple + Repair + Pre-Delivery Linter for Video Timelines" />
 <meta property="og:description" content="Check which edits survived a conversion. Compare timelines locally, measure drift and inspect effects, captions and media references." />
 <meta property="og:image" content="https://xixihhhh.github.io/cutbridge/assets/social-preview.png" />
 <meta property="og:url" content="https://xixihhhh.github.io/cutbridge/" />
@@ -18,13 +18,13 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "CutBridge",
-  "softwareVersion": "0.7.1",
+  "softwareVersion": "0.8.0",
   "applicationCategory": "MultimediaApplication",
   "operatingSystem": "macOS, Windows, Linux",
   "url": "https://xixihhhh.github.io/cutbridge/",
-  "description": "Local timeline conversion, read-back audits and an offline NLE conformance corpus.",
+  "description": "Local timeline conversion, opt-in repair, zero-upload browser inspection, read-back audits and an offline NLE conformance corpus.",
   "license": "https://github.com/xixihhhh/cutbridge/blob/main/LICENSE",
-  "downloadUrl": "https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz",
+  "downloadUrl": "https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz",
   "softwareRequirements": "Node.js 20 or later",
   "offers": {
     "@type": "Offer",
@@ -493,10 +493,10 @@
         <circle cx="12" cy="3.25" r="1.4" fill="#F97316"/>
       </svg>
       <span>CutBridge</span>
-      <span class="brand-tag">v0.7.1</span>
+      <span class="brand-tag">v0.8.0</span>
     </a>
     <div class="nav-right">
-      <a class="hide-small" href="#studio"><span lang="en">Studio UI</span><span lang="zh-CN">工作台</span></a>
+      <a href="inspector.html" style="color:var(--accent)"><span lang="en">Inspector</span><span lang="zh-CN">在线诊断台</span></a>
       <a href="conformance-matrix.html"><span lang="en">NLE matrix</span><span lang="zh-CN">兼容矩阵</span></a>
       <a class="hide-small" href="#formats"><span lang="en">Formats</span><span lang="zh-CN">格式说明</span></a>
       <a class="hide-small" href="demo-diff.html"><span lang="en">Live diff</span><span lang="zh-CN">差异演示</span></a>
@@ -511,14 +511,15 @@
 <header class="hero">
   <div class="wrap">
     <div class="hero-inner">
-      <div class="eyebrow"><span class="eyebrow-dot"></span><span lang="en">MIT open source · Local processing · 12 MCP tools</span><span lang="zh-CN">MIT 开源 · 本地运行 · 12 个 MCP 工具</span></div>
+      <div class="eyebrow"><span class="eyebrow-dot"></span><span lang="en">MIT open source · Zero-upload browser inspector · 13 MCP tools</span><span lang="zh-CN">MIT 开源 · 零上传浏览器诊断台 · 13 个 MCP 工具</span></div>
       <h1><span lang="en">Convert timelines and check every cut</span><span lang="zh-CN">时间线跨软件交接，逐帧核对剪点</span></h1>
-      <p><span lang="en">Convert OTIO, FCPXML, FCP7 XML, plaintext CapCut drafts and Shot Manifest files locally. Check timing, missing captions, switched microphones and offline media before delivery.</span><span lang="zh-CN">在本地转换 OTIO、FCPXML、FCP7 XML、剪映明文草稿和镜头清单。交付前检查剪点偏移、字幕丢失、错麦和缺失素材。</span></p>
+      <p><span lang="en">Convert OTIO, FCPXML, FCP7 XML, plaintext CapCut drafts and Shot Manifest files locally. Check timing, missing captions, switched microphones and offline media before delivery, or run explicit opt-in repairs with full before/after diffs.</span><span lang="zh-CN">在本地转换 OTIO、FCPXML、FCP7 XML、剪映明文草稿和镜头清单。交付前检查剪点偏移、字幕丢失、错麦和缺失素材，并支持显式可选工程修补与前后 Diff 审计。</span></p>
       <div class="cta-row">
-        <a class="btn primary" href="conformance-matrix.html"><span lang="en">Explore the 88-case NLE matrix</span><span lang="zh-CN">查看 88 条跨 NLE 兼容矩阵</span></a>
+        <a class="btn primary" href="inspector.html"><span lang="en">Open Zero-Upload Inspector &amp; Repair</span><span lang="zh-CN">打开零上传浏览器诊断与修复台</span></a>
+        <a class="btn" href="conformance-matrix.html"><span lang="en">88-case NLE matrix</span><span lang="zh-CN">88 条跨 NLE 兼容矩阵</span></a>
         <a class="btn" href="demo-diff.html"><span lang="en">Live diff</span><span lang="zh-CN">差异演示</span></a>
         <a class="btn" href="otio-benchmark.html"><span lang="en">13 ASWF samples</span><span lang="zh-CN">OTIO 基准 · 13 条</span></a>
-        <a class="btn" href="https://github.com/xixihhhh/cutbridge/releases/latest"><span lang="en">Download v0.7.1</span><span lang="zh-CN">下载 v0.7.1</span></a>
+        <a class="btn" href="https://github.com/xixihhhh/cutbridge/releases/latest"><span lang="en">Download v0.8.0</span><span lang="zh-CN">下载 v0.8.0</span></a>
       </div>
       <p class="matrix-note"><span lang="en">Across five targets, 12 cases passed, 51 degraded, 11 were rejected and 14 failed. Each case counts once at its worst outcome. <a href="conformance-matrix.json">Raw results</a></span><span lang="zh-CN">按五种目标中的最差结果统计，每条计一次。通过 12 条，降级 51 条，拒读 11 条，失败 14 条。<a href="conformance-matrix.json">原始结果</a></span></p>
       <noscript><p>无需 JavaScript 即可阅读功能、格式说明和常见问题。<a href="conformance-matrix.json">下载全部 88 条兼容性结果</a>。</p></noscript>
@@ -534,20 +535,22 @@
         <div><span class="prompt">$</span>brew install xixihhhh/tap/cutbridge</div>
         <div><span class="prompt">$</span>cutbridge conformance run --json</div>
         <div style="margin-top:6px;"><span class="dim"><span lang="en"># Try a bundled example in an empty folder. No clone or source media needed.</span><span lang="zh-CN"># 在空目录试跑内置样例，无需下载源码或准备素材。</span></span></div>
-        <div><span class="prompt">$</span>npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz cutbridge inspect --example hotclip --to manifest</div>
-        <div><span class="prompt">$</span>npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz cutbridge convert --example capcut --to fcpxml -o ./resolve.fcpxml</div>
+        <div><span class="prompt">$</span>npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz cutbridge inspect --example hotclip --to manifest</div>
+        <div><span class="prompt">$</span>npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz cutbridge convert --example capcut --to fcpxml -o ./resolve.fcpxml</div>
+        <div style="margin-top:6px;"><span class="dim"><span lang="en"># Explicit opt-in repair pipeline (keeps default convert untouched)</span><span lang="zh-CN"># 显式可选工程修补流水线（默认 convert 保持无损透明）</span></span></div>
+        <div><span class="prompt">$</span>npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz cutbridge repair ./nested.xml --all-safe --to otio --out ./repaired.otio --report-json</div>
         <div style="margin-top:6px;"><span class="dim"><span lang="en"># Measure drift before writing &amp; multi-track ripple edit</span><span lang="zh-CN"># 写入前检查帧差，再做多轨波纹剪辑。</span></span></div>
-        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --strict --json</div>
-        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz cutbridge ripple ./resolve.fcpxml --at 4.5 --delta -3.0 -o ./trimmed.fcpxml --json</div>
+        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --strict --json</div>
+        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz cutbridge ripple ./resolve.fcpxml --at 4.5 --delta -3.0 -o ./trimmed.fcpxml --json</div>
         <div style="margin-top:6px;"><span class="dim"><span lang="en"># Compare edits. Use --check-media --fail-on-red with inspect for trusted local files.</span><span lang="zh-CN"># 对比剪辑版本。检查可信本地文件时，给 inspect 加 --check-media --fail-on-red。</span></span></div>
-        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz cutbridge diff ./resolve.fcpxml ./trimmed.fcpxml --html ./diff.html</div>
+        <div><span class="prompt">$</span>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz cutbridge diff ./resolve.fcpxml ./trimmed.fcpxml --html ./diff.html</div>
       </div>
     </div>
 
     <div class="kpi-strip">
       <div class="kpi-cell"><div class="kpi-k"><span lang="en">NLE + Sub Formats</span><span lang="zh-CN">时间线与字幕格式</span></div><div class="kpi-v">9 + CSV</div></div>
       <div class="kpi-cell"><div class="kpi-k"><span lang="en">OTIO reference</span><span lang="zh-CN">OTIO 参考库</span></div><div class="kpi-v">Python 0.18.1</div></div>
-      <div class="kpi-cell"><div class="kpi-k"><span lang="en">Native MCP Tools</span><span lang="zh-CN">MCP 工具</span></div><div class="kpi-v"><span lang="en">12 Tools</span><span lang="zh-CN">12 个</span></div></div>
+      <div class="kpi-cell"><div class="kpi-k"><span lang="en">Native MCP Tools</span><span lang="zh-CN">MCP 工具</span></div><div class="kpi-v"><span lang="en">13 Tools</span><span lang="zh-CN">13 个</span></div></div>
       <div class="kpi-cell"><div class="kpi-k"><span lang="en">Timecode Engine</span><span lang="zh-CN">时码计算</span></div><div class="kpi-v">BigInt num/den</div></div>
       <div class="kpi-cell"><div class="kpi-k"><span lang="en">Native Addons</span><span lang="zh-CN">原生扩展</span></div><div class="kpi-v"><span lang="en">0 Bytes</span><span lang="zh-CN">0 字节</span></div></div>
     </div>
@@ -558,7 +561,7 @@
   <section id="studio">
     <div class="sec-kicker"><span lang="en">Cinema Grading Suite · cutbridge ui</span><span lang="zh-CN">本地工作台 · cutbridge ui</span></div>
     <h2><span lang="en">Local Interactive Timeline Studio</span><span lang="zh-CN">交互式时间线工作台</span></h2>
-    <p class="sub"><span lang="en">Run <code>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz cutbridge ui</code> for a 100% local workstation: zoomable ruler (25%–400%), draggable playhead with live SMPTE timecode readout, per-track M/S/V toggles, live Lint Warnings Overlay, editable Subtitle Table with CPS meter, and 1-click export to 10 formats.</span><span lang="zh-CN">运行 <code>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz cutbridge ui</code> 打开本地工作台。可缩放标尺、拖动播放头查看时码、开关轨道、检查警告和字幕阅读速度，并选择导出格式。</span></p>
+    <p class="sub"><span lang="en">Run <code>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz cutbridge ui</code> for a 100% local workstation, or try the <a href="inspector.html" style="text-decoration:underline;text-underline-offset:3px">Zero-Upload Browser Inspector</a> with zero install.</span><span lang="zh-CN">运行 <code>npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz cutbridge ui</code> 打开本地工作台，或直接打开<a href="inspector.html" style="text-decoration:underline;text-underline-offset:3px">免安装零上传浏览器诊断台</a>。</span></p>
     <div class="shot-frame">
       <img src="assets/demo.gif" alt="CutBridge Cinema Grading Suite Timeline Studio interactive walkthrough — playhead scrubbing, Lint Overlay, zoomable ruler, Subtitles table & Visual Diff" />
     </div>
@@ -576,14 +579,19 @@
   </section>
 
   <section id="capabilities">
-    <div class="sec-kicker"><span lang="en">v0.7.1 Production Engine</span><span lang="zh-CN">v0.7.1 工具集</span></div>
-    <h2><span lang="en">Timeline and delivery checks</span><span lang="zh-CN">时间线与交付检查</span></h2>
-    <p class="sub"><span lang="en">Run locally with Node.js 20 or later, or connect your agent to the 12-tool stdio MCP server.</span><span lang="zh-CN">用 Node.js 20 或更新版本在本地运行，也可通过 stdio MCP 服务连接 12 个工具。</span></p>
+    <div class="sec-kicker"><span lang="en">v0.8.0 Production Engine</span><span lang="zh-CN">v0.8.0 工具集</span></div>
+    <h2><span lang="en">Timeline, repair and delivery checks</span><span lang="zh-CN">时间线、工程修补与交付检查</span></h2>
+    <p class="sub"><span lang="en">Run locally with Node.js 20 or later, open the zero-upload browser inspector, or connect your agent to the 13-tool stdio MCP server.</span><span lang="zh-CN">用 Node.js 20 或更新版本在本地运行，直接在浏览器零上传体验，或通过 stdio MCP 服务连接 13 个工具。</span></p>
     <div class="feat-grid">
       <div class="feat-cell">
         <div class="feat-strip" style="background:var(--accent)"></div>
+        <h3><span lang="en">Opt-in Repair Pipeline (<code>cutbridge repair</code>)</span><span lang="zh-CN">显式工程修补流水线（<code>cutbridge repair</code>）</span></h3>
+        <p><span lang="en">Keep default <code>convert</code> 100% honest, or opt in to <code>--flatten-nests</code>, <code>--split-caption-lanes</code> (<code>S1/S2/Sn</code>), <code>--fix-sync</code> (±80ms &amp; mic-swap plans), and <code>--disambiguate-relink</code> scoring. Try it live in the <a href="inspector.html" style="text-decoration:underline">Browser Inspector</a>.</span><span lang="zh-CN">默认 <code>convert</code> 保持诚实不掩盖；按需开启 <code>--flatten-nests</code>、<code>--split-caption-lanes</code>（<code>S1/S2/Sn</code>）、<code>--fix-sync</code>（±80ms 与错麦方案）及 <code>--disambiguate-relink</code> 消歧评分，支持在<a href="inspector.html" style="text-decoration:underline">浏览器诊断台</a>直接预览。</span></p>
+      </div>
+      <div class="feat-cell">
+        <div class="feat-strip" style="background:var(--accent)"></div>
         <h3><span lang="en">Per-cut sync checks</span><span lang="zh-CN">逐剪点检查同步</span></h3>
-        <p><span lang="en">Open the <a href="sync-report.html">offline sync report</a>. Export fix markers in EDL, FCPXML or JSON with <code>verify-sync --markers-out</code>. Try the <a href="https://github.com/xixihhhh/cutbridge/tree/v0.7.1/examples/verify-sync">three-track examples</a>.</span><span lang="zh-CN">打开<a href="sync-report.html">离线同步报告</a>，用 <code>verify-sync --markers-out</code> 导出 EDL、FCPXML 或 JSON 标记。<a href="https://github.com/xixihhhh/cutbridge/tree/v0.7.1/examples/verify-sync">查看三轨样例</a>。</span></p>
+        <p><span lang="en">Open the <a href="sync-report.html">offline sync report</a>. Export fix markers in EDL, FCPXML or JSON with <code>verify-sync --markers-out</code>. Try the <a href="https://github.com/xixihhhh/cutbridge/tree/v0.8.0/examples/verify-sync">three-track examples</a>.</span><span lang="zh-CN">打开<a href="sync-report.html">离线同步报告</a>，用 <code>verify-sync --markers-out</code> 导出 EDL、FCPXML 或 JSON 标记。<a href="https://github.com/xixihhhh/cutbridge/tree/v0.8.0/examples/verify-sync">查看三轨样例</a>。</span></p>
       </div>
       <div class="feat-cell">
         <div class="feat-strip" style="background:var(--steel)"></div>
@@ -593,7 +601,7 @@
       <div class="feat-cell">
         <div class="feat-strip" style="background:var(--green)"></div>
         <h3><span lang="en">Dialogue and chapters</span><span lang="zh-CN">对白与章节</span></h3>
-        <p><span lang="en">Keep a single utterance across cuts with the <a href="https://github.com/xixihhhh/cutbridge/tree/v0.7.1/spec/shot-manifest">open schemas</a>. Export YouTube or Bilibili timestamps from markers or clips.</span><span lang="zh-CN">用<a href="https://github.com/xixihhhh/cutbridge/tree/v0.7.1/spec/shot-manifest">公开格式</a>保留跨剪点对白，也可从标记或片段导出 YouTube 和 B 站章节。</span></p>
+        <p><span lang="en">Keep a single utterance across cuts with the <a href="https://github.com/xixihhhh/cutbridge/tree/v0.8.0/spec/shot-manifest">open schemas</a>. Export YouTube or Bilibili timestamps from markers or clips.</span><span lang="zh-CN">用<a href="https://github.com/xixihhhh/cutbridge/tree/v0.8.0/spec/shot-manifest">公开格式</a>保留跨剪点对白，也可从标记或片段导出 YouTube 和 B 站章节。</span></p>
       </div>
       <div class="feat-cell">
         <div class="feat-strip" style="background:var(--steel)"></div>
@@ -622,8 +630,8 @@
       </div>
       <div class="feat-cell">
         <div class="feat-strip" style="background:var(--ink)"></div>
-        <h3><span lang="en">12-Tool Native Stdio MCP Server</span><span lang="zh-CN">12 个本地 MCP 工具</span></h3>
-        <p><span lang="en">Connect <code>cutbridge mcp</code> to Claude Code, Codex CLI, or Cursor for deterministic <code>inspect</code>, <code>convert</code>, <code>conform</code>, <code>ripple</code>, <code>diff</code>, <code>lint</code>, <code>transform</code>, <code>concat</code>, <code>extract</code>, <code>inject_subtitles</code>, <code>verify_sync</code> &amp; <code>scan</code> tools.</span><span lang="zh-CN">使用 <code>cutbridge mcp</code> 将 Claude Code、Codex CLI 或 Cursor 连接到本地检查、转换、同步验证、字幕处理和草稿扫描等工具。</span></p>
+        <h3><span lang="en">13-Tool Native Stdio MCP Server</span><span lang="zh-CN">13 个本地 MCP 工具</span></h3>
+        <p><span lang="en">Connect <code>cutbridge mcp</code> to Claude Code, Codex CLI, or Cursor for deterministic <code>inspect</code>, <code>convert</code>, <code>repair</code>, <code>conform</code>, <code>ripple</code>, <code>diff</code>, <code>lint</code>, <code>transform</code>, <code>concat</code>, <code>extract</code>, <code>inject_subtitles</code>, <code>verify_sync</code> &amp; <code>scan</code> tools.</span><span lang="zh-CN">使用 <code>cutbridge mcp</code> 将 Claude Code、Codex CLI 或 Cursor 连接到本地检查、转换、工程修补、同步验证、字幕处理和草稿扫描等 13 个工具。</span></p>
       </div>
     </div>
   </section>
@@ -681,7 +689,7 @@ function localize() {
   language.textContent = zh ? "English" : "中文";
   theme.textContent = page.dataset.theme === "light" ? (zh ? "深色" : "Dark") : (zh ? "浅色" : "Light");
   document.title = zh ? "CutBridge · 时间线转换与交付检查" : "CutBridge · Timeline conversion and delivery checks";
-  for (const a of document.querySelectorAll('a[href*="conformance-matrix.html"],a[href*="otio-benchmark.html"]')) {
+  for (const a of document.querySelectorAll('a[href*="conformance-matrix.html"],a[href*="otio-benchmark.html"],a[href*="inspector.html"]')) {
     const suffix = zh ? "?lang=zh" : navigator.language.startsWith("zh") ? "?lang=en" : "";
     a.setAttribute("href", a.getAttribute("href").split("?")[0] + suffix);
   }

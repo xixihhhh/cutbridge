@@ -1,32 +1,36 @@
-# CutBridge v0.7.1
+# CutBridge v0.8.0
 
-[Explore the compatibility matrix](https://xixihhhh.github.io/cutbridge/conformance-matrix.html) · [中文矩阵](https://xixihhhh.github.io/cutbridge/conformance-matrix.html?lang=zh) · [Download the measurements](https://xixihhhh.github.io/cutbridge/conformance-matrix.json)
+[Open the Zero-Upload Browser Inspector](https://xixihhhh.github.io/cutbridge/inspector.html) · [中文在线诊断台](https://xixihhhh.github.io/cutbridge/inspector.html?lang=zh) · [Explore the 88-case matrix](https://xixihhhh.github.io/cutbridge/conformance-matrix.html)
 
-CutBridge now keeps the outside handle of an OTIO transition and the empty tail of an XML sequence or CapCut draft. [Compare the two tail cases](https://xixihhhh.github.io/cutbridge/conformance-matrix.html?q=tail-&case=tail-dissolve&focus=otio). Both main clips remain 50 frames long. The dissolve spans frames 46–59, extending the edit by 9 frames. The other clip ends with 17 frames of black, for a total of 67 frames.
+CutBridge v0.8.0 ships a **100% local, zero-upload browser timeline inspector & repair workbench** (`docs/inspector.html` + `docs/assets/cutbridge-browser.js`) and an **explicit opt-in repair pipeline** (`cutbridge repair` / MCP tool #13 `repair_timeline`), while keeping default `convert` and all 88 `conformance/corpus/` inputs completely untouched and honest.
 
-The [88 inputs](https://github.com/xixihhhh/cutbridge/tree/v0.7.1/conformance) and expected values are unchanged. Each row counts once at its worst outcome across five targets.
+## What's New in v0.8.0
 
-| Version | Pass | Degraded | Rejected | Fail | Independent duration differences |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| v0.7.0 | 11 | 47 | 11 | 19 | 3 |
-| v0.7.1 | 12 | 51 | 11 | 14 | 0 |
+1. **Zero-Upload Browser Inspector & Conversion Workbench (`inspector.html`)**
+   - Pure client-side zero-Node bundle (`docs/assets/cutbridge-browser.js`) running all parsers, structural & lint diagnostics, opt-in repairs, diffs, and multi-format exporters 100% in the browser with 0 bytes uploaded.
+   - Drag and drop real `.otio`, `.fcpxml`, `.xml` (Premiere/FCP7), `.edl`, CapCut `draft_content.json` or `.shot-manifest.json` files—or 1-click load 9 built-in authentic cases (`fcp7-nest`, `dual-overlap`, `speaker-overlap`, `mic-late`, `mic-swap`, `same-stem`, `tail-dissolve`, `tail-gap`, `capcut-sample`).
+   - Preview exact before/after diffs and download `.otio`, `.fcpxml`, `.xml`, `draft_content.json`, `.shot-manifest.json`, DaVinci Resolve Fix Markers CSV, or audit report JSON locally.
 
-The opening dissolve now measures 58 frames. The trimmed nested stack measures 65, and a simple FCPXML compound keeps its 50-frame media edit. Flattening loses the original grouping. Overlapping captions keep their edit points on parallel OTIO tracks, with the input overlap still flagged.
+2. **Explicit Opt-In Repair Pipeline (`cutbridge repair` + MCP `repair_timeline`)**
+   - `--flatten-nests`: Parses and flattens FCP7 XML nested sequences (including `fcp7-nest` and multi-level nests) with exact parent/child source TC arithmetic and compound audit markers (`fcp7-nest`: fidelity `78/red` → `100/green`, 50f preserved).
+   - `--split-caption-lanes`: Deterministically splits overlapping bilingual or multi-speaker captions (`dual-overlap`, `speaker-overlap`) into conflict-free `S1`/`S2`/`Sn` subtitle tracks with zero timing loss (`lintErrors`: `1→0` / `2→0`, fidelity `92→100`).
+   - `--fix-sync`: Deterministically fixes ±80ms audio/video sync offsets (`mic-late`, `mic-early`, respecting editor locks, verified residual `0` samples) and generates wrong-mic swap repair plans (`mic-swap`) with timecoded review markers.
+   - `--disambiguate-relink`: Scores multi-card (`same-take`) and proxy-vs-master (`same-stem`) candidates across duration, fps, codec/container, timecode/resolution and path fingerprint, outputting a deterministic preferred mapping plus an honest manual confirmation checklist when candidates tie.
+   - Supports `--all-safe` and `--report-json [file]`. All 8 repaired corpus outputs are independently verified readable by Python `opentimelineio 0.18.1`.
 
-OpenTimelineIO 0.18.1 read 77 exports and Python checked 154 XML sequence headers. All 231 durations agree with CutBridge. In the separate [13-file ASWF benchmark](https://xixihhhh.github.io/cutbridge/otio-benchmark.html), 10 files match all three structural measures, including 3 without warnings. Two differ and one is rejected.
+## Honest 88-Case Matrix (Unchanged Default `convert`)
 
-Use Node.js 20+ in an empty directory. Verify the attached SHA-256 checksum before installing a downloaded archive.
+The 88 original corpus inputs and default `convert` honesty baseline remain unchanged: **12 Pass, 51 Degraded, 11 Rejected, 14 Fail**, with **0** independent reader duration differences across 77 OTIO 0.18.1 reads and 154 XML sequence headers. Premiere Pro, DaVinci Resolve and Final Cut Pro remain **Unverified in Commercial NLE**.
+
+## Install & Verify
+
+Use Node.js 20+ in an empty directory. Verify the attached SHA-256 checksum before installing.
 
 ```sh
-npm install --ignore-scripts --no-audit --no-fund https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz
+npm install --ignore-scripts --no-audit --no-fund https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz
+./node_modules/.bin/cutbridge repair ./node_modules/@xixihhhh/cutbridge/conformance/corpus/fcp7-nest.xml --flatten-nests --to otio --out repaired-nest.otio --report-json
 ./node_modules/.bin/cutbridge conformance run --output replay
-./node_modules/.bin/cutbridge conformance run --case tail-dissolve --to otio --json
-./node_modules/.bin/cutbridge conformance run --case tail-gap --to fcpxml --json
-./node_modules/.bin/cutbridge inspect --example hotclip --to manifest --json
+./node_modules/.bin/cutbridge inspect --example hotclip --to manifest --check-media --fail-on-red --json
 ```
 
-Each replay writes signed frame differences, warning codes and review CSVs when you supply a new or empty output directory. Use `--strict` to exit 1 on any measured failure. The default reports failures and exits 0 on a completed run. The HotClip sample references absent footage. Adding `--check-media --fail-on-red` to the inspection exits 1.
-
-The 14 failures cover CapCut non-drop timecode, a zero-length edit, microphone errors, caption overlaps, missing or ambiguous media and an empty nested FCP7 sequence. Premiere Pro, DaVinci Resolve and Final Cut Pro remain **Unverified in Commercial NLE**. [Submit an anonymized editor test](https://github.com/xixihhhh/cutbridge/issues/new?template=nle-conformance-case.yml).
-
-The attached GitHub tarball installs as `@xixihhhh/cutbridge` with zero runtime npm dependencies. It includes the CLI, ESM library, type declarations, 12 MCP tools, examples and both benchmark methods.
+The attached GitHub tarball installs as `@xixihhhh/cutbridge` with **zero runtime npm dependencies** (`dependencies: {}`). It includes the CLI, ESM library, type declarations, 13 MCP tools, examples and both benchmark suites.

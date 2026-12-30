@@ -4,25 +4,25 @@
 **Open AI Video Suite**: [Hub](https://xixihhhh.github.io/) · **CutBridge (NLE Bridge, Linter & Diff)** · [HotClip (AI Clipper)](https://github.com/xixihhhh/hotclip) · [ClipForge (Commerce Video Factory)](https://github.com/xixihhhh/clipforge) · [Dramake (Short-Drama Director)](https://github.com/xixihhhh/ai-short-drama-skill)
 
 <a href="https://xixihhhh.github.io/cutbridge/">
-  <img src="docs/assets/social-preview.png" alt="CutBridge v0.7.1 — Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines" width="100%" />
+  <img src="docs/assets/social-preview.png" alt="CutBridge v0.8.0 — Pandoc + git diff + Conform/Ripple + Repair + Pre-Delivery Linter for Video Timelines" width="100%" />
 </a>
 
 # CutBridge
 
-**[Explore the 88-case NLE compatibility matrix](https://xixihhhh.github.io/cutbridge/conformance-matrix.html)** · [Raw JSON](https://xixihhhh.github.io/cutbridge/conformance-matrix.json) · [Submit an anonymized handoff](https://github.com/xixihhhh/cutbridge/issues/new?template=nle-conformance-case.yml)
+**[Zero-Upload Browser Inspector &amp; Repair Workbench](https://xixihhhh.github.io/cutbridge/inspector.html)** · **[Explore the 88-case NLE compatibility matrix](https://xixihhhh.github.io/cutbridge/conformance-matrix.html)** · [Raw JSON](https://xixihhhh.github.io/cutbridge/conformance-matrix.json) · [Submit an anonymized handoff](https://github.com/xixihhhh/cutbridge/issues/new?template=nle-conformance-case.yml)
 
-**Convert, compare and lint video timelines locally. See which edits survived the export.**
+**Convert, repair, compare and lint video timelines locally. See which edits survived the export.**
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-[Website](https://xixihhhh.github.io/cutbridge/) · [OTIO benchmark · 13 samples](https://xixihhhh.github.io/cutbridge/otio-benchmark.html) · [Live Interactive Diff Demo](https://xixihhhh.github.io/cutbridge/demo-diff.html) · [Agent Skill](skills/cutbridge/SKILL.md) · [Security](SECURITY.md) · [Discussions](https://github.com/xixihhhh/cutbridge/discussions)
+[Website](https://xixihhhh.github.io/cutbridge/) · [Zero-Upload Inspector](https://xixihhhh.github.io/cutbridge/inspector.html) · [OTIO benchmark · 13 samples](https://xixihhhh.github.io/cutbridge/otio-benchmark.html) · [Live Interactive Diff Demo](https://xixihhhh.github.io/cutbridge/demo-diff.html) · [Agent Skill](skills/cutbridge/SKILL.md) · [Security](SECURITY.md) · [Discussions](https://github.com/xixihhhh/cutbridge/discussions)
 
 <p>
   <a href="https://github.com/xixihhhh/cutbridge/actions/workflows/ci.yml"><img src="https://github.com/xixihhhh/cutbridge/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/xixihhhh/cutbridge/releases/latest"><img src="https://img.shields.io/github/v/release/xixihhhh/cutbridge?color=F97316&labelColor=16161A" alt="Release" /></a>
   <img src="https://img.shields.io/badge/node-%3E%3D20-3A9E78?labelColor=16161A" alt="Node 20+" />
   <img src="https://img.shields.io/badge/native%20addons-0-27272A?labelColor=16161A" alt="Zero Native Addons" />
-  <img src="https://img.shields.io/badge/MCP%20tools-12-F97316?labelColor=16161A" alt="12 MCP Tools" />
+  <img src="https://img.shields.io/badge/MCP%20tools-13-F97316?labelColor=16161A" alt="13 MCP Tools" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3F3F46?labelColor=16161A" alt="MIT License" /></a>
 </p>
 
@@ -36,7 +36,7 @@ The [corpus](conformance/README.md) is separate from the 13 ASWF fixtures. It me
 
 ```sh
 # Install once in an empty directory if CutBridge is not already on PATH.
-npm install --ignore-scripts --no-audit --no-fund https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz
+npm install --ignore-scripts --no-audit --no-fund https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz
 ./node_modules/.bin/cutbridge conformance run --json
 ```
 
@@ -48,11 +48,24 @@ cutbridge conformance run --json --output ./replay
 cutbridge conformance run --case head-dissolve --to otio --json
 ```
 
-Use a new or empty output directory. Inspect each exported timeline, the measured frame deltas and the per-target Fix CSV. The default exit code tracks execution errors. Add `--strict` to also block measured failures. The full adversarial set deliberately contains red cases. [Run from an empty directory](#run-v071-from-an-empty-directory) with the GitHub archive and use `./node_modules/.bin/cutbridge` after a local installation.
+Use a new or empty output directory. Inspect each exported timeline, the measured frame deltas and the per-target Fix CSV. The default exit code tracks execution errors. Add `--strict` to also block measured failures. The full adversarial set deliberately contains red cases. [Run from an empty directory](#run-v080-from-an-empty-directory) with the GitHub archive and use `./node_modules/.bin/cutbridge` after a local installation.
 
 Python OTIO 0.18.1 independently measured 77 exported timelines. ElementTree inspected the declared durations of 154 XML sequences. [All 231 durations agree](https://xixihhhh.github.io/cutbridge/conformance-matrix.html#progress) with CutBridge, up from 228 in v0.7.0. Both tail clips last 50 frames. A 9-frame transition handle extends one sequence to 59 frames. A 17-frame gap extends the other to 67. **Unverified in Commercial NLE** applies to Premiere Pro, DaVinci Resolve and Final Cut Pro. The matrix makes no rendering or editor certification claim.
 
-## Check a delivery with v0.7.1
+## Zero-Upload Browser Inspector & Explicit Opt-In Repair (`v0.8.0`)
+
+- **Browser Inspector (`docs/inspector.html`)**: Open the [Zero-Upload Browser Inspector & Repair Workbench](https://xixihhhh.github.io/cutbridge/inspector.html) to drop real `.otio`, `.fcpxml`, `.xml` (Premiere/FCP7), `.edl`, CapCut `draft_content.json` or `.shot-manifest.json` files directly in your browser (0 bytes uploaded), inspect frame counts/DF-NDF/overlaps/nests/sync, preview opt-in repairs with live before/after diff, and download converted exports + Fix Markers CSV locally.
+- **Explicit Opt-In Repair (`cutbridge repair` / MCP `repair_timeline`)**: Default `convert` and the 88-case matrix remain 100% untouched and honest. When you explicitly want deterministic engineering repairs with transparent before/after audit diffs:
+
+```sh
+cutbridge repair fcp7-nest.xml --flatten-nests --to otio --out repaired-nest.otio --report-json
+cutbridge repair dual-overlap.shot-manifest.json --split-caption-lanes --to otio --out repaired-subs.otio --report-json
+cutbridge repair mic-late.otio --fix-sync --to otio --out repaired-sync.otio --report-json
+cutbridge repair same-stem.shot-manifest.json --disambiguate-relink --relink ./cards --to otio --out repaired-relink.otio --report-json
+cutbridge repair input.xml --all-safe --to otio --out repaired.otio --report-json report.json
+```
+
+## Check a delivery with v0.8.0
 
 **Block red results in CI.** By default, `inspect` reports `mediaChecked: false`. A score of 100 only covers the checked structure. For trusted projects use the commands below. With `--fail-on-red` (alias `--strict`), a red fidelity report or missing local media exits 1 after printing the report. Without the gate a completed inspection exits 0 even on red. Use `lint --strict` to block warnings too.
 
@@ -125,19 +138,19 @@ brew install xixihhhh/tap/cutbridge
 cutbridge --version
 ```
 
-### Run v0.7.1 from an empty directory
+### Run v0.8.0 from an empty directory
 
 With Node.js 20+ and npm, run these commands anywhere. The GitHub release includes the examples. The first command checks structure and the second writes `resolve.fcpxml`. No checkout or footage is required.
 
 ```sh
-npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz cutbridge inspect --example hotclip --to manifest --json
-npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz cutbridge convert --example capcut --to fcpxml -o ./resolve.fcpxml
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz cutbridge inspect --example hotclip --to manifest --json
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz cutbridge convert --example capcut --to fcpxml -o ./resolve.fcpxml
 ```
 
 Use `--example hotclip`, `--example capcut` or `--example fcpxml` in place of an input path with `inspect`, `convert` or `lint`. The HotClip fixture references footage that is absent from the package. This deliberate negative check should report missing media and exit 1.
 
 ```sh
-npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz cutbridge inspect --example hotclip --to manifest --check-media --fail-on-red --json
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz cutbridge inspect --example hotclip --to manifest --check-media --fail-on-red --json
 ```
 
 ### Work with your own projects
@@ -205,20 +218,21 @@ CUTBRIDGE_REQUIRE_OTIO=1 npm test -- tests/otio-reference.test.ts tests/fidelity
 
 ---
 
-## Built-in 12-Tool Stdio MCP Server (`cutbridge mcp`)
+## Built-in 13-Tool Stdio MCP Server (`cutbridge mcp`)
 
-Give **Claude Code**, **OpenAI Codex CLI**, **Cursor**, or **Claude Desktop** 12 deterministic NLE timeline tools — running 100% locally:
+Give **Claude Code**, **OpenAI Codex CLI**, **Cursor**, or **Claude Desktop** 13 deterministic NLE timeline tools — running 100% locally:
 
 ```bash
 # Claude Code
-claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz cutbridge mcp
+claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz cutbridge mcp
 
 # Codex CLI
-codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz cutbridge mcp
+codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz cutbridge mcp
 ```
 
 | MCP Tool | What It Does |
 |---|---|
+| `repair_timeline` | Explicit opt-in repair pipeline: flatten FCP7 nests, split overlapping captions into `S1`/`S2`/`Sn`, fix ±80ms sync offsets + wrong-mic swap plan, and score ambiguous relink candidates. |
 | `verify_sync` | Compare the approved edit with the delivered audio and optional picture using a local plan. |
 | `inspect_timeline` | Parse any NLE file or CapCut draft folder, returning tracks, clips, exact rational fps, synthesized Reel Names, markers, and Fidelity Doctor audit. |
 | `convert_timeline` | Convert a supported file, optionally relink media, and review the structural read-back report and downgrade markers. |
@@ -236,7 +250,7 @@ codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridg
 
 ## Programmatic TypeScript API
 
-The package name is now `@xixihhhh/cutbridge`. The executable is still `cutbridge`. Install the pinned GitHub archive with `npm install --ignore-scripts https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz`.
+The package name is now `@xixihhhh/cutbridge`. The executable is still `cutbridge`. Install the pinned GitHub archive with `npm install --ignore-scripts https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz`.
 
 ```ts
 import {

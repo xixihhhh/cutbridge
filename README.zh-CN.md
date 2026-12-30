@@ -4,25 +4,25 @@
 **Open AI Video Suite 开源 AI 视频套件**：[总览 Hub](https://xixihhhh.github.io/) · **CutBridge（时间轴互转、交付体检与 Diff）** · [HotClip（AI 直播/播客切片）](https://github.com/xixihhhh/hotclip) · [ClipForge（AI 带货短视频工厂）](https://github.com/xixihhhh/clipforge) · [Dramake（AI 短剧导演 Skill）](https://github.com/xixihhhh/ai-short-drama-skill)
 
 <a href="https://xixihhhh.github.io/cutbridge/">
-  <img src="docs/assets/social-preview.png" alt="CutBridge v0.7.1 — 视频时间轴界的 Pandoc + git diff + 帧率统一/波纹剪辑 + 交付体检器" width="100%" />
+  <img src="docs/assets/social-preview.png" alt="CutBridge v0.8.0 — 视频时间轴界的 Pandoc + git diff + 帧率统一/波纹剪辑 + 工程修补 + 交付体检器" width="100%" />
 </a>
 
 # CutBridge
 
-**[查看 88 条跨 NLE 兼容矩阵](https://xixihhhh.github.io/cutbridge/conformance-matrix.html?lang=zh)** · [下载 JSON](https://xixihhhh.github.io/cutbridge/conformance-matrix.json) · [提交脱敏失败工程](https://github.com/xixihhhh/cutbridge/issues/new?template=nle-conformance-case.yml)
+**[零上传浏览器诊断与修复台](https://xixihhhh.github.io/cutbridge/inspector.html?lang=zh)** · **[查看 88 条跨 NLE 兼容矩阵](https://xixihhhh.github.io/cutbridge/conformance-matrix.html?lang=zh)** · [下载 JSON](https://xixihhhh.github.io/cutbridge/conformance-matrix.json) · [提交脱敏失败工程](https://github.com/xixihhhh/cutbridge/issues/new?template=nle-conformance-case.yml)
 
-**在本地转换、比较和检查视频时间线，逐项核对导出后保住了哪些剪辑。**
+**在本地转换、修补、比较和检查视频时间线，逐项核对导出后保住了哪些剪辑。**
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-[官网首页](https://xixihhhh.github.io/cutbridge/) · [OTIO 13 样本往返基准](https://xixihhhh.github.io/cutbridge/otio-benchmark.html?lang=zh) · [在线交互式 Diff 演示](https://xixihhhh.github.io/cutbridge/demo-diff.html) · [Agent Skill](skills/cutbridge/SKILL.md) · [安全说明](SECURITY.md) · [讨论区](https://github.com/xixihhhh/cutbridge/discussions)
+[官网首页](https://xixihhhh.github.io/cutbridge/?lang=zh) · [零上传在线诊断台](https://xixihhhh.github.io/cutbridge/inspector.html?lang=zh) · [OTIO 13 样本往返基准](https://xixihhhh.github.io/cutbridge/otio-benchmark.html?lang=zh) · [在线交互式 Diff 演示](https://xixihhhh.github.io/cutbridge/demo-diff.html) · [Agent Skill](skills/cutbridge/SKILL.md) · [安全说明](SECURITY.md) · [讨论区](https://github.com/xixihhhh/cutbridge/discussions)
 
 <p>
   <a href="https://github.com/xixihhhh/cutbridge/actions/workflows/ci.yml"><img src="https://github.com/xixihhhh/cutbridge/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/xixihhhh/cutbridge/releases/latest"><img src="https://img.shields.io/github/v/release/xixihhhh/cutbridge?color=F97316&labelColor=16161A" alt="Release" /></a>
   <img src="https://img.shields.io/badge/node-%3E%3D20-3A9E78?labelColor=16161A" alt="Node 20+" />
   <img src="https://img.shields.io/badge/%E5%8E%9F%E7%94%9F%E4%BE%9D%E8%B5%96-0-27272A?labelColor=16161A" alt="零原生依赖" />
-  <img src="https://img.shields.io/badge/MCP%20%E5%B7%A5%E5%85%B7-12-F97316?labelColor=16161A" alt="12 个 MCP 工具" />
+  <img src="https://img.shields.io/badge/MCP%20%E5%B7%A5%E5%85%B7-13-F97316?labelColor=16161A" alt="13 个 MCP 工具" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3F3F46?labelColor=16161A" alt="MIT 协议" /></a>
 </p>
 
@@ -36,7 +36,7 @@
 
 ```sh
 # 如果还没有全局安装，可在空目录里安装一次
-npm install --ignore-scripts --no-audit --no-fund https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz
+npm install --ignore-scripts --no-audit --no-fund https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz
 ./node_modules/.bin/cutbridge conformance run --json
 ```
 
@@ -52,7 +52,20 @@ cutbridge conformance run --case head-dissolve --to otio --json
 
 Python OTIO 0.18.1 独立测量了 77 份导出时间线，ElementTree 核对了 154 份 XML 的序列声明时长。[231 项读数全部与 CutBridge 一致](https://xixihhhh.github.io/cutbridge/conformance-matrix.html?lang=zh#progress)，v0.7.0 有 3 处差异。两段主素材各 50 帧，加上 9 帧转场余量或 17 帧留黑后，序列总长分别为 59 和 67 帧。Premiere Pro、DaVinci Resolve、Final Cut Pro 均为 **Unverified in Commercial NLE**，尚未验证实机导入和渲染。
 
-## 用 v0.7.1 核对交付
+## 零上传浏览器诊断台与显式工程修补（`v0.8.0`）
+
+- **零上传浏览器诊断台（`docs/inspector.html`）**：直接打开[零上传浏览器诊断与修复台](https://xixihhhh.github.io/cutbridge/inspector.html?lang=zh)，拖入本地真实 `.otio` / `.fcpxml` / `.xml` / `.edl` / 剪映 `draft_content.json` / `.shot-manifest.json`（全程 100% 浏览器本地执行，0 字节上传），即时查看总帧数、帧率 DF/NDF、嵌套/字幕重叠/音画偏移诊断，按需勾选修补项预览前后 Diff，并一键本地下载目标格式与 Fix Markers CSV。
+- **显式工程修补流水线（`cutbridge repair` / MCP `repair_timeline`）**：默认 `convert` 与 88 组诚实矩阵保持完全无损不变，显式按需启用修补并输出完整可审计前后差异：
+
+```sh
+cutbridge repair fcp7-nest.xml --flatten-nests --to otio --out repaired-nest.otio --report-json
+cutbridge repair dual-overlap.shot-manifest.json --split-caption-lanes --to otio --out repaired-subs.otio --report-json
+cutbridge repair mic-late.otio --fix-sync --to otio --out repaired-sync.otio --report-json
+cutbridge repair same-stem.shot-manifest.json --disambiguate-relink --relink ./cards --to otio --out repaired-relink.otio --report-json
+cutbridge repair input.xml --all-safe --to otio --out repaired.otio --report-json report.json
+```
+
+## 用 v0.8.0 核对交付
 
 **CI 阻断红项。** 默认 `inspect` 输出 `mediaChecked: false`，100 分只表示所查结构一致。对可信工程运行下面的命令。加上 `--fail-on-red` 或别名 `--strict` 后，保真报告为红或媒体检查发现缺片，打印报告后退出 1。省略阻断开关时，检查完成仍返回 0。需要连警告一起拦截时，使用 `lint --strict`。
 
@@ -123,21 +136,21 @@ brew install xixihhhh/tap/cutbridge
 cutbridge --version
 ```
 
-### 空目录试跑 v0.7.1，无需克隆
+### 空目录试跑 v0.8.0，无需克隆
 
 安装 Node.js 20 或以上版本后，在任意空目录运行。样例随 GitHub Release 包提供，无需准备原片。第一条只查结构，第二条生成 `resolve.fcpxml`。
 
 包名改为 `@xixihhhh/cutbridge`。通过 GitHub 压缩包安装后，ESM 代码请从这个名称导入。命令名仍为 `cutbridge`。
 
 ```sh
-npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz cutbridge inspect --example hotclip --to manifest --json
-npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz cutbridge convert --example capcut --to fcpxml -o ./resolve.fcpxml
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz cutbridge inspect --example hotclip --to manifest --json
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz cutbridge convert --example capcut --to fcpxml -o ./resolve.fcpxml
 ```
 
 在 `inspect`、`convert` 和 `lint` 中，用 `--example hotclip`、`--example capcut` 或 `--example fcpxml` 代替输入路径。HotClip 样例引用的原片没有打包。下面是有意触发的反例，预期报告缺片并退出 1。
 
 ```sh
-npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz cutbridge inspect --example hotclip --to manifest --check-media --fail-on-red --json
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz cutbridge inspect --example hotclip --to manifest --check-media --fail-on-red --json
 ```
 
 ### 继续处理自己的工程
@@ -205,15 +218,15 @@ CUTBRIDGE_REQUIRE_OTIO=1 npm test -- tests/otio-reference.test.ts tests/fidelity
 
 ---
 
-## 内置 12 工具 MCP Server（`cutbridge mcp`）
+## 内置 13 工具 MCP Server（`cutbridge mcp`）
 
 直接接入 **Claude Code**、**Codex CLI**、**Cursor** 或 **Claude Desktop**：
 
 ```bash
-claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz cutbridge mcp
+claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz cutbridge mcp
 ```
 
-提供 12 个强类型本地工具：`verify_sync`、`inspect_timeline`、`convert_timeline`、`conform_timeline`、`ripple_timeline`、`diff_timelines`、`extract_subtitles`、`scan_local_drafts`、`lint_timeline`、`transform_timeline`、`concat_timelines`、`inject_subtitles`。
+提供 13 个强类型本地工具：`repair_timeline`、`verify_sync`、`inspect_timeline`、`convert_timeline`、`conform_timeline`、`ripple_timeline`、`diff_timelines`、`extract_subtitles`、`scan_local_drafts`、`lint_timeline`、`transform_timeline`、`concat_timelines`、`inject_subtitles`。
 
 ---
 

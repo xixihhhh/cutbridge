@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-30
+
+- Add a zero-upload bilingual browser timeline inspector and repair workbench (`docs/inspector.html`) powered by a pure browser bundle (`docs/assets/cutbridge-browser.js`, zero Node built-ins, 100% client-side execution) supporting drag-and-drop `.otio`, `.fcpxml`, `.xml`, `.edl`, CapCut `draft_content.json` and `.shot-manifest.json`, 9 built-in authentic corpus cases, real-time before/after diff preview, and 1-click local export (`.otio`, `.fcpxml`, `.xml`, `draft_content.json`, `.shot-manifest.json`, Fix Markers CSV, and JSON report).
+- Add an explicit opt-in engineering repair pipeline (`src/core/repair.ts`, CLI `cutbridge repair`, and MCP tool #13 `repair_timeline`) while keeping default `convert` and all 88 `conformance/corpus/` inputs completely untouched and honest:
+  - `--flatten-nests`: parses and flattens FCP7 XML nested `<sequence>` elements (including `fcp7-nest` and multi-level nests) with exact parent/child source TC arithmetic and compound audit markers.
+  - `--split-caption-lanes`: deterministically splits overlapping bilingual or multi-speaker captions (`dual-overlap`, `speaker-overlap`) into conflict-free `S1`/`S2`/`Sn` subtitle tracks with zero timing loss.
+  - `--fix-sync`: deterministically corrects ±80ms audio/video sync offsets (`mic-late`, `mic-early`, respecting editor locks) and generates wrong-mic swap repair plans (`mic-swap`) with review markers.
+  - `--disambiguate-relink`: scores multi-card (`same-take`) and proxy-vs-master (`same-stem`) candidates across duration, fps, codec/container, timecode/resolution and path fingerprints to output a deterministic preferred mapping plus a manual confirmation checklist.
+  - `--all-safe` and `--report-json [file]` for auditable end-to-end repair runs.
+- Independently verified all 8 repaired corpus outputs with Python `opentimelineio 0.18.1` and kept `@xixihhhh/cutbridge` at zero external runtime dependencies.
+
 ## [0.7.1] - 2026-12-30
 
 - Preserve OTIO opening and closing handles, asymmetric transition offsets and trailing gaps across sequence formats. The 50-frame tail clips keep their full 59- and 67-frame sequences.

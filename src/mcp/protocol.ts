@@ -1,7 +1,7 @@
 /**
  * Zero-dependency stdio MCP JSON-RPC 2.0 protocol layer (`cutbridge mcp`).
  *
- * Exposes 12 composable NLE timeline tools for AI video agents (Claude Code, Codex,
+ * Exposes 13 composable NLE timeline tools for AI video agents (Claude Code, Codex,
  * Cursor, OpenClaw, HotClip/ClipForge/Dramake pipelines):
  * 1. `inspect_timeline`
  * 2. `convert_timeline`
@@ -15,9 +15,12 @@
  * 10. `conform_timeline`
  * 11. `ripple_timeline`
  * 12. `verify_sync`
+ * 13. `repair_timeline`
  */
 import { readFileSync } from "node:fs";
-import { relinkSummary, type RelinkMap } from "../core/relink.js";
+import { collectRelinkCandidatesFromDir, relinkSummary, type RelinkMap } from "../core/relink.js";
+import { repairTimeline, type RelinkCandidateDescriptor } from "../core/repair.js";
+import type { SyncReport } from "../core/verify-sync.js";
 import { writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { diagnoseMedia, inspectMediaFile } from "../core/media-diagnostics.js";
@@ -51,7 +54,7 @@ import { scanLocalDrafts } from "../core/scanner.js";
 import { type ReframeMode, concatTimelines, transformTimeline } from "../core/transform.js";
 
 export const MCP_PROTOCOL_VERSION = "2024-11-05";
-export const MCP_SERVER_VERSION = "0.7.1";
+export const MCP_SERVER_VERSION = "0.8.0";
 
 export interface JsonRpcRequest {
   jsonrpc?: string;
@@ -486,6 +489,85 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
       properties: {
         planPath: { type: "string", description: "Path to a version 1 JSON plan." },
         exportPath: { type: "string", description: "Optional media path inside the plan folder." },
+      },
+    },
+  },
+  {
+    name: "repair_timeline",
+    description:
+      "Explicit opt-in timeline repair pipeline (leaves default convert untouched): flatten FCP7 XML nested sequences with exact parent/child TC math and audit markers, split overlapping bilingual/multi-speaker captions into conflict-free S1/S2/Sn lanes, fix A/V sync offsets (±80ms) and generate wrong-mic swap plans, and score multi-card or proxy-vs-master relink candidates with a manual confirmation checklist.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        inputPath: {
+          type: "string",
+          description: "Path to input timeline file or CapCut/Jianying draft folder.",
+        },
+        content: {
+          type: "string",
+          description: "Optional raw input timeline content (alternative to inputPath).",
+        },
+        sourceFormat: {
+          type: "string",
+          description: "Optional explicit input format.",
+        },
+        targetFormat: {
+          type: "string",
+          description: "Optional output format (defaults to outputPath extension or source format).",
+        },
+        outputPath: {
+          type: "string",
+          description: "Optional path to write repaired timeline. When omitted, returns serialized content inline.",
+        },
+        flattenNests: {
+          type: "boolean",
+          description: "Flatten FCP7 XML nested <sequence> elements and emit compound audit markers.",
+        },
+        splitCaptionLanes: {
+          type: "boolean",
+          description: "Split overlapping captions into conflict-free S1/S2/Sn tracks with zero timing loss.",
+        },
+        fixSync: {
+          type: "boolean",
+          description: "Deterministically fix A/V sync offsets and emit wrong-mic swap repair plans.",
+        },
+        disambiguateRelink: {
+          type: "boolean",
+          description: "Score multi-card / proxy-vs-master relink candidates and emit preferred map + confirmation checklist.",
+        },
+        allSafe: {
+          type: "boolean",
+          description: "Enable all four safe deterministic repair passes.",
+        },
+        syncReport: {
+          type: "object",
+          description: "Optional SyncReport JSON object produced by verify_sync.",
+        },
+        syncOffsetMs: {
+          type: "number",
+          description: "Optional explicit audio sync offset override in milliseconds.",
+        },
+        applyMicSwap: {
+          type: "boolean",
+          description: "If true, apply wrong-mic clip source swap directly (default: false, plan + marker only).",
+        },
+        forceLocked: {
+          type: "boolean",
+          description: "If true, allow adjusting editor-locked sync cuts (default: false).",
+        },
+        relinkDir: {
+          type: "string",
+          description: "Optional local media directory to scan and score candidates for disambiguateRelink.",
+        },
+        relinkCandidates: {
+          type: "array",
+          items: { type: "object" },
+          description: "Optional explicit candidate metadata descriptors for disambiguateRelink.",
+        },
+        applyRecommendedRelink: {
+          type: "boolean",
+          description: "If true, apply top-ranked candidate even when tie requires confirmation (default: false).",
+        },
       },
     },
   },
@@ -962,6 +1044,84 @@ export async function executeCutBridgeTool(
           stats: rippled.stats,
           writtenFiles,
           ...(writtenFiles ? {} : { content: output.content }),
+        },
+        null,
+        2
+      );
+    }
+
+    case "repair_timeline": {
+      const inputPath = typeof args.inputPath === "string" ? args.inputPath : undefined;
+      const content = typeof args.content === "string" ? args.content : undefined;
+      const sourceFormat =
+        typeof args.sourceFormat === "string" ? (args.sourceFormat as FormatAlias) : undefined;
+      const loaded = inputPath ? readTimelineFile(inputPath, { format: sourceFormat }) : undefined;
+      const rawContent = loaded ? readFileSync(loaded.resolvedFilePath, "utf8") : content;
+      const sourceIr = loaded
+        ? loaded.ir
+        : content
+          ? parseTimelineString(content, { format: sourceFormat })
+          : (() => {
+              throw new Error("repair_timeline requires either inputPath or content");
+            })();
+
+      const outPath = typeof args.outputPath === "string" && args.outputPath.trim() ? args.outputPath : undefined;
+      const targetFormat = normalizeFormat(
+        typeof args.targetFormat === "string"
+          ? args.targetFormat
+          : inferFormatFromOutputPath(outPath) ?? sourceIr.sourceFormat
+      );
+
+      let relinkCandidatesByPath: Record<string, RelinkCandidateDescriptor[]> | undefined;
+      if (typeof args.relinkDir === "string" && args.relinkDir.trim()) {
+        relinkCandidatesByPath = collectRelinkCandidatesFromDir(sourceIr, args.relinkDir);
+      }
+
+      const result = repairTimeline(sourceIr, {
+        targetFormat,
+        rawContent,
+        flattenNests: Boolean(args.flattenNests),
+        splitCaptionLanes: Boolean(args.splitCaptionLanes),
+        fixSync: Boolean(args.fixSync),
+        disambiguateRelink: Boolean(args.disambiguateRelink),
+        allSafe: Boolean(args.allSafe),
+        syncReport:
+          args.syncReport && typeof args.syncReport === "object"
+            ? (args.syncReport as SyncReport)
+            : undefined,
+        syncOffsetMs: typeof args.syncOffsetMs === "number" ? args.syncOffsetMs : undefined,
+        applyMicSwap: Boolean(args.applyMicSwap),
+        forceLocked: Boolean(args.forceLocked),
+        relinkCandidatesByPath,
+        relinkCandidates: Array.isArray(args.relinkCandidates)
+          ? (args.relinkCandidates as RelinkCandidateDescriptor[])
+          : undefined,
+        applyRecommendedRelink: Boolean(args.applyRecommendedRelink),
+        mediaRoot: loaded ? dirname(loaded.resolvedFilePath) : undefined,
+      });
+
+      let writtenFiles: string[] | undefined;
+      if (outPath) {
+        writtenFiles = await writeSerializedOutput(result.output, outPath);
+      }
+
+      return JSON.stringify(
+        {
+          schema: result.schema,
+          sourceFormat: result.sourceFormat,
+          targetFormat: result.targetFormat,
+          enabledPasses: result.enabledPasses,
+          changed: result.changed,
+          before: result.before,
+          after: result.after,
+          actions: result.actions,
+          syncAdjustments: result.syncAdjustments,
+          micSwapPlan: result.micSwapPlan,
+          relinkPlan: result.relinkPlan,
+          diffStats: result.diff.stats,
+          diffChanges: result.diff.changes,
+          writtenFiles,
+          ...(writtenFiles ? {} : { content: result.output.content }),
         },
         null,
         2

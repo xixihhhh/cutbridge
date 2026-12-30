@@ -413,7 +413,7 @@ export function serializeAss(ir: TimelineIR): string {
 
   const lines: string[] = [
     "[Script Info]",
-    `; Exported by CutBridge v0.7.1`,
+    `; Exported by CutBridge v0.8.0`,
     `Title: ${ir.name}`,
     "ScriptType: v4.00+",
     "WrapStyle: 0",

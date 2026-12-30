@@ -162,6 +162,116 @@ export function relinkTimelineMedia(
   return { ir: out, relinkedCount: mappings.length, unresolvedPaths, ambiguous, mappings };
 }
 
+import type { RelinkCandidateDescriptor } from "./repair.js";
+
+function parseProbeRate(raw?: string): number | null {
+  if (!raw) return null;
+  const [n, d = 1] = raw.split("/").map(Number);
+  if (!n || !d || !Number.isFinite(n / d) || n / d <= 0) return null;
+  return Math.round((n / d) * 1000) / 1000;
+}
+
+function describeForDisambiguation(
+  root: string,
+  path: string,
+  probeMedia: boolean
+): RelinkCandidateDescriptor {
+  const base = describe(root, path, false);
+  const out: RelinkCandidateDescriptor = {
+    relativePath: base.relativePath,
+    bytes: base.bytes,
+    sha256: base.sha256,
+    durationSec: null,
+    fps: null,
+    codec: null,
+    resolution: null,
+    startTimecode: null,
+  };
+  if (!probeMedia) return out;
+  const probe = spawnSync(
+    "ffprobe",
+    [
+      "-v",
+      "error",
+      "-protocol_whitelist",
+      "file",
+      "-format_whitelist",
+      "mov,matroska,webm,avi,wav,mp3,flac,ogg,aac,mpeg,mpegts,mxf,image2",
+      "-show_entries",
+      "stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate:stream_tags=timecode:format=duration:format_tags=timecode",
+      "-of",
+      "json",
+      path,
+    ],
+    { encoding: "utf8", timeout: 10000, maxBuffer: 256 * 1024, windowsHide: true }
+  );
+  if (probe.status === 0) {
+    try {
+      const info = JSON.parse(probe.stdout) as {
+        streams?: Array<{
+          codec_type?: string;
+          codec_name?: string;
+          width?: number;
+          height?: number;
+          avg_frame_rate?: string;
+          r_frame_rate?: string;
+          tags?: { timecode?: string };
+        }>;
+        format?: { duration?: string; tags?: { timecode?: string } };
+      };
+      const video = info.streams?.find((s) => s.codec_type === "video" || (s.width && s.height));
+      const audio = info.streams?.find((s) => s.codec_type === "audio");
+      const primary = video ?? audio;
+      if (video?.width && video?.height) out.resolution = `${video.width}x${video.height}`;
+      if (primary?.codec_name) out.codec = primary.codec_name;
+      if (video) out.fps = parseProbeRate(video.avg_frame_rate) ?? parseProbeRate(video.r_frame_rate);
+      const dur = Number(info.format?.duration);
+      if (Number.isFinite(dur) && dur > 0) out.durationSec = dur;
+      const tc =
+        video?.tags?.timecode ??
+        info.format?.tags?.timecode ??
+        info.streams?.find((s) => s.tags?.timecode)?.tags?.timecode;
+      if (tc) out.startTimecode = tc;
+    } catch {
+      // Keep unknown metadata explicit.
+    }
+  }
+  return out;
+}
+
+/**
+ * Scan `mediaDir` for candidate files matching each asset path on `ir` (by exact filename
+ * or stem) and collect deterministic metadata (bytes, SHA-256, optional ffprobe fps/codec/duration/TC)
+ * for `repairTimeline(..., { disambiguateRelink: true })`.
+ */
+export function collectRelinkCandidatesFromDir(
+  ir: TimelineIR,
+  mediaDir: string,
+  options: { probeMedia?: boolean } = {}
+): Record<string, RelinkCandidateDescriptor[]> {
+  const root = resolve(mediaDir);
+  const { byName, byStem } = indexMediaFiles(root);
+  const cache = new Map<string, RelinkCandidateDescriptor>();
+  const describeOnce = (filePath: string) => {
+    if (!cache.has(filePath)) {
+      cache.set(filePath, describeForDisambiguation(root, filePath, options.probeMedia !== false));
+    }
+    return cache.get(filePath)!;
+  };
+  const result: Record<string, RelinkCandidateDescriptor[]> = {};
+  const seenPaths = new Set<string>();
+  for (const asset of ir.assets) {
+    if (!asset.path?.trim() || seenPaths.has(asset.path)) continue;
+    seenPaths.add(asset.path);
+    const name = basename(asset.path.replace(/\\/g, "/"));
+    const matches = byName.get(key(name)) ?? byStem.get(stem(name)) ?? [];
+    if (matches.length > 0) {
+      result[asset.path] = matches.map(describeOnce);
+    }
+  }
+  return result;
+}
+
 /**
  * Shift source or timeline timecodes by an offset string (e.g. `"+01:00:00:00"`,
  * `"-00:00:02:00"`, `"+3.5s"`, `"-1.25s"`).

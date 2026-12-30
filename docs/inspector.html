@@ -1,0 +1,1620 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Timeline Inspector &amp; Repair Workbench · CutBridge v0.8.0</title>
+<meta name="description" content="Zero-upload browser NLE timeline inspector, opt-in repair workbench and local converter. Drop .otio, .fcpxml, .xml, .edl, CapCut draft_content.json or shot-manifest.json to diagnose, repair and export locally." />
+<link rel="canonical" href="https://xixihhhh.github.io/cutbridge/inspector.html">
+<meta property="og:title" content="CutBridge v0.8.0 · Zero-Upload Browser Timeline Inspector &amp; Repair Workbench" />
+<meta property="og:description" content="Inspect, repair and convert OTIO, FCPXML, Premiere XML, EDL, CapCut drafts and Shot Manifests 100% locally in your browser." />
+<meta property="og:image" content="https://xixihhhh.github.io/cutbridge/assets/social-preview.png" />
+<meta property="og:url" content="https://xixihhhh.github.io/cutbridge/inspector.html" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23111216'/%3E%3Cpath stroke='%23f5f6fa' stroke-width='4' d='M3 8h7m4 0h7M3 16h7m4 0h7'/%3E%3Cpath stroke='%23ffab6b' stroke-width='2' d='M12 2v20'/%3E%3C/svg%3E">
+<script>
+  (function () {
+    const preferred = new URLSearchParams(location.search).get("lang") || (navigator.language || "en").slice(0, 2);
+    if (preferred === "zh") document.documentElement.lang = "zh-CN";
+  })();
+</script>
+<style>
+  :root, [data-theme="dark"] {
+    --bg: #09090B;
+    --well: #101013;
+    --panel: #16161A;
+    --panel-2: #1C1C22;
+    --border: #232329;
+    --border-soft: #1B1B21;
+    --ink: #FAFAFA;
+    --ink-2: #D4D4D8;
+    --muted: #8B8B94;
+    --accent: #F97316;
+    --accent-soft: rgba(249, 115, 22, 0.14);
+    --btn-bg: #FAFAFA;
+    --btn-ink: #09090B;
+    --btn-hover: #E4E4E7;
+    --green: #3A9E78;
+    --green-fill: #12211B;
+    --green-border: #214537;
+    --yellow: #E5A93B;
+    --yellow-fill: #241D11;
+    --yellow-border: #4D3B1D;
+    --red: #E56363;
+    --red-fill: #261416;
+    --red-border: #522429;
+    --steel: #60A5FA;
+    --stone: #C8B89E;
+    --pine: #3A9E78;
+    --amber: #D9822B;
+    --purple: #A78BFA;
+    --grid-line: rgba(255, 255, 255, 0.03);
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC", sans-serif;
+  }
+  [data-theme="light"] {
+    --bg: #F7F6F2;
+    --well: #EFECE6;
+    --panel: #FFFFFF;
+    --panel-2: #F4F2EC;
+    --border: #DCD7CC;
+    --border-soft: #E8E4DA;
+    --ink: #121215;
+    --ink-2: #3F3F46;
+    --muted: #6C6B66;
+    --accent: #EA580C;
+    --accent-soft: rgba(234, 88, 12, 0.10);
+    --btn-bg: #121215;
+    --btn-ink: #FAFAFA;
+    --btn-hover: #27272A;
+    --green: #1F7A57;
+    --green-fill: #EAF5F0;
+    --green-border: #B9DEC9;
+    --yellow: #A16207;
+    --yellow-fill: #FEF6E7;
+    --yellow-border: #E8CCA0;
+    --red: #B93838;
+    --red-fill: #FBEFEF;
+    --red-border: #E8BCBC;
+    --steel: #2563EB;
+    --stone: #8C7A5E;
+    --pine: #1F7A57;
+    --amber: #B45309;
+    --purple: #7C3AED;
+    --grid-line: rgba(18, 18, 21, 0.04);
+  }
+  * { box-sizing: border-box; }
+  html[lang="en"] [lang="zh-CN"], html[lang="zh-CN"] [lang="en"] { display: none !important; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow-wrap: anywhere;
+  }
+  a { color: var(--ink); text-decoration: none; }
+  a:hover { color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button, select, input {
+    font: inherit;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  button, select { cursor: pointer; }
+  button:hover, select:hover { background: var(--panel-2); border-color: var(--muted); }
+  code, pre { font-family: var(--mono); }
+
+  .wrap { max-width: 1360px; margin: 0 auto; padding: 0 24px; }
+
+  nav {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 60px;
+    border-bottom: 1px solid var(--border);
+    gap: 14px;
+    padding: 8px 0;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: -0.025em;
+    flex-shrink: 0;
+  }
+  .brand-tag {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--accent);
+    border: 1px solid var(--border);
+    background: var(--panel);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .nav-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 13px;
+    font-weight: 550;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .nav-right a { color: var(--muted); }
+  .nav-right a:hover, .nav-right a.active { color: var(--ink); }
+  .nav-right a.active { color: var(--accent); }
+  .theme-btn {
+    padding: 5px 10px;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  header.hero {
+    padding: 28px 0 22px;
+    border-bottom: 1px solid var(--border);
+    background-image:
+      linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+  .hero-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--green);
+    background: var(--green-fill);
+    border: 1px solid var(--green-border);
+    padding: 4px 10px;
+    border-radius: 99px;
+    margin-bottom: 12px;
+  }
+  .eyebrow-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(24px, 3.2vw, 36px);
+    line-height: 1.12;
+    letter-spacing: -0.03em;
+    font-weight: 740;
+  }
+  .hero p {
+    margin: 8px 0 0;
+    color: var(--muted);
+    max-width: 740px;
+    font-size: 14.5px;
+  }
+  .target-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .target-box label {
+    font-family: var(--mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .target-box select {
+    padding: 7px 11px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    background: var(--well);
+  }
+
+  main { padding: 20px 0 48px; }
+
+  /* Dropzone & Built-in Samples */
+  .intake {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.85fr);
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  .dropzone {
+    position: relative;
+    background: var(--well);
+    border: 1.5px dashed var(--border);
+    border-radius: 8px;
+    padding: 16px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    transition: border-color 0.14s ease, background 0.14s ease;
+    cursor: pointer;
+    min-width: 0;
+  }
+  .dropzone:hover, .dropzone.drag-over {
+    border-color: var(--accent);
+    background: var(--panel);
+  }
+  .dropzone input[type="file"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+  .drop-title {
+    font-weight: 650;
+    font-size: 14px;
+    margin-bottom: 3px;
+  }
+  .drop-sub {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+  .drop-btn {
+    padding: 7px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    background: var(--btn-bg);
+    color: var(--btn-ink);
+    border-color: var(--btn-bg);
+    border-radius: 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    pointer-events: none;
+  }
+
+  .samples-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    min-width: 0;
+  }
+  .card-kicker {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .sample-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .sample-pill {
+    padding: 5px 10px;
+    font-size: 12px;
+    border-radius: 5px;
+    background: var(--well);
+    border: 1px solid var(--border);
+    color: var(--ink-2);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .sample-pill b {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent);
+    font-weight: 650;
+  }
+  .sample-pill[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--ink);
+  }
+
+  /* Error Banner */
+  .error-banner {
+    background: var(--red-fill);
+    border: 1px solid var(--red-border);
+    color: var(--red);
+    border-radius: 7px;
+    padding: 11px 14px;
+    margin-bottom: 14px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+  }
+  .error-banner[hidden] { display: none; }
+
+  /* KPI Strip */
+  .kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 16px;
+  }
+  .kpi {
+    background: var(--panel);
+    padding: 11px 14px;
+    min-width: 0;
+  }
+  .kpi-k {
+    font-family: var(--mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  .kpi-v {
+    margin-top: 4px;
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .kpi-s {
+    margin-top: 2px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .tone-green { color: var(--green); }
+  .tone-yellow { color: var(--yellow); }
+  .tone-red { color: var(--red); }
+
+  /* Timeline Visual */
+  .timeline-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 16px;
+    overflow: hidden;
+  }
+  .box-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--well);
+  }
+  .box-title {
+    font-weight: 650;
+    font-size: 13.5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .file-pill {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-2);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 2px 7px;
+    border-radius: 4px;
+  }
+  .seg-toggle {
+    display: inline-flex;
+    gap: 4px;
+  }
+  .seg-toggle button {
+    padding: 4px 9px;
+    font-size: 11.5px;
+    font-family: var(--mono);
+  }
+  .seg-toggle button[aria-pressed="true"] {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--ink);
+  }
+  .tl-stage {
+    padding: 12px 14px 14px;
+    background: var(--well);
+    overflow-x: auto;
+  }
+  .tl-ruler {
+    position: relative;
+    height: 22px;
+    margin-left: 118px;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    margin-bottom: 6px;
+    min-width: 240px;
+  }
+  .tl-tick {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-left: 1px solid var(--border);
+    padding-left: 4px;
+    white-space: nowrap;
+  }
+  .tl-marker-pin {
+    position: absolute;
+    bottom: -1px;
+    width: 8px;
+    height: 8px;
+    background: var(--accent);
+    transform: translateX(-4px) rotate(45deg);
+    border: 1px solid var(--bg);
+    cursor: pointer;
+    z-index: 3;
+  }
+  .tl-track {
+    display: grid;
+    grid-template-columns: 110px minmax(240px, 1fr);
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .tl-track:last-child { margin-bottom: 0; }
+  .tl-tname {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-right: 4px;
+  }
+  .tl-lane {
+    position: relative;
+    height: 30px;
+    background: var(--bg);
+    border: 1px solid var(--border-soft);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .tl-clip {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+    border-top-width: 2px;
+    padding: 0 5px;
+    display: flex;
+    align-items: center;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--ink);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    background: var(--panel-2);
+  }
+  .tl-clip.kind-video { border-top-color: var(--steel); background: rgba(96, 165, 250, 0.14); }
+  .tl-clip.kind-overlay { border-top-color: var(--stone); background: rgba(200, 184, 158, 0.14); }
+  .tl-clip.kind-audio, .tl-clip.kind-voiceover, .tl-clip.kind-bgm { border-top-color: var(--pine); background: rgba(58, 158, 120, 0.15); }
+  .tl-clip.kind-subtitle { border-top-color: var(--amber); background: rgba(217, 130, 43, 0.18); }
+  .tl-clip.overlap { border-color: var(--red); background: rgba(229, 99, 99, 0.22); }
+  .tl-gap {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    border-radius: 3px;
+    background: repeating-linear-gradient(125deg, rgba(139, 139, 148, 0.22) 0 4px, transparent 4px 8px);
+    border: 1px dashed var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .tl-inspect-bar {
+    padding: 8px 14px;
+    border-top: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--muted);
+    background: var(--panel);
+  }
+
+  /* Two-Column Workbench */
+  .grid-2 {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    min-width: 0;
+  }
+  .card-body { padding: 14px; }
+
+  /* Diagnostics List */
+  .diag-list { display: flex; flex-direction: column; gap: 8px; }
+  .diag-item {
+    border: 1px solid var(--border);
+    border-left-width: 3px;
+    border-radius: 6px;
+    padding: 9px 11px;
+    background: var(--well);
+  }
+  .diag-item.sev-red { border-left-color: var(--red); background: var(--red-fill); border-color: var(--red-border); }
+  .diag-item.sev-yellow { border-left-color: var(--yellow); background: var(--yellow-fill); border-color: var(--yellow-border); }
+  .diag-item.sev-green { border-left-color: var(--green); background: var(--green-fill); border-color: var(--green-border); }
+  .diag-top {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    margin-bottom: 3px;
+  }
+  .badge {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid currentColor;
+  }
+  .badge-red { color: var(--red); }
+  .badge-yellow { color: var(--yellow); }
+  .badge-green { color: var(--green); }
+  .badge-info { color: var(--steel); }
+  .diag-title { font-weight: 640; font-size: 13px; }
+  .diag-tc { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-left: auto; }
+  .diag-detail { font-size: 12.5px; color: var(--ink-2); }
+
+  /* Repair Controls */
+  .repair-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .chk-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 10px 11px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--well);
+    cursor: pointer;
+    min-width: 0;
+  }
+  .chk-card:hover { border-color: var(--muted); }
+  .chk-card.checked { border-color: var(--accent); background: var(--accent-soft); }
+  .chk-card input[type="checkbox"] {
+    margin-top: 2px;
+    width: 15px;
+    height: 15px;
+    accent-color: var(--accent);
+    flex-shrink: 0;
+  }
+  .chk-title { font-weight: 640; font-size: 12.5px; display: block; }
+  .chk-flag { font-family: var(--mono); font-size: 11px; color: var(--accent); display: block; margin-top: 2px; }
+  .repair-btns {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .btn-primary {
+    background: var(--btn-bg);
+    color: var(--btn-ink);
+    border-color: var(--btn-bg);
+    font-weight: 650;
+    padding: 7px 14px;
+    font-size: 12.5px;
+  }
+  .btn-primary:hover { background: var(--btn-hover); color: var(--btn-ink); }
+  .btn-ghost {
+    padding: 7px 12px;
+    font-size: 12.5px;
+  }
+
+  /* Before/After Diff */
+  .ba-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 10px;
+  }
+  .ba-table th, .ba-table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border-soft);
+    text-align: left;
+  }
+  .ba-table th { color: var(--muted); font-size: 10.5px; text-transform: uppercase; }
+  .diff-line {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    padding: 5px 8px;
+    border-radius: 4px;
+    margin-bottom: 5px;
+    background: var(--well);
+    border: 1px solid var(--border-soft);
+  }
+  .diff-line.added { color: var(--green); border-color: var(--green-border); background: var(--green-fill); }
+  .diff-line.removed { color: var(--red); border-color: var(--red-border); background: var(--red-fill); }
+  .diff-line.modified { color: var(--yellow); border-color: var(--yellow-border); background: var(--yellow-fill); }
+
+  /* Export Panel */
+  .export-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .exp-btn {
+    padding: 9px 11px;
+    text-align: left;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    background: var(--well);
+  }
+  .exp-btn strong { font-size: 12.5px; display: block; }
+  .exp-btn small { font-family: var(--mono); font-size: 10.5px; color: var(--muted); display: block; }
+  .exp-btn .ext {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent);
+    font-weight: 650;
+    flex-shrink: 0;
+  }
+
+  pre.code-preview {
+    margin: 0;
+    max-height: 300px;
+    overflow: auto;
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 11px 12px;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--ink-2);
+    white-space: pre;
+  }
+  .mini-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .mini-table th, .mini-table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border-soft);
+    text-align: left;
+    vertical-align: top;
+  }
+  .mini-table th {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .toast {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    background: var(--btn-bg);
+    color: var(--btn-ink);
+    padding: 9px 14px;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    z-index: 20;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  }
+  .toast[hidden] { display: none; }
+
+  footer {
+    margin-top: 26px;
+    padding: 20px 0 32px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  footer a { color: var(--ink-2); }
+
+  @media (max-width: 1080px) {
+    .intake { grid-template-columns: 1fr; }
+    .kpi-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 720px) {
+    .wrap { padding: 0 14px; }
+    .nav-right a.hide-sm { display: none; }
+    .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .repair-grid { grid-template-columns: 1fr; }
+    .export-grid { grid-template-columns: 1fr; }
+    .dropzone { flex-direction: column; align-items: flex-start; }
+    .tl-ruler { margin-left: 86px; }
+    .tl-track { grid-template-columns: 78px minmax(200px, 1fr); }
+  }
+  @media (max-width: 460px) {
+    .brand-tag { display: none; }
+    .nav-right { gap: 8px; font-size: 12px; }
+    .theme-btn { padding: 5px 8px; font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="brand" href="./">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="2.25" y="5.25" width="7.25" height="5" rx="1" stroke="currentColor" stroke-width="1.75"/>
+        <rect x="14.5" y="5.25" width="7.25" height="5" rx="1" stroke="currentColor" stroke-width="1.75"/>
+        <rect x="2.25" y="13.75" width="7.25" height="5" rx="1" stroke="currentColor" stroke-width="1.75" stroke-opacity="0.5"/>
+        <rect x="14.5" y="13.75" width="7.25" height="5" rx="1" stroke="currentColor" stroke-width="1.75" stroke-opacity="0.5"/>
+        <line x1="12" y1="2.5" x2="12" y2="21.5" stroke="#F97316" stroke-width="1.75" stroke-linecap="round"/>
+        <circle cx="12" cy="3.25" r="1.4" fill="#F97316"/>
+      </svg>
+      <span>CutBridge</span>
+      <span class="brand-tag">v0.8.0</span>
+    </a>
+    <div class="nav-right">
+      <a class="hide-sm" href="./"><span lang="en">Home</span><span lang="zh-CN">首页</span></a>
+      <a class="active" href="inspector.html"><span lang="en">Inspector</span><span lang="zh-CN">在线诊断台</span></a>
+      <a href="conformance-matrix.html"><span lang="en">88-Case Matrix</span><span lang="zh-CN">兼容矩阵</span></a>
+      <a class="hide-sm" href="otio-benchmark.html"><span lang="en">OTIO</span><span lang="zh-CN">OTIO 基准</span></a>
+      <a class="hide-sm" href="demo-diff.html"><span lang="en">Diff</span><span lang="zh-CN">差异演示</span></a>
+      <a class="hide-sm" href="https://github.com/xixihhhh/cutbridge">GitHub</a>
+      <button class="theme-btn" id="theme-toggle" type="button">Light</button>
+      <button class="theme-btn" id="language" type="button">中文</button>
+    </div>
+  </nav>
+</div>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="hero-row">
+      <div>
+        <div class="eyebrow">
+          <span class="eyebrow-dot"></span>
+          <span lang="en">Zero Upload · 100% Local Browser Kernel · No Server</span>
+          <span lang="zh-CN">零上传 · 100% 浏览器本地内核 · 零网络请求</span>
+        </div>
+        <h1>
+          <span lang="en">Timeline Inspector &amp; Repair Workbench</span>
+          <span lang="zh-CN">浏览器时间线诊断、修复与转换台</span>
+        </h1>
+        <p>
+          <span lang="en">Drop a real <code>.otio</code>, <code>.fcpxml</code>, <code>.xml</code> (Premiere/FCP7), <code>.edl</code>, CapCut <code>draft_content.json</code> or <code>.shot-manifest.json</code>. Audit frame math, overlaps, nests and sync locally, preview opt-in repairs with live before/after diff, and download converted exports directly.</span>
+          <span lang="zh-CN">直接拖入本地 <code>.otio</code>、<code>.fcpxml</code>、<code>.xml</code>（Premiere/FCP7）、<code>.edl</code>、剪映 <code>draft_content.json</code> 或 <code>.shot-manifest.json</code>。全部在浏览器本地完成逐项诊断、可选修补、前后 Diff 对比与多格式导出。</span>
+        </p>
+      </div>
+      <div class="target-box">
+        <label for="target-format">
+          <span lang="en">Target Audit Format</span>
+          <span lang="zh-CN">目标格式</span>
+        </label>
+        <select id="target-format" aria-label="Target format">
+          <option value="otio">OTIO (.otio)</option>
+          <option value="fcpxml">FCPXML v1.10 (.fcpxml)</option>
+          <option value="xmeml">Premiere / FCP7 (.xml)</option>
+          <option value="capcut">CapCut / 剪映 (draft_content.json)</option>
+          <option value="manifest">Shot Manifest (.shot-manifest.json)</option>
+          <option value="edl">CMX 3600 EDL (.edl)</option>
+        </select>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="intake">
+    <div class="dropzone" id="dropzone">
+      <input type="file" id="file-input" accept=".otio,.fcpxml,.xml,.edl,.json,.srt,.vtt,.ass" aria-label="Load local timeline file" />
+      <div>
+        <div class="drop-title">
+          <span lang="en">Drop a timeline file here or browse locally</span>
+          <span lang="zh-CN">拖入本地时间线文件，或点击选择</span>
+        </div>
+        <div class="drop-sub" id="drop-status">.otio · .fcpxml · .xml · .edl · draft_content.json · .shot-manifest.json</div>
+      </div>
+      <span class="drop-btn">
+        <span lang="en">Choose File</span>
+        <span lang="zh-CN">选择文件</span>
+      </span>
+    </div>
+
+    <div class="samples-card">
+      <div class="card-kicker">
+        <span>
+          <span lang="en">Built-in Authentic Corpus Cases (1-Click Load)</span>
+          <span lang="zh-CN">一键加载内置真实复杂样本</span>
+        </span>
+        <span style="font-family:var(--mono);color:var(--accent)">88-case corpus</span>
+      </div>
+      <div class="sample-pills" id="sample-pills"></div>
+    </div>
+  </div>
+
+  <div class="error-banner" id="error-banner" hidden role="alert"></div>
+
+  <section class="kpi-strip" aria-label="Timeline metrics">
+    <div class="kpi">
+      <div class="kpi-k"><span lang="en">Total Frames</span><span lang="zh-CN">总帧数</span></div>
+      <div class="kpi-v" id="kpi-frames">—</div>
+      <div class="kpi-s" id="kpi-dur">—</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-k"><span lang="en">Rate · DF / NDF</span><span lang="zh-CN">帧率 · DF / NDF</span></div>
+      <div class="kpi-v" id="kpi-fps">—</div>
+      <div class="kpi-s" id="kpi-res">—</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-k"><span lang="en">Start / End TC</span><span lang="zh-CN">起始 / 总时码</span></div>
+      <div class="kpi-v" id="kpi-tc">—</div>
+      <div class="kpi-s" id="kpi-start-tc">—</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-k"><span lang="en">Structure</span><span lang="zh-CN">轨数 / 片段</span></div>
+      <div class="kpi-v" id="kpi-struct">—</div>
+      <div class="kpi-s" id="kpi-sub-mark">—</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-k"><span lang="en">Fidelity Audit</span><span lang="zh-CN">保真回读</span></div>
+      <div class="kpi-v" id="kpi-fidelity">—</div>
+      <div class="kpi-s" id="kpi-fidelity-sub">—</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-k"><span lang="en">Pre-Delivery Lint</span><span lang="zh-CN">交付体检</span></div>
+      <div class="kpi-v" id="kpi-lint">—</div>
+      <div class="kpi-s" id="kpi-lint-sub">—</div>
+    </div>
+  </section>
+
+  <section class="timeline-box" aria-label="Visual timeline tracks">
+    <div class="box-head">
+      <div class="box-title">
+        <span lang="en">Track &amp; Clip Map</span>
+        <span lang="zh-CN">轨道与片段结构</span>
+        <span class="file-pill" id="active-file-pill">—</span>
+      </div>
+      <div class="seg-toggle" id="view-toggle">
+        <button type="button" id="btn-view-active" aria-pressed="true">
+          <span lang="en">Active View</span><span lang="zh-CN">当前视图</span>
+        </button>
+        <button type="button" id="btn-view-before" aria-pressed="false" hidden>
+          <span lang="en">Original (Before Repair)</span><span lang="zh-CN">修复前原态</span>
+        </button>
+      </div>
+    </div>
+    <div class="tl-stage" id="tl-stage"></div>
+    <div class="tl-inspect-bar" id="tl-inspect-bar">
+      <span lang="en">Click any clip or marker on the timeline to inspect exact rational frames and source timecode.</span>
+      <span lang="zh-CN">点击轨道上的任意片段或标记，查看精确帧区间与源素材时码。</span>
+    </div>
+  </section>
+
+  <div class="grid-2">
+    <div class="stack">
+      <section class="card" aria-label="Diagnostics">
+        <div class="box-head">
+          <div class="box-title">
+            <span lang="en">Itemized Diagnostics</span>
+            <span lang="zh-CN">逐项诊断明细</span>
+          </div>
+          <span class="file-pill" id="diag-count-pill">0</span>
+        </div>
+        <div class="card-body">
+          <div class="diag-list" id="diag-list"></div>
+        </div>
+      </section>
+
+      <section class="card" aria-label="Opt-in repair pipeline">
+        <div class="box-head">
+          <div class="box-title">
+            <span lang="en">Opt-In Repair Pipeline (<code>cutbridge repair</code>)</span>
+            <span lang="zh-CN">显式可选修复流水线（<code>cutbridge repair</code>）</span>
+          </div>
+          <span class="file-pill" id="repair-state-pill">OFF</span>
+        </div>
+        <div class="card-body">
+          <div class="repair-grid">
+            <label class="chk-card" data-opt="flattenNests">
+              <input type="checkbox" id="opt-flattenNests" />
+              <span>
+                <span class="chk-title"><span lang="en">Flatten FCP7 Nests</span><span lang="zh-CN">展平 FCP7 嵌套序列</span></span>
+                <span class="chk-flag">--flatten-nests</span>
+              </span>
+            </label>
+            <label class="chk-card" data-opt="splitCaptionLanes">
+              <input type="checkbox" id="opt-splitCaptionLanes" />
+              <span>
+                <span class="chk-title"><span lang="en">Split Caption Lanes (S1/S2/Sn)</span><span lang="zh-CN">拆分重叠字幕轨 S1/S2/Sn</span></span>
+                <span class="chk-flag">--split-caption-lanes</span>
+              </span>
+            </label>
+            <label class="chk-card" data-opt="fixSync">
+              <input type="checkbox" id="opt-fixSync" />
+              <span>
+                <span class="chk-title"><span lang="en">Fix A/V Sync &amp; Mic Swap Plan</span><span lang="zh-CN">修正音画偏移与错麦方案</span></span>
+                <span class="chk-flag">--fix-sync</span>
+              </span>
+            </label>
+            <label class="chk-card" data-opt="disambiguateRelink">
+              <input type="checkbox" id="opt-disambiguateRelink" />
+              <span>
+                <span class="chk-title"><span lang="en">Disambiguate Relink Candidates</span><span lang="zh-CN">同名 / 代理素材回链消歧</span></span>
+                <span class="chk-flag">--disambiguate-relink</span>
+              </span>
+            </label>
+          </div>
+          <div class="repair-btns">
+            <button type="button" class="btn-primary" id="btn-all-safe">
+              <span lang="en">Enable All Safe Repairs (--all-safe)</span>
+              <span lang="zh-CN">一键启用安全修复（--all-safe）</span>
+            </button>
+            <button type="button" class="btn-ghost" id="btn-reset-repair">
+              <span lang="en">Reset to Unmodified</span>
+              <span lang="zh-CN">还原默认原态</span>
+            </button>
+          </div>
+          <div id="repair-diff-panel"></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="card" aria-label="Local export and download">
+        <div class="box-head">
+          <div class="box-title">
+            <span lang="en">1-Click Local Export &amp; Download</span>
+            <span lang="zh-CN">一键本地导出下载</span>
+          </div>
+          <span class="file-pill" id="export-mode-pill">Original</span>
+        </div>
+        <div class="card-body">
+          <div class="export-grid">
+            <button type="button" class="exp-btn" data-export="otio">
+              <span><strong>OpenTimelineIO</strong><small><span lang="en">Python OTIO 0.18.1 compatible</span><span lang="zh-CN">兼容 Python OTIO 0.18.1</span></small></span>
+              <span class="ext">.otio</span>
+            </button>
+            <button type="button" class="exp-btn" data-export="fcpxml">
+              <span><strong>FCPXML v1.10</strong><small><span lang="en">DaVinci Resolve / Final Cut Pro</span><span lang="zh-CN">达芬奇 / Final Cut Pro</span></small></span>
+              <span class="ext">.fcpxml</span>
+            </button>
+            <button type="button" class="exp-btn" data-export="xmeml">
+              <span><strong>Premiere / FCP7 XML</strong><small><span lang="en">xmeml v4 flat tracks</span><span lang="zh-CN">xmeml v4 平面轨道</span></small></span>
+              <span class="ext">.xml</span>
+            </button>
+            <button type="button" class="exp-btn" data-export="capcut">
+              <span><strong>CapCut / 剪映</strong><small><span lang="en">Plaintext draft_content.json</span><span lang="zh-CN">明文草稿 JSON</span></small></span>
+              <span class="ext">.json</span>
+            </button>
+            <button type="button" class="exp-btn" data-export="manifest">
+              <span><strong>Shot Manifest v1.0</strong><small><span lang="en">Open AI Video Suite schema</span><span lang="zh-CN">开放镜头清单规范</span></small></span>
+              <span class="ext">.json</span>
+            </button>
+            <button type="button" class="exp-btn" data-export="markers-csv">
+              <span><strong>Fix Markers CSV</strong><small><span lang="en">DaVinci Resolve marker import</span><span lang="zh-CN">达芬奇修订标记表</span></small></span>
+              <span class="ext">.csv</span>
+            </button>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <span class="card-kicker" style="margin:0;" id="preview-meta">Preview</span>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn-ghost" id="btn-download-report" style="padding:4px 9px;font-size:11.5px;">
+                <span lang="en">Download Report JSON</span><span lang="zh-CN">导出报告 JSON</span>
+              </button>
+              <button type="button" class="btn-ghost" id="btn-copy-preview" style="padding:4px 9px;font-size:11.5px;">
+                <span lang="en">Copy Output</span><span lang="zh-CN">复制内容</span>
+              </button>
+            </div>
+          </div>
+          <pre class="code-preview" id="code-preview"></pre>
+        </div>
+      </section>
+
+      <section class="card" aria-label="Assets and markers">
+        <div class="box-head">
+          <div class="box-title">
+            <span lang="en">Media Assets &amp; Markers</span>
+            <span lang="zh-CN">素材清单与标记</span>
+          </div>
+          <span class="file-pill" id="asset-count-pill">0</span>
+        </div>
+        <div class="card-body" id="assets-markers-body"></div>
+      </section>
+    </div>
+  </div>
+
+  <footer>
+    <div>
+      <span lang="en">MIT License · 100% client-side execution via <code>cutbridge-browser.js</code> · Default <code>convert</code> preserves honest format limitations</span>
+      <span lang="zh-CN">MIT 开源 · 经由 <code>cutbridge-browser.js</code> 全程浏览器本地运行 · 默认 <code>convert</code> 绝不掩盖真实格式局限</span>
+    </div>
+    <div>
+      <a href="./"><span lang="en">Home</span><span lang="zh-CN">首页</span></a> ·
+      <a href="conformance-matrix.html"><span lang="en">88-Case Matrix</span><span lang="zh-CN">兼容矩阵</span></a> ·
+      <a href="otio-benchmark.html"><span lang="en">OTIO Benchmark</span><span lang="zh-CN">OTIO 基准</span></a> ·
+      <a href="https://github.com/xixihhhh/cutbridge">GitHub</a>
+    </div>
+  </footer>
+</main>
+
+<div class="toast" id="toast" hidden aria-live="polite"></div>
+
+<script src="assets/cutbridge-browser.js"></script>
+<script>
+(function () {
+  const CB = window.CutBridge;
+  const page = document.documentElement;
+  const langBtn = document.getElementById("language");
+  const themeBtn = document.getElementById("theme-toggle");
+  const targetSel = document.getElementById("target-format");
+  const dropzone = document.getElementById("dropzone");
+  const fileInput = document.getElementById("file-input");
+  const dropStatus = document.getElementById("drop-status");
+  const samplePillsEl = document.getElementById("sample-pills");
+  const errEl = document.getElementById("error-banner");
+  const tlStage = document.getElementById("tl-stage");
+  const tlBar = document.getElementById("tl-inspect-bar");
+  const diagList = document.getElementById("diag-list");
+  const repairDiffPanel = document.getElementById("repair-diff-panel");
+  const codePreview = document.getElementById("code-preview");
+  const previewMeta = document.getElementById("preview-meta");
+  const assetsBody = document.getElementById("assets-markers-body");
+  const toastEl = document.getElementById("toast");
+
+  const optChecks = {
+    flattenNests: document.getElementById("opt-flattenNests"),
+    splitCaptionLanes: document.getElementById("opt-splitCaptionLanes"),
+    fixSync: document.getElementById("opt-fixSync"),
+    disambiguateRelink: document.getElementById("opt-disambiguateRelink"),
+  };
+
+  const state = {
+    sampleId: null,
+    fileName: "",
+    rawContent: "",
+    candidates: undefined,
+    targetFormat: "otio",
+    showBeforeTimeline: false,
+    beforeView: null,
+    activeView: null,
+    repairResult: null,
+    diffResult: null,
+  };
+
+  const isZh = () => page.lang === "zh-CN";
+  const t = (en, zh) => (isZh() ? zh : en);
+  const esc = (s) =>
+    String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
+  let toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2200);
+  }
+
+  function anyRepairEnabled() {
+    return Object.values(optChecks).some((c) => c.checked);
+  }
+
+  function syncCheckboxStyles() {
+    for (const [key, input] of Object.entries(optChecks)) {
+      const card = document.querySelector('.chk-card[data-opt="' + key + '"]');
+      if (card) card.classList.toggle("checked", input.checked);
+    }
+  }
+
+  function renderSamplePills() {
+    samplePillsEl.innerHTML = CB.BUILTIN_SAMPLES.map((s) => {
+      const pressed = state.sampleId === s.id ? "true" : "false";
+      const label = isZh() ? s.titleZh : s.titleEn;
+      return '<button type="button" class="sample-pill" data-sample="' + esc(s.id) + '" aria-pressed="' + pressed + '"><b>' + esc(s.id) + '</b><span>' + esc(label) + '</span></button>';
+    }).join("");
+    for (const btn of samplePillsEl.querySelectorAll("button[data-sample]")) {
+      btn.onclick = () => loadBuiltInSample(btn.dataset.sample);
+    }
+  }
+
+  function loadBuiltInSample(id) {
+    const sample = CB.BUILTIN_SAMPLES.find((s) => s.id === id) || CB.BUILTIN_SAMPLES[0];
+    if (!sample) return;
+    state.sampleId = sample.id;
+    state.fileName = sample.fileName;
+    state.rawContent = sample.content;
+    state.candidates = sample.suggestedCandidates;
+    state.targetFormat = sample.defaultTarget;
+    targetSel.value = sample.defaultTarget;
+    state.showBeforeTimeline = false;
+    for (const c of Object.values(optChecks)) c.checked = false;
+    syncCheckboxStyles();
+    dropStatus.textContent = sample.fileName + " · " + sample.content.length + " B (" + t("built-in authentic corpus sample", "内置真实语料样本") + ")";
+    renderSamplePills();
+    evaluate();
+  }
+
+  function loadUserFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      state.sampleId = null;
+      state.fileName = file.name;
+      state.rawContent = String(reader.result || "");
+      state.candidates = undefined;
+      state.showBeforeTimeline = false;
+      for (const c of Object.values(optChecks)) c.checked = false;
+      syncCheckboxStyles();
+      dropStatus.textContent = file.name + " · " + file.size + " B (" + t("local file · 0 bytes uploaded", "本地文件 · 0 字节上传") + ")";
+      renderSamplePills();
+      evaluate();
+    };
+    reader.readAsText(file);
+  }
+
+  function evaluate() {
+    errEl.hidden = true;
+    errEl.textContent = "";
+    if (!state.rawContent) return;
+    try {
+      const repairOn = anyRepairEnabled();
+      if (repairOn) {
+        const res = CB.repairInBrowser(state.rawContent, {
+          fileName: state.fileName,
+          targetFormat: state.targetFormat,
+          flattenNests: optChecks.flattenNests.checked,
+          splitCaptionLanes: optChecks.splitCaptionLanes.checked,
+          fixSync: optChecks.fixSync.checked,
+          disambiguateRelink: optChecks.disambiguateRelink.checked,
+          relinkCandidates: state.candidates,
+        });
+        state.beforeView = res.beforeView;
+        state.activeView = res.afterView;
+        state.repairResult = res.repair;
+        state.diffResult = res.diff;
+      } else {
+        const view = CB.inspectInBrowser(state.rawContent, {
+          fileName: state.fileName,
+          targetFormat: state.targetFormat,
+          relinkCandidates: state.candidates,
+        });
+        state.beforeView = view;
+        state.activeView = view;
+        state.repairResult = null;
+        state.diffResult = null;
+        state.showBeforeTimeline = false;
+      }
+      renderAll();
+    } catch (err) {
+      errEl.textContent = (err && err.message) ? err.message : String(err);
+      errEl.hidden = false;
+    }
+  }
+
+  function gradeTone(grade) {
+    return grade === "green" ? "tone-green" : grade === "red" ? "tone-red" : "tone-yellow";
+  }
+
+  function renderAll() {
+    const view = state.activeView;
+    const before = state.beforeView;
+    const rep = state.repairResult;
+    if (!view || !before) return;
+
+    // KPIs
+    document.getElementById("kpi-frames").textContent = view.totalFrames + "f";
+    document.getElementById("kpi-dur").textContent = view.durationSec.toFixed(3) + "s · " + view.sourceFormat + " → " + view.targetFormat;
+    document.getElementById("kpi-fps").textContent = view.fpsLabel;
+    document.getElementById("kpi-res").textContent = view.resolution;
+    document.getElementById("kpi-tc").textContent = view.durationTimecode;
+    document.getElementById("kpi-start-tc").textContent = t("Start ", "起码 ") + view.startTimecode;
+    document.getElementById("kpi-struct").textContent =
+      view.trackCount + t(" trk · ", " 轨 · ") + view.clipCount + t(" clip", " 片段");
+    document.getElementById("kpi-sub-mark").textContent =
+      view.subtitleCount + t(" sub · ", " 字幕 · ") + view.markerCount + t(" mk", " 标记");
+
+    const fidEl = document.getElementById("kpi-fidelity");
+    fidEl.className = "kpi-v " + gradeTone(view.fidelityReport.grade);
+    fidEl.textContent = view.fidelityReport.grade.toUpperCase() + " " + view.fidelityReport.score + "/100";
+    const fidSub = document.getElementById("kpi-fidelity-sub");
+    if (rep && before.fidelityReport.score !== view.fidelityReport.score) {
+      fidSub.textContent = t("Before ", "修复前 ") + before.fidelityReport.score + " → " + view.fidelityReport.score;
+    } else {
+      fidSub.textContent = view.fidelityReport.summary.red + " red · " + view.fidelityReport.summary.yellow + " yellow";
+    }
+
+    const lintEl = document.getElementById("kpi-lint");
+    lintEl.className = "kpi-v " + (view.lintReport.errorCount > 0 ? "tone-red" : view.lintReport.warningCount > 0 ? "tone-yellow" : "tone-green");
+    lintEl.textContent = view.lintReport.errorCount + "E / " + view.lintReport.warningCount + "W";
+    const lintSub = document.getElementById("kpi-lint-sub");
+    if (rep && before.lintReport.errorCount !== view.lintReport.errorCount) {
+      lintSub.textContent = t("Errors ", "错误 ") + before.lintReport.errorCount + " → " + view.lintReport.errorCount;
+    } else {
+      lintSub.textContent = view.lintReport.passed ? t("PASS", "通过") : t("BLOCKED", "阻断");
+    }
+
+    // Active file pill & timeline view toggle
+    document.getElementById("active-file-pill").textContent = state.fileName + " (" + view.sourceFormat + ")";
+    const btnActive = document.getElementById("btn-view-active");
+    const btnBefore = document.getElementById("btn-view-before");
+    btnBefore.hidden = !rep;
+    btnActive.setAttribute("aria-pressed", String(!state.showBeforeTimeline));
+    btnBefore.setAttribute("aria-pressed", String(state.showBeforeTimeline));
+    document.getElementById("repair-state-pill").textContent = rep ? (rep.changed ? t("REPAIRED", "已修补") : t("NO-OP", "无变更")) : "OFF";
+    document.getElementById("export-mode-pill").textContent = rep ? t("Repaired IR", "修复后导出") : t("Original IR", "原始导出");
+
+    renderTimeline(state.showBeforeTimeline && before ? before : view);
+    renderDiagnostics(view);
+    renderRepairDiff(before, view, rep);
+    renderExportPreview(view);
+    renderAssetsMarkers(view);
+  }
+
+  function renderTimeline(view) {
+    const totalSec = Math.max(view.durationSec, 0.1);
+    const ticks = 5;
+    let rulerHtml = '<div class="tl-ruler">';
+    for (let i = 0; i <= ticks; i++) {
+      const pct = (i / ticks) * 100;
+      const sec = (totalSec * i) / ticks;
+      const frames = Math.round(sec * view.fpsDecimal);
+      const posStyle =
+        i === ticks
+          ? "right:0;border-left:none;border-right:1px solid var(--border);padding-left:0;padding-right:4px;"
+          : "left:" + pct.toFixed(2) + "%;";
+      rulerHtml += '<span class="tl-tick" style="' + posStyle + '">' + sec.toFixed(2) + 's (' + frames + 'f)</span>';
+    }
+    for (const m of view.markers) {
+      const pct = Math.min(100, Math.max(0, (m.timeSec / totalSec) * 100));
+      rulerHtml += '<span class="tl-marker-pin" style="left:' + pct.toFixed(2) + '%;" title="' + esc(m.name + " @ " + m.timecode) + '" data-marker="' + esc(m.name + " @ " + m.timecode + " — " + m.note) + '"></span>';
+    }
+    rulerHtml += "</div>";
+
+    let tracksHtml = "";
+    for (const tr of view.tracks) {
+      let laneInner = "";
+      let maxEnd = 0;
+      for (let i = 0; i < tr.clips.length; i++) {
+        const c = tr.clips[i];
+        const prev = i > 0 ? tr.clips[i - 1] : null;
+        const isOverlap = prev && prev.endSec > c.startSec + 0.001;
+        const left = Math.min(100, Math.max(0, (c.startSec / totalSec) * 100));
+        const width = Math.max(2.5, Math.min(100 - left, ((c.endSec - c.startSec) / totalSec) * 100));
+        maxEnd = Math.max(maxEnd, c.endSec);
+        const label = c.text ? c.text : c.name;
+        const meta = [
+          tr.name,
+          label,
+          c.startFrames + "–" + c.endFrames + "f (" + c.startSec + "s–" + c.endSec + "s)",
+          "src " + c.sourceInSec + "s–" + c.sourceOutSec + "s",
+          c.speed !== 1 ? c.speed + "x" : "",
+          c.language ? "lang=" + c.language : "",
+          c.speaker ? "spk=" + c.speaker : "",
+          c.sourcePath ? c.sourcePath : "",
+        ].filter(Boolean).join(" · ");
+        laneInner +=
+          '<div class="tl-clip kind-' + esc(tr.kind) + (isOverlap ? " overlap" : "") + '" style="left:' + left.toFixed(2) + '%;width:' + width.toFixed(2) + '%;" data-info="' + esc(meta) + '" title="' + esc(meta) + '">' +
+          esc(label) +
+          "</div>";
+      }
+      if (tr.trailingGapSec > 0) {
+        const left = Math.min(100, (maxEnd / totalSec) * 100);
+        const width = Math.max(3, Math.min(100 - left, (tr.trailingGapSec / totalSec) * 100));
+        laneInner += '<div class="tl-gap" style="left:' + left.toFixed(2) + '%;width:' + width.toFixed(2) + '%;">gap ' + tr.trailingGapSec + "s</div>";
+      }
+      tracksHtml +=
+        '<div class="tl-track"><div class="tl-tname" title="' + esc(tr.name) + '">' + esc(tr.name) + '</div><div class="tl-lane">' + laneInner + "</div></div>";
+    }
+
+    tlStage.innerHTML = rulerHtml + tracksHtml;
+    for (const el of tlStage.querySelectorAll("[data-info],[data-marker]")) {
+      el.onclick = () => {
+        tlBar.textContent = el.dataset.info || el.dataset.marker || "";
+      };
+    }
+  }
+
+  function renderDiagnostics(view) {
+    document.getElementById("diag-count-pill").textContent = String(view.diagnostics.length);
+    if (view.diagnostics.length === 0) {
+      diagList.innerHTML =
+        '<div class="diag-item sev-green"><div class="diag-top"><span class="badge badge-green">PASS</span><span class="diag-title">' +
+        esc(t("No structural, overlap, nesting, or sync defects detected for target " + view.targetFormat + ".", "针对目标格式 " + view.targetFormat + " 未检出结构、重叠、嵌套或同步缺陷。")) +
+        "</span></div></div>";
+      return;
+    }
+    diagList.innerHTML = view.diagnostics.map((d) => {
+      const sevClass = d.severity === "red" ? "sev-red" : d.severity === "yellow" ? "sev-yellow" : "sev-green";
+      const badgeClass = d.severity === "red" ? "badge-red" : d.severity === "yellow" ? "badge-yellow" : "badge-info";
+      return (
+        '<div class="diag-item ' + sevClass + '">' +
+        '<div class="diag-top">' +
+        '<span class="badge ' + badgeClass + '">' + esc(d.severity) + "</span>" +
+        '<span class="badge badge-info">' + esc(d.category) + "</span>" +
+        '<span class="diag-title">' + esc(d.title) + "</span>" +
+        (d.timecode ? '<span class="diag-tc">' + esc(d.timecode) + "</span>" : "") +
+        "</div>" +
+        '<div class="diag-detail">' + esc(d.detail) + "</div>" +
+        "</div>"
+      );
+    }).join("");
+  }
+
+  function renderRepairDiff(before, after, rep) {
+    if (!rep) {
+      repairDiffPanel.innerHTML =
+        '<div class="diff-line">' +
+        esc(t("Repair is OFF. Default inspection & conversion remain 100% honest with zero hidden mutations. Toggle any repair pass above to preview exact before/after diff.", "修复默认关闭，保持原始检查与转换完全诚实透明。勾选上方任意修复项即可实时预览修复前后 Diff。")) +
+        "</div>";
+      return;
+    }
+
+    let html = '<table class="ba-table"><thead><tr><th>' +
+      esc(t("Metric", "指标")) + "</th><th>" + esc(t("Before", "修复前")) + "</th><th>" + esc(t("After", "修复后")) + "</th></tr></thead><tbody>" +
+      "<tr><td>" + esc(t("Duration", "总帧数")) + "</td><td>" + rep.before.durationFrames + "f</td><td>" + rep.after.durationFrames + "f (Δ" + (rep.after.durationFrames - rep.before.durationFrames) + "f)</td></tr>" +
+      "<tr><td>" + esc(t("Fidelity", "保真分")) + "</td><td>" + rep.before.fidelityGrade.toUpperCase() + " " + rep.before.fidelityScore + "</td><td class='" + gradeTone(rep.after.fidelityGrade) + "'>" + rep.after.fidelityGrade.toUpperCase() + " " + rep.after.fidelityScore + "</td></tr>" +
+      "<tr><td>" + esc(t("Lint Errors", "校验错误")) + "</td><td>" + rep.before.lintErrors + "</td><td class='" + (rep.after.lintErrors === 0 ? "tone-green" : "tone-red") + "'>" + rep.after.lintErrors + "</td></tr>" +
+      "<tr><td>" + esc(t("Tracks / Markers", "轨数 / 标记")) + "</td><td>" + rep.before.trackCount + " / " + rep.before.markerCount + "</td><td>" + rep.after.trackCount + " / " + rep.after.markerCount + "</td></tr>" +
+      "</tbody></table>";
+
+    if (rep.actions.length === 0) {
+      html += '<div class="diff-line">' + esc(t("No repairable defects matched the enabled passes for this timeline.", "当前时间线没有命中已启用修复项的缺陷。")) + "</div>";
+    } else {
+      for (const act of rep.actions) {
+        const cls = act.severity === "applied" ? "added" : act.severity === "plan" ? "modified" : "removed";
+        html += '<div class="diff-line ' + cls + '">[' + esc(act.pass) + " · " + esc(act.severity) + "] " + esc(act.summary) + "</div>";
+      }
+    }
+
+    if (rep.micSwapPlan.length > 0) {
+      for (const m of rep.micSwapPlan) {
+        html += '<div class="diff-line modified">MIC SWAP PLAN · ' + esc(m.recommendation) + "</div>";
+      }
+    }
+
+    if (rep.relinkPlan.confirmationChecklist.length > 0) {
+      for (const item of rep.relinkPlan.confirmationChecklist) {
+        html += '<div class="diff-line ' + (item.applied ? "added" : "modified") + '">RELINK · ' +
+          esc(item.from + " → " + (item.selectedPath || "unresolved") + " (" + item.confidence + ", margin +" + item.margin + ")") +
+          "</div>";
+        for (const c of item.candidates) {
+          html += '<div class="diff-line">  • ' + esc(c.relativePath + " [" + c.score + "/100] — " + c.breakdown.notes.join("; ")) + "</div>";
+        }
+      }
+    }
+
+    if (rep.diff.changes.length > 0) {
+      for (const ch of rep.diff.changes) {
+        const sign = ch.kind === "added" ? "+ " : ch.kind === "removed" ? "- " : "~ ";
+        const deltaStr = ch.deltas.map((d) => d.summary).join(" · ");
+        html += '<div class="diff-line ' + esc(ch.kind) + '">' + esc(sign + ch.clipName + (deltaStr ? " · " + deltaStr : "")) + "</div>";
+      }
+    }
+
+    repairDiffPanel.innerHTML = html;
+  }
+
+  function renderExportPreview(view) {
+    const content = view.serializedOutput.content;
+    const lines = content.split("\n").length;
+    previewMeta.textContent = view.targetFormat.toUpperCase() + " · " + lines + " lines · " + content.length + " B";
+    codePreview.textContent = content.length > 16000 ? content.slice(0, 16000) + "\n… (" + (content.length - 16000) + " bytes truncated in preview; full file exported on download)" : content;
+  }
+
+  function renderAssetsMarkers(view) {
+    document.getElementById("asset-count-pill").textContent = view.assets.length + " / " + view.markers.length;
+    let html = '<table class="mini-table"><thead><tr><th>' +
+      esc(t("Asset / Reel", "素材 / 卷名")) + "</th><th>" + esc(t("Path", "路径")) + "</th><th>" + esc(t("Dur", "时长")) + "</th></tr></thead><tbody>";
+    if (view.assets.length === 0) {
+      html += '<tr><td colspan="3" style="color:var(--muted)">' + esc(t("No external media assets declared.", "未声明外部素材引用。")) + "</td></tr>";
+    } else {
+      for (const a of view.assets) {
+        html += "<tr><td><strong>" + esc(a.name) + "</strong><br><small style='color:var(--muted);font-family:var(--mono)'>" + esc(a.reelName || a.mediaType) + "</small></td>" +
+          "<td style='font-family:var(--mono);font-size:11px;color:" + (a.missing ? "var(--red)" : "var(--ink-2)") + "'>" + esc(a.path || "(missing)") + "</td>" +
+          "<td style='font-family:var(--mono)'>" + a.durationSec + "s</td></tr>";
+      }
+    }
+    html += "</tbody></table>";
+
+    if (view.markers.length > 0) {
+      html += '<div class="card-kicker" style="margin-top:12px;">' + esc(t("Markers", "标记列表")) + " (" + view.markers.length + ")</div>";
+      html += '<table class="mini-table"><thead><tr><th>TC</th><th>' + esc(t("Marker", "标记名")) + "</th><th>" + esc(t("Note", "备注")) + "</th></tr></thead><tbody>";
+      for (const m of view.markers) {
+        html += "<tr><td style='font-family:var(--mono);white-space:nowrap'>" + esc(m.timecode) + "</td><td><strong>" + esc(m.name) + "</strong></td><td style='color:var(--muted)'>" + esc(m.note) + "</td></tr>";
+      }
+      html += "</tbody></table>";
+    }
+    assetsBody.innerHTML = html;
+  }
+
+  function triggerDownload(fileName, content, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(t("Downloaded ", "已本地导出 ") + fileName + " (" + content.length + " B)");
+  }
+
+  // Events
+  for (const input of Object.values(optChecks)) {
+    input.onchange = () => {
+      syncCheckboxStyles();
+      evaluate();
+    };
+  }
+  document.getElementById("btn-all-safe").onclick = () => {
+    for (const c of Object.values(optChecks)) c.checked = true;
+    syncCheckboxStyles();
+    evaluate();
+  };
+  document.getElementById("btn-reset-repair").onclick = () => {
+    for (const c of Object.values(optChecks)) c.checked = false;
+    state.showBeforeTimeline = false;
+    syncCheckboxStyles();
+    evaluate();
+  };
+  targetSel.onchange = () => {
+    state.targetFormat = targetSel.value;
+    evaluate();
+  };
+  document.getElementById("btn-view-active").onclick = () => {
+    state.showBeforeTimeline = false;
+    renderAll();
+  };
+  document.getElementById("btn-view-before").onclick = () => {
+    state.showBeforeTimeline = true;
+    renderAll();
+  };
+
+  for (const btn of document.querySelectorAll("button[data-export]")) {
+    btn.onclick = () => {
+      if (!state.activeView) return;
+      const fmt = btn.dataset.export;
+      const exp = CB.exportInBrowser(state.activeView.ir, fmt, state.activeView.diagnostics);
+      triggerDownload(exp.fileName, exp.content, exp.mimeType);
+    };
+  }
+
+  document.getElementById("btn-download-report").onclick = () => {
+    if (!state.activeView) return;
+    const payload = state.repairResult
+      ? {
+          schema: state.repairResult.schema,
+          sourceFormat: state.repairResult.sourceFormat,
+          targetFormat: state.repairResult.targetFormat,
+          before: state.repairResult.before,
+          after: state.repairResult.after,
+          actions: state.repairResult.actions,
+          syncAdjustments: state.repairResult.syncAdjustments,
+          micSwapPlan: state.repairResult.micSwapPlan,
+          relinkPlan: state.repairResult.relinkPlan,
+          diffStats: state.repairResult.diff.stats,
+          diffChanges: state.repairResult.diff.changes,
+        }
+      : {
+          name: state.activeView.name,
+          sourceFormat: state.activeView.sourceFormat,
+          targetFormat: state.activeView.targetFormat,
+          totalFrames: state.activeView.totalFrames,
+          fpsLabel: state.activeView.fpsLabel,
+          diagnostics: state.activeView.diagnostics,
+          fidelityReport: state.activeView.fidelityReport,
+          lintReport: state.activeView.lintReport,
+        };
+    triggerDownload(
+      (state.activeView.name || "timeline") + (state.repairResult ? "-repair-report.json" : "-inspect-report.json"),
+      JSON.stringify(payload, null, 2) + "\n",
+      "application/json;charset=utf-8"
+    );
+  };
+
+  document.getElementById("btn-copy-preview").onclick = () => {
+    if (!state.activeView) return;
+    const text = state.activeView.serializedOutput.content;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => showToast(t("Copied output to clipboard", "已复制输出内容")));
+    } else {
+      showToast(t("Ready (" + text.length + " B)", "已就绪（" + text.length + " B）"));
+    }
+  };
+
+  fileInput.onchange = () => {
+    if (fileInput.files && fileInput.files[0]) loadUserFile(fileInput.files[0]);
+  };
+  dropzone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dropzone.classList.add("drag-over");
+  });
+  dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag-over"));
+  dropzone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropzone.classList.remove("drag-over");
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+      loadUserFile(e.dataTransfer.files[0]);
+    }
+  });
+
+  function localize() {
+    const zh = isZh();
+    langBtn.textContent = zh ? "English" : "中文";
+    themeBtn.textContent = page.dataset.theme === "light" ? (zh ? "深色" : "Dark") : (zh ? "浅色" : "Light");
+    document.title = zh ? "浏览器时间线诊断与修复台 · CutBridge v0.8.0" : "Timeline Inspector & Repair Workbench · CutBridge v0.8.0";
+    for (const a of document.querySelectorAll('a[href*="conformance-matrix.html"],a[href*="otio-benchmark.html"],a[href="./"],a[href="inspector.html"]')) {
+      const base = a.getAttribute("href").split("?")[0];
+      const suffix = zh ? "?lang=zh" : (navigator.language || "").startsWith("zh") ? "?lang=en" : "";
+      a.setAttribute("href", base + suffix);
+    }
+    renderSamplePills();
+    if (state.activeView) renderAll();
+  }
+
+  langBtn.onclick = () => {
+    page.lang = page.lang === "en" ? "zh-CN" : "en";
+    if (location.protocol !== "file:") {
+      const url = new URL(location.href);
+      url.searchParams.set("lang", page.lang === "en" ? "en" : "zh");
+      history.replaceState(null, "", url);
+    }
+    localize();
+  };
+  themeBtn.onclick = () => {
+    page.dataset.theme = page.dataset.theme === "light" ? "dark" : "light";
+    localize();
+  };
+
+  const initialSample = new URLSearchParams(location.search).get("sample") || "dual-overlap";
+  localize();
+  loadBuiltInSample(initialSample);
+})();
+</script>
+</body>
+</html>

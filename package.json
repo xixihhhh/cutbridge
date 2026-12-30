@@ -1,7 +1,7 @@
 {
   "name": "@xixihhhh/cutbridge",
-  "version": "0.7.1",
-  "description": "Local NLE timeline conversion, media relinking, delivery checks, chapter export and multi-track sync verification with 12 MCP tools.",
+  "version": "0.8.0",
+  "description": "Local NLE timeline conversion, opt-in repair, media relinking, delivery checks, chapter export and multi-track sync verification with 13 MCP tools.",
   "type": "module",
   "license": "MIT",
   "author": "xixihhhh",
@@ -75,6 +75,7 @@
   },
   "scripts": {
     "build": "tsup",
+    "build:browser": "node scripts/build-browser.mjs",
     "prepack": "tsup --silent",
     "dev": "tsup --watch --sourcemap",
     "typecheck": "tsc --noEmit",

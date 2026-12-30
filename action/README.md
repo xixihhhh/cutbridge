@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: xixihhhh/cutbridge@v0.7.1
+      - uses: xixihhhh/cutbridge@v0.8.0
         with:
           mode: lint
           input: fixtures/edit.fcpxml

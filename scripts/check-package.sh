@@ -16,6 +16,8 @@ test "$("$cli" --version)" = "$2"
 "$cli" conformance run --json --output replay > matrix.json
 "$cli" conformance run --case head-dissolve --to otio > one-case.txt
 grep -q "unanchored-transition" one-case.txt
+"$cli" repair node_modules/@xixihhhh/cutbridge/conformance/corpus/fcp7-nest.xml --flatten-nests --to otio --out repaired-nest.otio --report-json > repaired-nest.json
+"$cli" repair node_modules/@xixihhhh/cutbridge/conformance/corpus/dual-overlap.shot-manifest.json --split-caption-lanes --to otio --out repaired-subs.otio --report-json > repaired-subs.json
 code=0
 "$cli" inspect --example hotclip --to manifest --check-media --fail-on-red --json > checked.json || code=$?
 test "$code" = 1
@@ -46,5 +48,9 @@ node --input-type=module -e '
   assert.equal(json("lint.json").issues.some(i => i.ruleId === "offline-media"), true);
   assert.equal(json("edited.json").sourceFormat, "fcpxml");
   assert.equal(readTimelineFile("resolve.fcpxml").ir.tracks.length, 5);
-  console.log("Packed CLI, ESM import, examples, CI exit codes and offline matrix passed.", matrix.summary);
+  assert.equal(json("repaired-nest.json").after.fidelityScore, 100);
+  assert.equal(json("repaired-nest.json").after.durationFrames, 50);
+  assert.equal(json("repaired-subs.json").after.lintErrors, 0);
+  assert.equal(json("repaired-subs.json").after.fidelityScore, 100);
+  console.log("Packed CLI, repair, ESM import, examples, CI exit codes and offline matrix passed.", matrix.summary);
 '

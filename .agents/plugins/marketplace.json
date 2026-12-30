@@ -8,8 +8,8 @@
     "url": "https://github.com/xixihhhh/cutbridge"
   },
   "metadata": {
-    "description": "Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines — bidirectional NLE timeline converter, exact frame-rate conform, ripple edit, Fidelity Doctor, Media Relinker, transform/concat/batch pipeline, visual diff & 12-tool local MCP server.",
-    "version": "0.7.1",
+    "description": "Pandoc + git diff + Conform/Ripple + Repair + Pre-Delivery Linter for Video Timelines — bidirectional NLE timeline converter, opt-in repair pipeline, exact frame-rate conform, ripple edit, Fidelity Doctor, Media Relinker, transform/concat/batch pipeline, visual diff & 13-tool local MCP server.",
+    "version": "0.8.0",
     "homepage": "https://xixihhhh.github.io/cutbridge/",
     "repository": "https://github.com/xixihhhh/cutbridge",
     "license": "MIT"
@@ -17,8 +17,8 @@
   "plugins": [
     {
       "name": "cutbridge",
-      "description": "Check timeline conversions with serialized read-back, OpenTimelineIO interoperability and measured drift. Bidirectional conversion across CapCut, DaVinci Resolve FCPXML v1.10, Premiere xmeml, OTIO, CMX3600 EDL, shot-manifest v1.0 & SRT/VTT/ASS, plus Frame-Rate Conform, Ripple Edit, Pre-Delivery Linter, transform/concat/batch & 12 local MCP tools.",
-      "version": "0.7.1",
+      "description": "Check timeline conversions with serialized read-back, OpenTimelineIO interoperability, opt-in timeline repair and measured drift. Bidirectional conversion across CapCut, DaVinci Resolve FCPXML v1.10, Premiere xmeml, OTIO, CMX3600 EDL, shot-manifest v1.0 & SRT/VTT/ASS, plus Frame-Rate Conform, Ripple Edit, Pre-Delivery Linter, transform/concat/batch & 13 local MCP tools.",
+      "version": "0.8.0",
       "source": {
         "source": "local",
         "path": "./"
@@ -35,7 +35,7 @@
           "args": [
             "-y",
             "--package",
-            "https://github.com/xixihhhh/cutbridge/releases/download/v0.7.1/cutbridge-0.7.1.tgz",
+            "https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz",
             "cutbridge",
             "mcp"
           ]

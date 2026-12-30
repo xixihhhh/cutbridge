@@ -86,12 +86,12 @@ jobs:
         shell: bash
         run: bash scripts/check-package.sh "$(npm pack --silent)" "$(node -p "require('./package.json').version")"
 
-      - name: CLI v0.7.1 multi-format round-trip, conform, ripple & pipeline smoke
+      - name: CLI v0.8.0 multi-format round-trip, repair, conform, ripple & pipeline smoke
         shell: bash
         run: |
           SMOKE_DIR=$(node -e "const fs=require('fs'),os=require('os'),path=require('path');const d=path.join(os.tmpdir(),'cutbridge-smoke');fs.mkdirSync(d,{recursive:true});console.log(d.replace(/\\\\/g,'/'));")
           VER=$(node dist/cli.js --version)
-          test "$VER" = "0.7.1"
+          test "$VER" = "0.8.0"
           node dist/cli.js inspect examples/sample-capcut-draft --to fcpxml
           node dist/cli.js inspect --example hotclip --to manifest --fail-on-red --json
           node dist/cli.js lint examples/sample-capcut-draft --no-color
@@ -112,7 +112,9 @@ jobs:
           node dist/cli.js inject-subs examples/sample-edited.fcpxml "$SMOKE_DIR/captions.ass" --to fcpxml -o "$SMOKE_DIR/step9-subbed.fcpxml"
           node dist/cli.js markers export examples/sample-edited.fcpxml -o "$SMOKE_DIR/markers.csv"
           node dist/cli.js diff examples/sample-capcut-draft examples/sample-edited.fcpxml --html "$SMOKE_DIR/diff.html" --no-color
-          node -e "const fs=require('fs'),p=require('path'),d=process.argv[1];for(const f of ['step5-draft/draft_content.json','step5-draft/draft_meta_info.json','step6b-24p.fcpxml','step6c-2997.xml','step6d-gap.fcpxml','step6e-del.fcpxml','step7-vertical.fcpxml','step8-concat.fcpxml','step9-subbed.fcpxml','diff.html','captions.srt','captions.ass','markers.csv']){const s=fs.statSync(p.join(d,f));if(s.size<=0)throw new Error('Empty '+f);}" "$SMOKE_DIR"
+          node dist/cli.js repair conformance/corpus/fcp7-nest.xml --flatten-nests --to otio --out "$SMOKE_DIR/step10-repaired-nest.otio" --report-json "$SMOKE_DIR/step10-report.json" --no-color
+          node dist/cli.js repair conformance/corpus/dual-overlap.shot-manifest.json --split-caption-lanes --to otio --out "$SMOKE_DIR/step11-repaired-subs.otio" --no-color
+          node -e "const fs=require('fs'),p=require('path'),d=process.argv[1];for(const f of ['step5-draft/draft_content.json','step5-draft/draft_meta_info.json','step6b-24p.fcpxml','step6c-2997.xml','step6d-gap.fcpxml','step6e-del.fcpxml','step7-vertical.fcpxml','step8-concat.fcpxml','step9-subbed.fcpxml','step10-repaired-nest.otio','step10-report.json','step11-repaired-subs.otio','diff.html','captions.srt','captions.ass','markers.csv']){const s=fs.statSync(p.join(d,f));if(s.size<=0)throw new Error('Empty '+f);}" "$SMOKE_DIR"
 
       - name: Check the built CLI on the oldest supported runtime
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24

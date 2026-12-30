@@ -55,8 +55,14 @@ import {
   formatRippleTerminal,
   rippleTimeline,
 } from "./core/ripple.js";
-import { type RelinkMap, relinkSummary } from "./core/relink.js";
+import {
+  type RelinkCandidateDescriptor,
+  formatRepairTerminal,
+  repairTimeline,
+} from "./core/repair.js";
+import { type RelinkMap, collectRelinkCandidatesFromDir, relinkSummary } from "./core/relink.js";
 import { verifySyncFile } from "./core/sync-media.js";
+import type { SyncReport } from "./core/verify-sync.js";
 import { renderSyncHtml } from "./core/sync-report.js";
 import { fixFormat, serializeFixMarkers, writeSyncOutputs, type FixClock } from "./core/sync-fixes.js";
 import { scanLocalDrafts } from "./core/scanner.js";
@@ -71,10 +77,10 @@ import {
 import { startMcpStdioServer } from "./mcp/server.js";
 import { startUiServer } from "./ui/server.js";
 
-const VERSION = "0.7.1";
+const VERSION = "0.8.0";
 
 const HELP_TEXT = `
-cutbridge v${VERSION} — Pandoc + git diff + Conform/Ripple + Pre-Delivery Linter for Video Timelines
+cutbridge v${VERSION} — Pandoc + git diff + Conform/Ripple + Repair + Pre-Delivery Linter for Video Timelines
 
 Usage:
   cutbridge conformance run [--json] [--output <dir>]  Replay the offline NLE corpus across five targets
@@ -84,6 +90,8 @@ Usage:
   Use --example hotclip|capcut|fcpxml instead of <input> with inspect, convert or lint.
   cutbridge convert <input> --to <fmt> -o <out>          Convert timelines [--relink <dir> --relink-map <json>]
     [--loss loss.json] [--dialogues dialogues.v1.json]    Save structural losses or the complete dialogue table
+  cutbridge repair <input> --to <fmt> --out <file>       Explicit opt-in repair pipeline with before/after audit
+    [--flatten-nests] [--split-caption-lanes] [--fix-sync] [--disambiguate-relink] [--all-safe] [--report-json [file]]
   cutbridge conform <input> --fps <rate> -o <out>        Measure drift, refuse excessive shift with --strict
   cutbridge ripple <input> --at <s> --delta <±s> -o <o>  Frame-accurate ripple gap insert (+s) or delete (-s)
   cutbridge diff <old> <new> [options]                   Visual & terminal git diff across ANY two timelines
@@ -100,7 +108,7 @@ Usage:
   cutbridge markers export|import|list <input> [csv] [-o <out>] [--mode merge|replace]
   cutbridge scan [dir] [--json]                          Auto-detect local CapCut / Jianying Desktop drafts
   cutbridge ui [--port 7878] [--load <file>]             Launch local Cinema Grading Suite Timeline Studio
-  cutbridge mcp                                          Start built-in stdio MCP server (12 agent tools)
+  cutbridge mcp                                          Start built-in stdio MCP server (13 agent tools)
 
 Supported Formats (--from / --to):
   capcut (jianying)   CapCut / Jianying Desktop draft folder (draft_content.json + draft_meta_info.json)
@@ -153,6 +161,15 @@ function parseArgv(argv: string[]): ParsedArgs {
     "no-recursive",
     "drop-frame",
     "ndf",
+    "flatten-nests",
+    "split-caption-lanes",
+    "fix-sync",
+    "disambiguate-relink",
+    "all-safe",
+    "apply-mic-swap",
+    "force-locked",
+    "apply-recommended-relink",
+    "dry-run",
   ]);
   const isNegativeNumericValue = (tok: string | undefined): boolean =>
     Boolean(tok && /^-(?:\d|\.\d)/.test(tok));
@@ -502,6 +519,115 @@ export async function runCli(argv: string[]): Promise<number> {
             formatFidelityTerminal(result.report, useColor),
           ].join("\n") + "\n"
         );
+        return 0;
+      }
+
+      case "repair": {
+        const input = positional[1];
+        if (!input) {
+          throw new Error(
+            "Usage: cutbridge repair <input> [--to <fmt>] [--out <file>] [--flatten-nests] [--split-caption-lanes] [--fix-sync] [--disambiguate-relink] [--all-safe] [--relink <dir>] [--candidates <json>] [--sync-report <json>] [--sync-offset <ms>] [--report-json [file]]"
+          );
+        }
+        const { ir: sourceIr, resolvedFilePath } = readTimelineFile(input, {
+          format: typeof flags.from === "string" ? (flags.from as FormatAlias) : undefined,
+        });
+        const rawContent = readFileSync(resolvedFilePath, "utf8");
+        const outFlag = typeof flags.out === "string" ? flags.out : undefined;
+        const toFlag =
+          typeof flags.to === "string"
+            ? flags.to
+            : inferFormatFromOutputPath(outFlag) ?? sourceIr.sourceFormat;
+        const targetFmt = normalizeFormat(toFlag);
+
+        let syncReport: SyncReport | undefined;
+        if (typeof flags["sync-report"] === "string") {
+          syncReport = JSON.parse(readFileSync(resolve(flags["sync-report"]), "utf8")) as SyncReport;
+        }
+        let syncOffsetMs: number | undefined;
+        if (typeof flags["sync-offset"] === "string") {
+          const parsed = Number(flags["sync-offset"].trim().replace(/ms$/i, ""));
+          if (!Number.isFinite(parsed)) {
+            throw new Error(`Invalid --sync-offset value "${flags["sync-offset"]}". Expected milliseconds (e.g. +80 or -80).`);
+          }
+          syncOffsetMs = parsed;
+        }
+
+        let relinkCandidatesByPath: Record<string, RelinkCandidateDescriptor[]> | undefined;
+        let relinkCandidates: RelinkCandidateDescriptor[] | undefined;
+        if (typeof flags.relink === "string") {
+          relinkCandidatesByPath = collectRelinkCandidatesFromDir(sourceIr, flags.relink);
+        }
+        if (typeof flags.candidates === "string") {
+          const loaded = JSON.parse(readFileSync(resolve(flags.candidates), "utf8")) as unknown;
+          if (Array.isArray(loaded)) {
+            relinkCandidates = loaded as RelinkCandidateDescriptor[];
+          } else if (loaded && typeof loaded === "object") {
+            relinkCandidatesByPath = {
+              ...(relinkCandidatesByPath ?? {}),
+              ...(loaded as Record<string, RelinkCandidateDescriptor[]>),
+            };
+          } else {
+            throw new Error("Expected --candidates JSON to be an array or path-keyed object.");
+          }
+        }
+
+        const result = repairTimeline(sourceIr, {
+          targetFormat: targetFmt,
+          rawContent,
+          flattenNests: Boolean(flags["flatten-nests"]),
+          splitCaptionLanes: Boolean(flags["split-caption-lanes"]),
+          fixSync: Boolean(flags["fix-sync"]),
+          disambiguateRelink: Boolean(flags["disambiguate-relink"]),
+          allSafe: Boolean(flags["all-safe"]),
+          syncReport,
+          syncOffsetMs,
+          applyMicSwap: Boolean(flags["apply-mic-swap"]),
+          forceLocked: Boolean(flags["force-locked"]),
+          relinkCandidatesByPath,
+          relinkCandidates,
+          applyRecommendedRelink: Boolean(flags["apply-recommended-relink"]),
+          checkMediaExists: Boolean(flags["check-media"]),
+          mediaRoot: dirname(resolvedFilePath),
+          sourceTool: typeof flags["source-tool"] === "string" ? flags["source-tool"] : undefined,
+        });
+
+        let written: string[] = [];
+        if (!flags["dry-run"]) {
+          const outPath =
+            outFlag ?? inferDefaultOutputPath(input, toFlag as FormatAlias, "-repaired");
+          written = await writeSerializedOutput(result.output, outPath);
+        }
+
+        const reportPayload = {
+          schema: result.schema,
+          sourceFile: resolvedFilePath,
+          sourceFormat: result.sourceFormat,
+          targetFormat: result.targetFormat,
+          enabledPasses: result.enabledPasses,
+          changed: result.changed,
+          before: result.before,
+          after: result.after,
+          actions: result.actions,
+          syncAdjustments: result.syncAdjustments,
+          micSwapPlan: result.micSwapPlan,
+          relinkPlan: result.relinkPlan,
+          diffStats: result.diff.stats,
+          diffChanges: result.diff.changes,
+          writtenFiles: written,
+        };
+
+        if (typeof flags["report-json"] === "string") {
+          const reportOut = resolve(flags["report-json"]);
+          await writeFile(reportOut, JSON.stringify(reportPayload, null, 2) + "\n", { flag: "wx" });
+          written = [...written, reportOut];
+        }
+
+        if (flags.json || flags["report-json"] === true) {
+          process.stdout.write(`${JSON.stringify(reportPayload, null, 2)}\n`);
+        } else {
+          process.stdout.write(`${formatRepairTerminal(result, written, useColor)}\n`);
+        }
         return 0;
       }
 

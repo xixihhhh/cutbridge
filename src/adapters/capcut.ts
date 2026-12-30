@@ -78,7 +78,7 @@ export interface CapCutDraftBundle {
 
 /** Detect whether raw `draft_content.json` bytes/text look encrypted rather than plaintext JSON. */
 export function isEncryptedCapCutContent(raw: string | Buffer): boolean {
-  const text = Buffer.isBuffer(raw) ? raw.toString("utf8") : raw;
+  const text = typeof Buffer !== "undefined" && Buffer.isBuffer(raw) ? raw.toString("utf8") : String(raw);
   const trimmed = text.replace(/^\uFEFF/, "").trim();
   if (!trimmed) return false;
   if (trimmed.startsWith("{")) {

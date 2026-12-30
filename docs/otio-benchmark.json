@@ -1,5 +1,5 @@
 {
-  "cutbridge": "0.7.1",
+  "cutbridge": "0.8.0",
   "reference": {
     "project": "AcademySoftwareFoundation/OpenTimelineIO",
     "version": "0.18.1",
@@ -9,7 +9,7 @@
   "run": {
     "dateUTC": "2026-12-30",
     "python": "3.12.16",
-    "node": "v26.13.0"
+    "node": "v24.22.3"
   },
   "method": {
     "control": "OTIO Python read, write and read back",
