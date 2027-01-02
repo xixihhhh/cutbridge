@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Timeline Inspector &amp; Repair Workbench · CutBridge v0.8.0</title>
-<meta name="description" content="Zero-upload browser NLE timeline inspector, opt-in repair workbench and local converter. Drop .otio, .fcpxml, .xml, .edl, CapCut draft_content.json or shot-manifest.json to diagnose, repair and export locally." />
+<title>Timeline Inspector, Agent Patch Lab &amp; Provenance Verifier · CutBridge v0.9.0</title>
+<meta name="description" content="Zero-upload browser NLE timeline inspector, interactive Agent Timeline Patch v1 workbench (split, ripple delete, replace shot, dub track, QC fix &amp; frame-exact Undo), opt-in repair and provenance compliance verifier." />
 <link rel="canonical" href="https://xixihhhh.github.io/cutbridge/inspector.html">
-<meta property="og:title" content="CutBridge v0.8.0 · Zero-Upload Browser Timeline Inspector &amp; Repair Workbench" />
-<meta property="og:description" content="Inspect, repair and convert OTIO, FCPXML, Premiere XML, EDL, CapCut drafts and Shot Manifests 100% locally in your browser." />
+<meta property="og:title" content="CutBridge v0.9.0 · Zero-Upload Browser Timeline Inspector, Agent Patch Lab &amp; Provenance Verifier" />
+<meta property="og:description" content="Inspect, patch with reversible Timeline Patch v1, verify shot provenance &amp; AI compliance, repair and convert OTIO, FCPXML, Premiere XML, EDL, CapCut drafts and Shot Manifests 100% locally in your browser." />
 <meta property="og:image" content="https://xixihhhh.github.io/cutbridge/assets/social-preview.png" />
 <meta property="og:url" content="https://xixihhhh.github.io/cutbridge/inspector.html" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23111216'/%3E%3Cpath stroke='%23f5f6fa' stroke-width='4' d='M3 8h7m4 0h7M3 16h7m4 0h7'/%3E%3Cpath stroke='%23ffab6b' stroke-width='2' d='M12 2v20'/%3E%3C/svg%3E">
@@ -46,7 +46,7 @@
     --stone: #C8B89E;
     --pine: #3A9E78;
     --amber: #D9822B;
-    --purple: #A78BFA;
+    --dub: #38BDF8;
     --grid-line: rgba(255, 255, 255, 0.03);
     --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC", sans-serif;
@@ -79,7 +79,7 @@
     --stone: #8C7A5E;
     --pine: #1F7A57;
     --amber: #B45309;
-    --purple: #7C3AED;
+    --dub: #0284C7;
     --grid-line: rgba(18, 18, 21, 0.04);
   }
   * { box-sizing: border-box; }
@@ -97,7 +97,7 @@
   a { color: var(--ink); text-decoration: none; }
   a:hover { color: var(--accent); }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  button, select, input {
+  button, select, input, textarea {
     font: inherit;
     color: var(--ink);
     background: var(--panel);
@@ -105,8 +105,9 @@
     border-radius: 6px;
   }
   button, select { cursor: pointer; }
-  button:hover, select:hover { background: var(--panel-2); border-color: var(--muted); }
-  code, pre { font-family: var(--mono); }
+  button:hover:not(:disabled), select:hover { background: var(--panel-2); border-color: var(--muted); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  code, pre, textarea.code-input { font-family: var(--mono); }
 
   .wrap { max-width: 1360px; margin: 0 auto; padding: 0 24px; }
 
@@ -158,7 +159,7 @@
   }
 
   header.hero {
-    padding: 28px 0 22px;
+    padding: 24px 0 20px;
     border-bottom: 1px solid var(--border);
     background-image:
       linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
@@ -169,7 +170,7 @@
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    gap: 20px;
+    gap: 18px;
     flex-wrap: wrap;
   }
   .eyebrow {
@@ -185,7 +186,7 @@
     border: 1px solid var(--green-border);
     padding: 4px 10px;
     border-radius: 99px;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
   }
   .eyebrow-dot {
     width: 7px;
@@ -195,16 +196,16 @@
   }
   h1 {
     margin: 0;
-    font-size: clamp(24px, 3.2vw, 36px);
-    line-height: 1.12;
+    font-size: clamp(22px, 3vw, 34px);
+    line-height: 1.14;
     letter-spacing: -0.03em;
     font-weight: 740;
   }
   .hero p {
     margin: 8px 0 0;
     color: var(--muted);
-    max-width: 740px;
-    font-size: 14.5px;
+    max-width: 760px;
+    font-size: 14px;
   }
   .target-box {
     display: flex;
@@ -226,25 +227,25 @@
     background: var(--well);
   }
 
-  main { padding: 20px 0 48px; }
+  main { padding: 18px 0 48px; }
 
-  /* Dropzone & Built-in Samples */
+  /* Intake */
   .intake {
     display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.85fr);
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.9fr);
     gap: 14px;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
   }
   .dropzone {
     position: relative;
     background: var(--well);
     border: 1.5px dashed var(--border);
     border-radius: 8px;
-    padding: 16px 18px;
+    padding: 14px 16px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
+    gap: 12px;
     transition: border-color 0.14s ease, background 0.14s ease;
     cursor: pointer;
     min-width: 0;
@@ -261,19 +262,11 @@
     width: 100%;
     height: 100%;
   }
-  .drop-title {
-    font-weight: 650;
-    font-size: 14px;
-    margin-bottom: 3px;
-  }
-  .drop-sub {
-    font-size: 12px;
-    color: var(--muted);
-    font-family: var(--mono);
-  }
+  .drop-title { font-weight: 650; font-size: 13.5px; margin-bottom: 2px; }
+  .drop-sub { font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
   .drop-btn {
-    padding: 7px 12px;
-    font-size: 12.5px;
+    padding: 6px 11px;
+    font-size: 12px;
     font-weight: 600;
     background: var(--btn-bg);
     color: var(--btn-ink);
@@ -288,7 +281,7 @@
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 8px;
-    padding: 12px 14px;
+    padding: 11px 13px;
     min-width: 0;
   }
   .card-kicker {
@@ -304,13 +297,9 @@
     gap: 8px;
     flex-wrap: wrap;
   }
-  .sample-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
+  .sample-pills { display: flex; flex-wrap: wrap; gap: 6px; }
   .sample-pill {
-    padding: 5px 10px;
+    padding: 4px 9px;
     font-size: 12px;
     border-radius: 5px;
     background: var(--well);
@@ -320,25 +309,19 @@
     align-items: center;
     gap: 6px;
   }
-  .sample-pill b {
-    font-family: var(--mono);
-    font-size: 11px;
-    color: var(--accent);
-    font-weight: 650;
-  }
+  .sample-pill b { font-family: var(--mono); font-size: 10.5px; color: var(--accent); font-weight: 650; }
   .sample-pill[aria-pressed="true"] {
     border-color: var(--accent);
     background: var(--accent-soft);
     color: var(--ink);
   }
 
-  /* Error Banner */
   .error-banner {
     background: var(--red-fill);
     border: 1px solid var(--red-border);
     color: var(--red);
     border-radius: 7px;
-    padding: 11px 14px;
+    padding: 10px 14px;
     margin-bottom: 14px;
     font-family: var(--mono);
     font-size: 12.5px;
@@ -354,40 +337,17 @@
     border: 1px solid var(--border);
     border-radius: 8px;
     overflow: hidden;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
   }
-  .kpi {
-    background: var(--panel);
-    padding: 11px 14px;
-    min-width: 0;
-  }
-  .kpi-k {
-    font-family: var(--mono);
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--muted);
-  }
-  .kpi-v {
-    margin-top: 4px;
-    font-family: var(--mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 15px;
-    font-weight: 700;
-    color: var(--ink);
-  }
-  .kpi-s {
-    margin-top: 2px;
-    font-family: var(--mono);
-    font-size: 11px;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-  }
+  .kpi { background: var(--panel); padding: 10px 13px; min-width: 0; }
+  .kpi-k { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .kpi-v { margin-top: 3px; font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 14.5px; font-weight: 700; color: var(--ink); }
+  .kpi-s { margin-top: 2px; font-family: var(--mono); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .tone-green { color: var(--green); }
   .tone-yellow { color: var(--yellow); }
   .tone-red { color: var(--red); }
 
-  /* Timeline Visual */
+  /* Interactive Multi-Track Timeline */
   .timeline-box {
     background: var(--panel);
     border: 1px solid var(--border);
@@ -411,6 +371,7 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
+    flex-wrap: wrap;
   }
   .file-pill {
     font-family: var(--mono);
@@ -421,29 +382,37 @@
     padding: 2px 7px;
     border-radius: 4px;
   }
-  .seg-toggle {
+  .file-pill.accent { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .legend {
     display: inline-flex;
-    gap: 4px;
-  }
-  .seg-toggle button {
-    padding: 4px 9px;
-    font-size: 11.5px;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
     font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--muted);
   }
+  .legend-item { display: inline-flex; align-items: center; gap: 4px; }
+  .swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+  .sw-video { background: var(--steel); }
+  .sw-overlay { background: var(--stone); }
+  .sw-audio { background: var(--pine); }
+  .sw-dub { background: var(--dub); }
+  .sw-subtitle { background: var(--amber); }
+
+  .seg-toggle { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+  .seg-toggle button { padding: 4px 9px; font-size: 11.5px; font-family: var(--mono); }
   .seg-toggle button[aria-pressed="true"] {
     background: var(--accent-soft);
     border-color: var(--accent);
     color: var(--ink);
   }
-  .tl-stage {
-    padding: 12px 14px 14px;
-    background: var(--well);
-    overflow-x: auto;
-  }
+
+  .tl-stage { padding: 12px 14px 14px; background: var(--well); overflow-x: auto; }
   .tl-ruler {
     position: relative;
     height: 22px;
-    margin-left: 118px;
+    margin-left: 124px;
     border-bottom: 1px solid var(--border);
     font-family: var(--mono);
     font-size: 10px;
@@ -472,7 +441,7 @@
   }
   .tl-track {
     display: grid;
-    grid-template-columns: 110px minmax(240px, 1fr);
+    grid-template-columns: 116px minmax(240px, 1fr);
     gap: 8px;
     align-items: center;
     margin-bottom: 6px;
@@ -489,7 +458,7 @@
   }
   .tl-lane {
     position: relative;
-    height: 30px;
+    height: 32px;
     background: var(--bg);
     border: 1px solid var(--border-soft);
     border-radius: 4px;
@@ -502,9 +471,10 @@
     border-radius: 3px;
     border: 1px solid var(--border);
     border-top-width: 2px;
-    padding: 0 5px;
+    padding: 0 6px;
     display: flex;
     align-items: center;
+    gap: 4px;
     font-family: var(--mono);
     font-size: 10.5px;
     color: var(--ink);
@@ -512,12 +482,21 @@
     white-space: nowrap;
     text-overflow: ellipsis;
     background: var(--panel-2);
+    cursor: pointer;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
   }
-  .tl-clip.kind-video { border-top-color: var(--steel); background: rgba(96, 165, 250, 0.14); }
-  .tl-clip.kind-overlay { border-top-color: var(--stone); background: rgba(200, 184, 158, 0.14); }
-  .tl-clip.kind-audio, .tl-clip.kind-voiceover, .tl-clip.kind-bgm { border-top-color: var(--pine); background: rgba(58, 158, 120, 0.15); }
+  .tl-clip:hover { border-color: var(--ink-2); z-index: 2; }
+  .tl-clip.selected {
+    border-color: var(--accent) !important;
+    box-shadow: inset 0 0 0 1px var(--accent);
+    z-index: 3;
+  }
+  .tl-clip.kind-video { border-top-color: var(--steel); background: rgba(96, 165, 250, 0.16); }
+  .tl-clip.kind-overlay { border-top-color: var(--stone); background: rgba(200, 184, 158, 0.16); }
+  .tl-clip.kind-audio, .tl-clip.kind-voiceover, .tl-clip.kind-bgm { border-top-color: var(--pine); background: rgba(58, 158, 120, 0.17); }
+  .tl-clip.kind-dub { border-top-color: var(--dub); background: rgba(56, 189, 248, 0.18); }
   .tl-clip.kind-subtitle { border-top-color: var(--amber); background: rgba(217, 130, 43, 0.18); }
-  .tl-clip.overlap { border-color: var(--red); background: rgba(229, 99, 99, 0.22); }
+  .tl-clip.overlap { border-color: var(--red); background: rgba(229, 99, 99, 0.24); }
   .tl-gap {
     position: absolute;
     top: 3px;
@@ -539,12 +518,52 @@
     font-size: 11.5px;
     color: var(--muted);
     background: var(--panel);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
   }
+
+  /* Mode Tabs */
+  .mode-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .mode-tab {
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 640;
+    border-radius: 7px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--ink-2);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .mode-tab[aria-selected="true"] {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--ink);
+  }
+  .tab-chip {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--well);
+    border: 1px solid var(--border);
+    color: var(--accent);
+  }
+  .tab-panel[hidden] { display: none; }
 
   /* Two-Column Workbench */
   .grid-2 {
     display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
     gap: 16px;
     align-items: start;
   }
@@ -558,7 +577,7 @@
   }
   .card-body { padding: 14px; }
 
-  /* Diagnostics List */
+  /* Diagnostics */
   .diag-list { display: flex; flex-direction: column; gap: 8px; }
   .diag-item {
     border: 1px solid var(--border);
@@ -570,13 +589,7 @@
   .diag-item.sev-red { border-left-color: var(--red); background: var(--red-fill); border-color: var(--red-border); }
   .diag-item.sev-yellow { border-left-color: var(--yellow); background: var(--yellow-fill); border-color: var(--yellow-border); }
   .diag-item.sev-green { border-left-color: var(--green); background: var(--green-fill); border-color: var(--green-border); }
-  .diag-top {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    flex-wrap: wrap;
-    margin-bottom: 3px;
-  }
+  .diag-top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 3px; }
   .badge {
     font-family: var(--mono);
     font-size: 10px;
@@ -594,13 +607,8 @@
   .diag-tc { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-left: auto; }
   .diag-detail { font-size: 12.5px; color: var(--ink-2); }
 
-  /* Repair Controls */
-  .repair-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    margin-bottom: 12px;
-  }
+  /* Repair & Patch Controls */
+  .repair-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
   .chk-card {
     display: flex;
     align-items: flex-start;
@@ -614,50 +622,142 @@
   }
   .chk-card:hover { border-color: var(--muted); }
   .chk-card.checked { border-color: var(--accent); background: var(--accent-soft); }
-  .chk-card input[type="checkbox"] {
-    margin-top: 2px;
-    width: 15px;
-    height: 15px;
-    accent-color: var(--accent);
-    flex-shrink: 0;
-  }
+  .chk-card input[type="checkbox"] { margin-top: 2px; width: 15px; height: 15px; accent-color: var(--accent); flex-shrink: 0; }
   .chk-title { font-weight: 640; font-size: 12.5px; display: block; }
   .chk-flag { font-family: var(--mono); font-size: 11px; color: var(--accent); display: block; margin-top: 2px; }
-  .repair-btns {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin-bottom: 12px;
-  }
+
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
   .btn-primary {
     background: var(--btn-bg);
     color: var(--btn-ink);
     border-color: var(--btn-bg);
     font-weight: 650;
-    padding: 7px 14px;
+    padding: 7px 13px;
     font-size: 12.5px;
   }
-  .btn-primary:hover { background: var(--btn-hover); color: var(--btn-ink); }
-  .btn-ghost {
+  .btn-primary:hover:not(:disabled) { background: var(--btn-hover); color: var(--btn-ink); }
+  .btn-accent {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--ink);
+    font-weight: 650;
     padding: 7px 12px;
     font-size: 12.5px;
   }
+  .btn-ghost { padding: 7px 11px; font-size: 12.5px; }
 
-  /* Before/After Diff */
-  .ba-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-family: var(--mono);
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
+  .form-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 8px;
     margin-bottom: 10px;
   }
-  .ba-table th, .ba-table td {
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .field label {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .field select, .field input {
+    padding: 7px 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+    background: var(--well);
+    min-width: 0;
+  }
+
+  .patch-op-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .patch-op-btn {
+    padding: 9px 10px;
+    text-align: left;
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .patch-op-btn:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+  .patch-op-btn strong { font-size: 12.5px; }
+  .patch-op-btn code { font-size: 10.5px; color: var(--accent); }
+
+  textarea.code-input {
+    width: 100%;
+    min-height: 150px;
+    padding: 10px 12px;
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 11.5px;
+    line-height: 1.48;
+    color: var(--ink-2);
+    resize: vertical;
+  }
+
+  /* Provenance Summary Banner & Grid */
+  .prov-banner {
+    border-radius: 7px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .prov-banner.grade-green { background: var(--green-fill); border-color: var(--green-border); }
+  .prov-banner.grade-yellow { background: var(--yellow-fill); border-color: var(--yellow-border); }
+  .prov-banner.grade-red { background: var(--red-fill); border-color: var(--red-border); }
+  .prov-grade {
+    font-family: var(--mono);
+    font-size: 18px;
+    font-weight: 760;
+    letter-spacing: -0.02em;
+  }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .chip {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 5px;
+    background: var(--well);
+    border: 1px solid var(--border);
+    color: var(--ink-2);
+  }
+  .chip.green { border-color: var(--green-border); color: var(--green); background: var(--green-fill); }
+  .chip.yellow { border-color: var(--yellow-border); color: var(--yellow); background: var(--yellow-fill); }
+  .chip.red { border-color: var(--red-border); color: var(--red); background: var(--red-fill); }
+
+  /* Tables & Diff Lines */
+  .ba-table, .mini-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .ba-table { font-family: var(--mono); margin-bottom: 10px; }
+  .ba-table th, .ba-table td, .mini-table th, .mini-table td {
     padding: 6px 8px;
     border-bottom: 1px solid var(--border-soft);
     text-align: left;
+    vertical-align: top;
   }
-  .ba-table th { color: var(--muted); font-size: 10.5px; text-transform: uppercase; }
+  .ba-table code, .mini-table th:last-child, .mini-table td:last-child { white-space: nowrap; }
+  .ba-table th, .mini-table th {
+    font-family: var(--mono);
+    color: var(--muted);
+    font-size: 10.5px;
+    text-transform: uppercase;
+  }
+  .table-scroll { overflow-x: auto; }
   .diff-line {
     font-family: var(--mono);
     font-size: 11.5px;
@@ -672,12 +772,7 @@
   .diff-line.modified { color: var(--yellow); border-color: var(--yellow-border); background: var(--yellow-fill); }
 
   /* Export Panel */
-  .export-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    margin-bottom: 12px;
-  }
+  .export-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
   .exp-btn {
     padding: 9px 11px;
     text-align: left;
@@ -689,13 +784,7 @@
   }
   .exp-btn strong { font-size: 12.5px; display: block; }
   .exp-btn small { font-family: var(--mono); font-size: 10.5px; color: var(--muted); display: block; }
-  .exp-btn .ext {
-    font-family: var(--mono);
-    font-size: 11px;
-    color: var(--accent);
-    font-weight: 650;
-    flex-shrink: 0;
-  }
+  .exp-btn .ext { font-family: var(--mono); font-size: 11px; color: var(--accent); font-weight: 650; flex-shrink: 0; }
 
   pre.code-preview {
     margin: 0;
@@ -710,24 +799,7 @@
     color: var(--ink-2);
     white-space: pre;
   }
-  .mini-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-  }
-  .mini-table th, .mini-table td {
-    padding: 6px 8px;
-    border-bottom: 1px solid var(--border-soft);
-    text-align: left;
-    vertical-align: top;
-  }
-  .mini-table th {
-    font-family: var(--mono);
-    font-size: 10.5px;
-    color: var(--muted);
-    text-transform: uppercase;
-  }
+
   .toast {
     position: fixed;
     right: 18px;
@@ -762,13 +834,13 @@
     .intake { grid-template-columns: 1fr; }
     .kpi-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .grid-2 { grid-template-columns: 1fr; }
+    .patch-op-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 720px) {
     .wrap { padding: 0 14px; }
     .nav-right a.hide-sm { display: none; }
     .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .repair-grid { grid-template-columns: 1fr; }
-    .export-grid { grid-template-columns: 1fr; }
+    .repair-grid, .export-grid, .form-row, .patch-op-grid { grid-template-columns: 1fr; }
     .dropzone { flex-direction: column; align-items: flex-start; }
     .tl-ruler { margin-left: 86px; }
     .tl-track { grid-template-columns: 78px minmax(200px, 1fr); }
@@ -777,6 +849,7 @@
     .brand-tag { display: none; }
     .nav-right { gap: 8px; font-size: 12px; }
     .theme-btn { padding: 5px 8px; font-size: 11px; }
+    .mode-tab { width: 100%; justify-content: space-between; }
   }
 </style>
 </head>
@@ -793,11 +866,11 @@
         <circle cx="12" cy="3.25" r="1.4" fill="#F97316"/>
       </svg>
       <span>CutBridge</span>
-      <span class="brand-tag">v0.8.0</span>
+      <span class="brand-tag">v0.9.0</span>
     </a>
     <div class="nav-right">
       <a class="hide-sm" href="./"><span lang="en">Home</span><span lang="zh-CN">首页</span></a>
-      <a class="active" href="inspector.html"><span lang="en">Inspector</span><span lang="zh-CN">在线诊断台</span></a>
+      <a class="active" href="inspector.html"><span lang="en">Workbench</span><span lang="zh-CN">在线工作台</span></a>
       <a href="conformance-matrix.html"><span lang="en">88-Case Matrix</span><span lang="zh-CN">兼容矩阵</span></a>
       <a class="hide-sm" href="otio-benchmark.html"><span lang="en">OTIO</span><span lang="zh-CN">OTIO 基准</span></a>
       <a class="hide-sm" href="demo-diff.html"><span lang="en">Diff</span><span lang="zh-CN">差异演示</span></a>
@@ -814,21 +887,21 @@
       <div>
         <div class="eyebrow">
           <span class="eyebrow-dot"></span>
-          <span lang="en">Zero Upload · 100% Local Browser Kernel · No Server</span>
-          <span lang="zh-CN">零上传 · 100% 浏览器本地内核 · 零网络请求</span>
+          <span lang="en">Zero Upload · 100% Local Browser Kernel · Timeline Patch v1 + Provenance</span>
+          <span lang="zh-CN">零上传 · 100% 浏览器本地内核 · 非破坏性补丁协议 + 血统验真</span>
         </div>
         <h1>
-          <span lang="en">Timeline Inspector &amp; Repair Workbench</span>
-          <span lang="zh-CN">浏览器时间线诊断、修复与转换台</span>
+          <span lang="en">Interactive Multi-Track Timeline, Agent Patch Lab &amp; Provenance Verifier</span>
+          <span lang="zh-CN">多轨时间线演练台、Agent 补丁与血统验真</span>
         </h1>
         <p>
-          <span lang="en">Drop a real <code>.otio</code>, <code>.fcpxml</code>, <code>.xml</code> (Premiere/FCP7), <code>.edl</code>, CapCut <code>draft_content.json</code> or <code>.shot-manifest.json</code>. Audit frame math, overlaps, nests and sync locally, preview opt-in repairs with live before/after diff, and download converted exports directly.</span>
-          <span lang="zh-CN">直接拖入本地 <code>.otio</code>、<code>.fcpxml</code>、<code>.xml</code>（Premiere/FCP7）、<code>.edl</code>、剪映 <code>draft_content.json</code> 或 <code>.shot-manifest.json</code>。全部在浏览器本地完成逐项诊断、可选修补、前后 Diff 对比与多格式导出。</span>
+          <span lang="en">Drop <code>.otio</code>, <code>.fcpxml</code>, <code>.xml</code>, <code>.edl</code>, CapCut <code>draft_content.json</code> or <code>.shot-manifest.json</code>. Apply reversible <code>cutbridge.timeline-patch.v1</code> edits, verify shot provenance &amp; AI disclosure, run opt-in repairs and export locally with 0 bytes uploaded.</span>
+          <span lang="zh-CN">拖入 <code>.otio</code>、<code>.fcpxml</code>、<code>.xml</code>、<code>.edl</code>、剪映 <code>draft_content.json</code> 或 <code>.shot-manifest.json</code>。100% 浏览器本地演练可逆补丁、核验镜头血统合规与导出多格式工程，零字节上传。</span>
         </p>
       </div>
       <div class="target-box">
         <label for="target-format">
-          <span lang="en">Target Audit Format</span>
+          <span lang="en">Export Target</span>
           <span lang="zh-CN">目标格式</span>
         </label>
         <select id="target-format" aria-label="Target format">
@@ -864,10 +937,10 @@
     <div class="samples-card">
       <div class="card-kicker">
         <span>
-          <span lang="en">Built-in Authentic Corpus Cases (1-Click Load)</span>
-          <span lang="zh-CN">一键加载内置真实复杂样本</span>
+          <span lang="en">Built-in Authentic Corpus &amp; Multi-Track Samples</span>
+          <span lang="zh-CN">一键加载真实多轨与 88 组语料样本</span>
         </span>
-        <span style="font-family:var(--mono);color:var(--accent)">88-case corpus</span>
+        <span style="font-family:var(--mono);color:var(--accent)">0-upload local</span>
       </div>
       <div class="sample-pills" id="sample-pills"></div>
     </div>
@@ -908,98 +981,282 @@
     </div>
   </section>
 
-  <section class="timeline-box" aria-label="Visual timeline tracks">
+  <!-- Interactive Multi-Track Color-Block Timeline -->
+  <section class="timeline-box" aria-label="Interactive multi-track timeline">
     <div class="box-head">
       <div class="box-title">
-        <span lang="en">Track &amp; Clip Map</span>
-        <span lang="zh-CN">轨道与片段结构</span>
+        <span lang="en">Multi-Track Timeline</span>
+        <span lang="zh-CN">多轨时间线色块视图</span>
         <span class="file-pill" id="active-file-pill">—</span>
+        <span class="file-pill accent" id="timeline-mode-pill">Original</span>
       </div>
-      <div class="seg-toggle" id="view-toggle">
-        <button type="button" id="btn-view-active" aria-pressed="true">
-          <span lang="en">Active View</span><span lang="zh-CN">当前视图</span>
-        </button>
-        <button type="button" id="btn-view-before" aria-pressed="false" hidden>
-          <span lang="en">Original (Before Repair)</span><span lang="zh-CN">修复前原态</span>
-        </button>
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div class="legend" aria-label="Track color legend">
+          <span class="legend-item"><span class="swatch sw-video"></span>V</span>
+          <span class="legend-item"><span class="swatch sw-overlay"></span>OVL</span>
+          <span class="legend-item"><span class="swatch sw-audio"></span>A</span>
+          <span class="legend-item"><span class="swatch sw-dub"></span>DUB</span>
+          <span class="legend-item"><span class="swatch sw-subtitle"></span>SUB</span>
+        </div>
+        <div class="seg-toggle" id="view-toggle">
+          <button type="button" id="btn-view-active" aria-pressed="true">
+            <span lang="en">Active</span><span lang="zh-CN">当前状态</span>
+          </button>
+          <button type="button" id="btn-view-before" aria-pressed="false" hidden>
+            <span lang="en">Original</span><span lang="zh-CN">原始基线</span>
+          </button>
+        </div>
       </div>
     </div>
     <div class="tl-stage" id="tl-stage"></div>
-    <div class="tl-inspect-bar" id="tl-inspect-bar">
-      <span lang="en">Click any clip or marker on the timeline to inspect exact rational frames and source timecode.</span>
-      <span lang="zh-CN">点击轨道上的任意片段或标记，查看精确帧区间与源素材时码。</span>
+    <div class="tl-inspect-bar">
+      <span id="tl-inspect-bar">
+        <span lang="en">Click any clip block to select it for Agent Patch operations and inspect exact rational frames.</span>
+        <span lang="zh-CN">点击任意轨道色块选中片段，查看精确有理数帧并在下方演练台一键执行非破坏性补丁。</span>
+      </span>
+      <span id="tl-selected-pill" class="file-pill">—</span>
     </div>
   </section>
 
+  <!-- Mode Switcher Tabs -->
+  <div class="mode-tabs" role="tablist" aria-label="Workbench panels">
+    <button type="button" class="mode-tab" role="tab" id="tab-patch" data-tab="patch" aria-selected="true" aria-controls="panel-patch">
+      <span lang="en">Agent Patch Lab</span>
+      <span lang="zh-CN">Agent 补丁演练台</span>
+      <span class="tab-chip">v1 · Undo</span>
+    </button>
+    <button type="button" class="mode-tab" role="tab" id="tab-provenance" data-tab="provenance" aria-selected="false" aria-controls="panel-provenance">
+      <span lang="en">Provenance &amp; Compliance</span>
+      <span lang="zh-CN">血统合规验真</span>
+      <span class="tab-chip" id="prov-tab-chip">R/Y/G</span>
+    </button>
+    <button type="button" class="mode-tab" role="tab" id="tab-inspect" data-tab="inspect" aria-selected="false" aria-controls="panel-inspect">
+      <span lang="en">Diagnostics &amp; Repair</span>
+      <span lang="zh-CN">诊断与工程修复</span>
+      <span class="tab-chip" id="diag-tab-chip">0</span>
+    </button>
+  </div>
+
   <div class="grid-2">
     <div class="stack">
-      <section class="card" aria-label="Diagnostics">
+      <!-- TAB 1: Agent Timeline Patch v1 Lab -->
+      <section class="card tab-panel" id="panel-patch" role="tabpanel" aria-labelledby="tab-patch">
         <div class="box-head">
           <div class="box-title">
-            <span lang="en">Itemized Diagnostics</span>
-            <span lang="zh-CN">逐项诊断明细</span>
+            <span lang="en">Timeline Patch v1 Lab (<code>cutbridge.timeline-patch.v1</code>)</span>
+            <span lang="zh-CN">Agent 非破坏性补丁演练（<code>cutbridge.timeline-patch.v1</code>）</span>
           </div>
-          <span class="file-pill" id="diag-count-pill">0</span>
+          <span class="file-pill accent" id="patch-stack-pill">0 ops</span>
         </div>
         <div class="card-body">
-          <div class="diag-list" id="diag-list"></div>
+          <div class="form-row">
+            <div class="field">
+              <label for="patch-target-clip">
+                <span lang="en">Target Clip</span>
+                <span lang="zh-CN">目标片段</span>
+              </label>
+              <select id="patch-target-clip"></select>
+            </div>
+            <div class="field">
+              <label for="patch-replace-fit">
+                <span lang="en">replace_shot Fit Mode</span>
+                <span lang="zh-CN">替换镜头适配模式</span>
+              </label>
+              <select id="patch-replace-fit">
+                <option value="keep-duration">keep-duration (0f delta)</option>
+                <option value="ripple">ripple (+30f / resize &amp; shift)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="patch-op-grid">
+            <button type="button" class="patch-op-btn" id="btn-op-split">
+              <strong><span lang="en">Split at Midpoint</span><span lang="zh-CN">中点精确切分</span></strong>
+              <code>split_at</code>
+            </button>
+            <button type="button" class="patch-op-btn" id="btn-op-ripple-del">
+              <strong><span lang="en">Ripple Delete Clip</span><span lang="zh-CN">涟漪删除片段</span></strong>
+              <code>ripple_delete</code>
+            </button>
+            <button type="button" class="patch-op-btn" id="btn-op-replace">
+              <strong><span lang="en">Replace Shot</span><span lang="zh-CN">替换目标镜头</span></strong>
+              <code>replace_shot</code>
+            </button>
+            <button type="button" class="patch-op-btn" id="btn-op-dub">
+              <strong><span lang="en">Attach Dub Track</span><span lang="zh-CN">挂载多语配音轨</span></strong>
+              <code>attach_dub_track</code>
+            </button>
+            <button type="button" class="patch-op-btn" id="btn-op-qc">
+              <strong><span lang="en">Trim Tail Freeze (QC)</span><span lang="zh-CN">消费 QC 尾段冻结</span></strong>
+              <code>apply_qc_fix</code>
+            </button>
+            <button type="button" class="patch-op-btn" id="btn-op-undo" disabled>
+              <strong><span lang="en">Undo (Inverse Patch)</span><span lang="zh-CN">一键撤销（可逆补丁）</span></strong>
+              <code id="undo-count-label">stack: 0</code>
+            </button>
+          </div>
+
+          <div class="btn-row">
+            <button type="button" class="btn-ghost" id="btn-patch-reset" disabled>
+              <span lang="en">Reset Timeline</span>
+              <span lang="zh-CN">还原初始时间线</span>
+            </button>
+            <button type="button" class="btn-ghost" id="btn-download-patch" disabled>
+              <span lang="en">Download Patch JSON</span>
+              <span lang="zh-CN">下载补丁 JSON</span>
+            </button>
+            <button type="button" class="btn-ghost" id="btn-download-inverse" disabled>
+              <span lang="en">Download Undo JSON</span>
+              <span lang="zh-CN">下载可逆 Undo JSON</span>
+            </button>
+          </div>
+
+          <div id="patch-log-panel" class="table-scroll" style="margin-bottom:12px;"></div>
+
+          <div class="card-kicker" style="margin-top:4px;">
+            <span>
+              <span lang="en">Custom <code>cutbridge.timeline-patch.v1</code> JSON</span>
+              <span lang="zh-CN">自定义补丁 JSON（支持预演与直接应用）</span>
+            </span>
+          </div>
+          <textarea class="code-input" id="patch-json-input" spellcheck="false" aria-label="Timeline Patch v1 JSON"></textarea>
+          <div class="btn-row" style="margin-top:8px;margin-bottom:0;">
+            <button type="button" class="btn-ghost" id="btn-preview-json-patch">
+              <span lang="en">Dry-Run Preview</span>
+              <span lang="zh-CN">干跑预演</span>
+            </button>
+            <button type="button" class="btn-primary" id="btn-apply-json-patch">
+              <span lang="en">Apply Custom Patch</span>
+              <span lang="zh-CN">应用自定义补丁</span>
+            </button>
+          </div>
+          <div id="patch-dryrun-box" style="margin-top:8px;"></div>
         </div>
       </section>
 
-      <section class="card" aria-label="Opt-in repair pipeline">
+      <!-- TAB 2: Shot Provenance & AI Compliance -->
+      <section class="card tab-panel" id="panel-provenance" role="tabpanel" aria-labelledby="tab-provenance" hidden>
         <div class="box-head">
           <div class="box-title">
-            <span lang="en">Opt-In Repair Pipeline (<code>cutbridge repair</code>)</span>
-            <span lang="zh-CN">显式可选修复流水线（<code>cutbridge repair</code>）</span>
+            <span lang="en">Shot Provenance &amp; AI Compliance</span>
+            <span lang="zh-CN">镜头血统与合规清单验真</span>
           </div>
-          <span class="file-pill" id="repair-state-pill">OFF</span>
+          <span class="file-pill" id="prov-format-pill">—</span>
         </div>
         <div class="card-body">
-          <div class="repair-grid">
-            <label class="chk-card" data-opt="flattenNests">
-              <input type="checkbox" id="opt-flattenNests" />
-              <span>
-                <span class="chk-title"><span lang="en">Flatten FCP7 Nests</span><span lang="zh-CN">展平 FCP7 嵌套序列</span></span>
-                <span class="chk-flag">--flatten-nests</span>
-              </span>
-            </label>
-            <label class="chk-card" data-opt="splitCaptionLanes">
-              <input type="checkbox" id="opt-splitCaptionLanes" />
-              <span>
-                <span class="chk-title"><span lang="en">Split Caption Lanes (S1/S2/Sn)</span><span lang="zh-CN">拆分重叠字幕轨 S1/S2/Sn</span></span>
-                <span class="chk-flag">--split-caption-lanes</span>
-              </span>
-            </label>
-            <label class="chk-card" data-opt="fixSync">
-              <input type="checkbox" id="opt-fixSync" />
-              <span>
-                <span class="chk-title"><span lang="en">Fix A/V Sync &amp; Mic Swap Plan</span><span lang="zh-CN">修正音画偏移与错麦方案</span></span>
-                <span class="chk-flag">--fix-sync</span>
-              </span>
-            </label>
-            <label class="chk-card" data-opt="disambiguateRelink">
-              <input type="checkbox" id="opt-disambiguateRelink" />
-              <span>
-                <span class="chk-title"><span lang="en">Disambiguate Relink Candidates</span><span lang="zh-CN">同名 / 代理素材回链消歧</span></span>
-                <span class="chk-flag">--disambiguate-relink</span>
-              </span>
+          <div class="btn-row">
+            <button type="button" class="btn-accent" id="btn-prov-green">
+              <span lang="en">Load Green (ClipForge v1)</span>
+              <span lang="zh-CN">绿灯样例 · ClipForge v1</span>
+            </button>
+            <button type="button" class="btn-ghost" id="btn-prov-yellow">
+              <span lang="en">Load Yellow (NodeReel v1)</span>
+              <span lang="zh-CN">黄灯样例 · 社区许可复核</span>
+            </button>
+            <button type="button" class="btn-ghost" id="btn-prov-red">
+              <span lang="en">Load Red (Tampered / Undisclosed)</span>
+              <span lang="zh-CN">红灯样例 · 篡改与未披露</span>
+            </button>
+            <label class="btn-ghost" style="display:inline-flex;align-items:center;cursor:pointer;position:relative;overflow:hidden;">
+              <input type="file" id="prov-file-input" accept=".json" style="position:absolute;inset:0;opacity:0;cursor:pointer;" aria-label="Load provenance JSON" />
+              <span lang="en">Load JSON File</span>
+              <span lang="zh-CN">加载本地血统 JSON</span>
             </label>
           </div>
-          <div class="repair-btns">
-            <button type="button" class="btn-primary" id="btn-all-safe">
-              <span lang="en">Enable All Safe Repairs (--all-safe)</span>
-              <span lang="zh-CN">一键启用安全修复（--all-safe）</span>
+
+          <div id="prov-result-panel"></div>
+
+          <div class="card-kicker" style="margin-top:12px;">
+            <span>
+              <span lang="en">Provenance JSON (<code>clipforge.provenance.v1</code> / <code>nodereel.provenance.v1</code> / C2PA)</span>
+              <span lang="zh-CN">血统清单 JSON（可实时修改字段验证防篡改拦截）</span>
+            </span>
+          </div>
+          <textarea class="code-input" id="prov-json-input" spellcheck="false" aria-label="Provenance JSON"></textarea>
+          <div class="btn-row" style="margin-top:8px;margin-bottom:0;">
+            <button type="button" class="btn-primary" id="btn-verify-prov">
+              <span lang="en">Verify Provenance</span>
+              <span lang="zh-CN">立即交叉验真</span>
             </button>
-            <button type="button" class="btn-ghost" id="btn-reset-repair">
-              <span lang="en">Reset to Unmodified</span>
-              <span lang="zh-CN">还原默认原态</span>
+            <button type="button" class="btn-ghost" id="btn-download-prov-report">
+              <span lang="en">Download Compliance Report</span>
+              <span lang="zh-CN">导出合规报告 JSON</span>
             </button>
           </div>
-          <div id="repair-diff-panel"></div>
         </div>
       </section>
+
+      <!-- TAB 3: Itemized Diagnostics & Opt-In Repair -->
+      <div class="stack tab-panel" id="panel-inspect" role="tabpanel" aria-labelledby="tab-inspect" hidden>
+        <section class="card" aria-label="Diagnostics">
+          <div class="box-head">
+            <div class="box-title">
+              <span lang="en">Itemized Diagnostics</span>
+              <span lang="zh-CN">逐项诊断明细</span>
+            </div>
+            <span class="file-pill" id="diag-count-pill">0</span>
+          </div>
+          <div class="card-body">
+            <div class="diag-list" id="diag-list"></div>
+          </div>
+        </section>
+
+        <section class="card" aria-label="Opt-in repair pipeline">
+          <div class="box-head">
+            <div class="box-title">
+              <span lang="en">Opt-In Repair Pipeline (<code>cutbridge repair</code>)</span>
+              <span lang="zh-CN">显式可选修复流水线（<code>cutbridge repair</code>）</span>
+            </div>
+            <span class="file-pill" id="repair-state-pill">OFF</span>
+          </div>
+          <div class="card-body">
+            <div class="repair-grid">
+              <label class="chk-card" data-opt="flattenNests">
+                <input type="checkbox" id="opt-flattenNests" />
+                <span>
+                  <span class="chk-title"><span lang="en">Flatten FCP7 Nests</span><span lang="zh-CN">展平 FCP7 嵌套序列</span></span>
+                  <span class="chk-flag">--flatten-nests</span>
+                </span>
+              </label>
+              <label class="chk-card" data-opt="splitCaptionLanes">
+                <input type="checkbox" id="opt-splitCaptionLanes" />
+                <span>
+                  <span class="chk-title"><span lang="en">Split Caption Lanes (S1/S2/Sn)</span><span lang="zh-CN">拆分重叠字幕轨 S1/S2/Sn</span></span>
+                  <span class="chk-flag">--split-caption-lanes</span>
+                </span>
+              </label>
+              <label class="chk-card" data-opt="fixSync">
+                <input type="checkbox" id="opt-fixSync" />
+                <span>
+                  <span class="chk-title"><span lang="en">Fix A/V Sync &amp; Mic Swap Plan</span><span lang="zh-CN">修正音画偏移与错麦方案</span></span>
+                  <span class="chk-flag">--fix-sync</span>
+                </span>
+              </label>
+              <label class="chk-card" data-opt="disambiguateRelink">
+                <input type="checkbox" id="opt-disambiguateRelink" />
+                <span>
+                  <span class="chk-title"><span lang="en">Disambiguate Relink Candidates</span><span lang="zh-CN">同名 / 代理素材回链消歧</span></span>
+                  <span class="chk-flag">--disambiguate-relink</span>
+                </span>
+              </label>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn-primary" id="btn-all-safe">
+                <span lang="en">Enable All Safe Repairs (--all-safe)</span>
+                <span lang="zh-CN">一键启用安全修复（--all-safe）</span>
+              </button>
+              <button type="button" class="btn-ghost" id="btn-reset-repair">
+                <span lang="en">Reset to Unmodified</span>
+                <span lang="zh-CN">还原默认原态</span>
+              </button>
+            </div>
+            <div id="repair-diff-panel"></div>
+          </div>
+        </section>
+      </div>
     </div>
 
+    <!-- Right Column: Always-Ready 1-Click Local Export & Assets -->
     <div class="stack">
       <section class="card" aria-label="Local export and download">
         <div class="box-head">
@@ -1059,15 +1316,15 @@
           </div>
           <span class="file-pill" id="asset-count-pill">0</span>
         </div>
-        <div class="card-body" id="assets-markers-body"></div>
+        <div class="card-body table-scroll" id="assets-markers-body"></div>
       </section>
     </div>
   </div>
 
   <footer>
     <div>
-      <span lang="en">MIT License · 100% client-side execution via <code>cutbridge-browser.js</code> · Default <code>convert</code> preserves honest format limitations</span>
-      <span lang="zh-CN">MIT 开源 · 经由 <code>cutbridge-browser.js</code> 全程浏览器本地运行 · 默认 <code>convert</code> 绝不掩盖真实格式局限</span>
+      <span lang="en">MIT License · 100% client-side execution via <code>cutbridge-browser.js</code> · Zero uploads · Default <code>convert</code> preserves honest format limitations</span>
+      <span lang="zh-CN">MIT 开源 · 经由 <code>cutbridge-browser.js</code> 全程浏览器本地运行 · 零上传 · 默认 <code>convert</code> 绝不掩盖真实格式局限</span>
     </div>
     <div>
       <a href="./"><span lang="en">Home</span><span lang="zh-CN">首页</span></a> ·
@@ -1095,12 +1352,31 @@
   const errEl = document.getElementById("error-banner");
   const tlStage = document.getElementById("tl-stage");
   const tlBar = document.getElementById("tl-inspect-bar");
+  const tlSelectedPill = document.getElementById("tl-selected-pill");
   const diagList = document.getElementById("diag-list");
   const repairDiffPanel = document.getElementById("repair-diff-panel");
   const codePreview = document.getElementById("code-preview");
   const previewMeta = document.getElementById("preview-meta");
   const assetsBody = document.getElementById("assets-markers-body");
   const toastEl = document.getElementById("toast");
+
+  const patchTargetSel = document.getElementById("patch-target-clip");
+  const patchFitSel = document.getElementById("patch-replace-fit");
+  const patchLogPanel = document.getElementById("patch-log-panel");
+  const patchJsonInput = document.getElementById("patch-json-input");
+  const patchDryrunBox = document.getElementById("patch-dryrun-box");
+  const btnUndo = document.getElementById("btn-op-undo");
+  const btnPatchReset = document.getElementById("btn-patch-reset");
+  const btnDownloadPatch = document.getElementById("btn-download-patch");
+  const btnDownloadInverse = document.getElementById("btn-download-inverse");
+  const undoCountLabel = document.getElementById("undo-count-label");
+  const patchStackPill = document.getElementById("patch-stack-pill");
+
+  const provJsonInput = document.getElementById("prov-json-input");
+  const provResultPanel = document.getElementById("prov-result-panel");
+  const provFormatPill = document.getElementById("prov-format-pill");
+  const provTabChip = document.getElementById("prov-tab-chip");
+  const provFileInput = document.getElementById("prov-file-input");
 
   const optChecks = {
     flattenNests: document.getElementById("opt-flattenNests"),
@@ -1110,6 +1386,7 @@
   };
 
   const state = {
+    activeTab: "patch",
     sampleId: null,
     fileName: "",
     rawContent: "",
@@ -1120,6 +1397,12 @@
     activeView: null,
     repairResult: null,
     diffResult: null,
+    selectedClipId: null,
+    patchStack: [], // { forwardPatch, inversePatch, report }
+    dubCounter: 0,
+    replaceCounter: 0,
+    provPreset: "green-clipforge",
+    provReport: null,
   };
 
   const isZh = () => page.lang === "zh-CN";
@@ -1136,7 +1419,17 @@
     toastEl.textContent = msg;
     toastEl.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2200);
+    toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2400);
+  }
+
+  function showError(err) {
+    errEl.textContent = (err && err.message) ? err.message : String(err);
+    errEl.hidden = false;
+  }
+
+  function clearError() {
+    errEl.hidden = true;
+    errEl.textContent = "";
   }
 
   function anyRepairEnabled() {
@@ -1147,6 +1440,16 @@
     for (const [key, input] of Object.entries(optChecks)) {
       const card = document.querySelector('.chk-card[data-opt="' + key + '"]');
       if (card) card.classList.toggle("checked", input.checked);
+    }
+  }
+
+  function switchTab(tabId) {
+    state.activeTab = tabId;
+    for (const btn of document.querySelectorAll(".mode-tab")) {
+      btn.setAttribute("aria-selected", String(btn.dataset.tab === tabId));
+    }
+    for (const panel of document.querySelectorAll(".tab-panel")) {
+      panel.hidden = panel.id !== "panel-" + tabId;
     }
   }
 
@@ -1161,6 +1464,15 @@
     }
   }
 
+  function resetMutationState() {
+    state.patchStack = [];
+    state.dubCounter = 0;
+    state.replaceCounter = 0;
+    state.showBeforeTimeline = false;
+    state.selectedClipId = null;
+    patchDryrunBox.innerHTML = "";
+  }
+
   function loadBuiltInSample(id) {
     const sample = CB.BUILTIN_SAMPLES.find((s) => s.id === id) || CB.BUILTIN_SAMPLES[0];
     if (!sample) return;
@@ -1170,12 +1482,13 @@
     state.candidates = sample.suggestedCandidates;
     state.targetFormat = sample.defaultTarget;
     targetSel.value = sample.defaultTarget;
-    state.showBeforeTimeline = false;
+    resetMutationState();
     for (const c of Object.values(optChecks)) c.checked = false;
     syncCheckboxStyles();
-    dropStatus.textContent = sample.fileName + " · " + sample.content.length + " B (" + t("built-in authentic corpus sample", "内置真实语料样本") + ")";
+    dropStatus.textContent = sample.fileName + " · " + sample.content.length + " B (" + t("built-in sample · 0 bytes uploaded", "内置样本 · 0 字节上传") + ")";
     renderSamplePills();
-    evaluate();
+    evaluateBase();
+    loadProvenancePreset(state.provPreset, true);
   }
 
   function loadUserFile(file) {
@@ -1186,23 +1499,24 @@
       state.fileName = file.name;
       state.rawContent = String(reader.result || "");
       state.candidates = undefined;
-      state.showBeforeTimeline = false;
+      resetMutationState();
       for (const c of Object.values(optChecks)) c.checked = false;
       syncCheckboxStyles();
       dropStatus.textContent = file.name + " · " + file.size + " B (" + t("local file · 0 bytes uploaded", "本地文件 · 0 字节上传") + ")";
       renderSamplePills();
-      evaluate();
+      evaluateBase();
+      loadProvenancePreset("green-clipforge", true);
     };
     reader.readAsText(file);
   }
 
-  function evaluate() {
-    errEl.hidden = true;
-    errEl.textContent = "";
+  function evaluateBase() {
+    clearError();
     if (!state.rawContent) return;
     try {
       const repairOn = anyRepairEnabled();
       if (repairOn) {
+        state.patchStack = [];
         const res = CB.repairInBrowser(state.rawContent, {
           fileName: state.fileName,
           targetFormat: state.targetFormat,
@@ -1223,15 +1537,146 @@
           relinkCandidates: state.candidates,
         });
         state.beforeView = view;
-        state.activeView = view;
+        if (state.patchStack.length > 0 && state.activeView) {
+          state.activeView = CB.inspectIrInBrowser(state.activeView.ir, {
+            targetFormat: state.targetFormat,
+            relinkCandidates: state.candidates,
+          });
+        } else {
+          state.activeView = view;
+          state.showBeforeTimeline = false;
+        }
         state.repairResult = null;
         state.diffResult = null;
-        state.showBeforeTimeline = false;
       }
+      ensureSelectedClip();
+      syncDefaultPatchJson();
       renderAll();
     } catch (err) {
-      errEl.textContent = (err && err.message) ? err.message : String(err);
-      errEl.hidden = false;
+      showError(err);
+    }
+  }
+
+  function allSelectableClips(view) {
+    const out = [];
+    if (!view) return out;
+    for (const tr of view.tracks) {
+      for (const c of tr.clips) {
+        out.push({ track: tr, clip: c });
+      }
+    }
+    return out;
+  }
+
+  function ensureSelectedClip() {
+    const clips = allSelectableClips(state.activeView);
+    if (clips.length === 0) {
+      state.selectedClipId = null;
+      return;
+    }
+    if (state.selectedClipId && clips.some((x) => x.clip.id === state.selectedClipId)) {
+      return;
+    }
+    const videoFirst = clips.find((x) => x.track.kind === "video") || clips[0];
+    state.selectedClipId = videoFirst.clip.id;
+  }
+
+  function getSelectedClipEntry() {
+    const clips = allSelectableClips(state.activeView);
+    return clips.find((x) => x.clip.id === state.selectedClipId) || clips[0] || null;
+  }
+
+  function syncDefaultPatchJson() {
+    const entry = getSelectedClipEntry();
+    if (!entry) return;
+    const midFrame = Math.floor((entry.clip.startFrames + entry.clip.endFrames) / 2);
+    const samplePatch = {
+      schema: "cutbridge.timeline-patch.v1",
+      patchId: "agent-edit-demo",
+      source: "cutbridge-browser@0.9.0",
+      operations: [
+        midFrame > entry.clip.startFrames && midFrame < entry.clip.endFrames
+          ? { op: "split_at", clipId: entry.clip.id, frame: midFrame, reason: "Split selected clip at exact midpoint frame" }
+          : { op: "replace_shot", clipId: entry.clip.id, sourcePath: "media/retake_v2.mp4", name: entry.clip.name + " (v2)", fit: "keep-duration" },
+      ],
+    };
+    patchJsonInput.value = JSON.stringify(samplePatch, null, 2);
+  }
+
+  function applyForwardPatch(patchObj, toastLabel) {
+    clearError();
+    if (!state.activeView) return;
+    try {
+      // Clear repair toggles when entering patch mode so patch stack stays strictly deterministic
+      if (anyRepairEnabled()) {
+        for (const c of Object.values(optChecks)) c.checked = false;
+        syncCheckboxStyles();
+        state.repairResult = null;
+      }
+      const { afterView, result } = CB.applyPatchInBrowser(state.activeView.ir, patchObj, {
+        targetFormat: state.targetFormat,
+      });
+      state.activeView = afterView;
+      state.showBeforeTimeline = false;
+      state.patchStack.push({
+        forwardPatch: patchObj,
+        inversePatch: result.inversePatch,
+        result,
+      });
+      patchJsonInput.value = JSON.stringify(patchObj, null, 2);
+      patchDryrunBox.innerHTML = "";
+      ensureSelectedClip();
+      renderAll();
+      if (state.provReport) verifyCurrentProvenance(true);
+      showToast(toastLabel + " · " + result.before.totalFrames + "f → " + result.after.totalFrames + "f");
+    } catch (err) {
+      showError(err);
+    }
+  }
+
+  function undoLastPatch() {
+    clearError();
+    if (state.patchStack.length === 0 || !state.activeView) return;
+    const top = state.patchStack[state.patchStack.length - 1];
+    try {
+      const { afterView, result } = CB.applyPatchInBrowser(state.activeView.ir, top.inversePatch, {
+        targetFormat: state.targetFormat,
+      });
+      state.patchStack.pop();
+      state.activeView = afterView;
+      state.showBeforeTimeline = false;
+      patchDryrunBox.innerHTML = "";
+      ensureSelectedClip();
+      renderAll();
+      if (state.provReport) verifyCurrentProvenance(true);
+      showToast(t("Undone via inversePatch · ", "已通过可逆补丁撤销 · ") + result.before.totalFrames + "f → " + result.after.totalFrames + "f");
+    } catch (err) {
+      showError(err);
+    }
+  }
+
+  function loadProvenancePreset(preset, silent) {
+    if (!state.activeView) return;
+    state.provPreset = preset;
+    const payload = CB.buildSampleProvenance(state.activeView.ir, preset);
+    provJsonInput.value = JSON.stringify(payload, null, 2);
+    verifyCurrentProvenance(silent);
+  }
+
+  function verifyCurrentProvenance(silent) {
+    clearError();
+    if (!state.activeView) return;
+    const raw = provJsonInput.value.trim();
+    if (!raw) return;
+    try {
+      const report = CB.verifyProvenanceInBrowser(state.activeView.ir, raw);
+      state.provReport = report;
+      renderProvenanceReport(report);
+      if (!silent) {
+        showToast(t("Provenance: ", "血统验真：") + report.grade.toUpperCase() + " (" + report.score + "/100)");
+      }
+    } catch (err) {
+      showError(err);
     }
   }
 
@@ -1243,11 +1688,14 @@
     const view = state.activeView;
     const before = state.beforeView;
     const rep = state.repairResult;
+    const patchedCount = state.patchStack.length;
     if (!view || !before) return;
 
     // KPIs
     document.getElementById("kpi-frames").textContent = view.totalFrames + "f";
-    document.getElementById("kpi-dur").textContent = view.durationSec.toFixed(3) + "s · " + view.sourceFormat + " → " + view.targetFormat;
+    const frameDeltaFromOrig = view.totalFrames - before.totalFrames;
+    const deltaTag = patchedCount > 0 ? " (" + (frameDeltaFromOrig >= 0 ? "+" : "") + frameDeltaFromOrig + "f)" : "";
+    document.getElementById("kpi-dur").textContent = view.durationSec.toFixed(3) + "s" + deltaTag + " · " + view.sourceFormat + " → " + view.targetFormat;
     document.getElementById("kpi-fps").textContent = view.fpsLabel;
     document.getElementById("kpi-res").textContent = view.resolution;
     document.getElementById("kpi-tc").textContent = view.durationTimecode;
@@ -1277,21 +1725,39 @@
       lintSub.textContent = view.lintReport.passed ? t("PASS", "通过") : t("BLOCKED", "阻断");
     }
 
-    // Active file pill & timeline view toggle
+    // Mode & header badges
     document.getElementById("active-file-pill").textContent = state.fileName + " (" + view.sourceFormat + ")";
+    const modePill = document.getElementById("timeline-mode-pill");
+    if (patchedCount > 0) {
+      modePill.textContent = t("Patched · " + patchedCount + " op(s)", "已补丁 · " + patchedCount + " 步");
+    } else if (rep) {
+      modePill.textContent = rep.changed ? t("Repaired", "已修复") : t("Repair No-Op", "修复无变更");
+    } else {
+      modePill.textContent = t("Original", "原始基线");
+    }
+
+    const hasBaselineDiff = Boolean(rep || patchedCount > 0);
     const btnActive = document.getElementById("btn-view-active");
     const btnBefore = document.getElementById("btn-view-before");
-    btnBefore.hidden = !rep;
+    btnBefore.hidden = !hasBaselineDiff;
     btnActive.setAttribute("aria-pressed", String(!state.showBeforeTimeline));
     btnBefore.setAttribute("aria-pressed", String(state.showBeforeTimeline));
     document.getElementById("repair-state-pill").textContent = rep ? (rep.changed ? t("REPAIRED", "已修补") : t("NO-OP", "无变更")) : "OFF";
-    document.getElementById("export-mode-pill").textContent = rep ? t("Repaired IR", "修复后导出") : t("Original IR", "原始导出");
+    document.getElementById("export-mode-pill").textContent =
+      patchedCount > 0
+        ? t("Patched (" + patchedCount + ")", "补丁后 (" + patchedCount + ")")
+        : rep
+          ? t("Repaired IR", "修复后导出")
+          : t("Original IR", "原始导出");
+    document.getElementById("diag-tab-chip").textContent = String(view.diagnostics.length);
 
     renderTimeline(state.showBeforeTimeline && before ? before : view);
+    renderPatchControls(view);
     renderDiagnostics(view);
     renderRepairDiff(before, view, rep);
     renderExportPreview(view);
     renderAssetsMarkers(view);
+    if (state.provReport) renderProvenanceReport(state.provReport);
   }
 
   function renderTimeline(view) {
@@ -1316,6 +1782,7 @@
 
     let tracksHtml = "";
     for (const tr of view.tracks) {
+      const isDubTrack = tr.id.startsWith("dub-") || /\bdub\b/i.test(tr.name);
       let laneInner = "";
       let maxEnd = 0;
       for (let i = 0; i < tr.clips.length; i++) {
@@ -1326,18 +1793,21 @@
         const width = Math.max(2.5, Math.min(100 - left, ((c.endSec - c.startSec) / totalSec) * 100));
         maxEnd = Math.max(maxEnd, c.endSec);
         const label = c.text ? c.text : c.name;
+        const kindCls = isDubTrack ? "kind-dub" : "kind-" + tr.kind;
+        const selCls = c.id === state.selectedClipId ? " selected" : "";
         const meta = [
           tr.name,
+          c.id,
           label,
           c.startFrames + "–" + c.endFrames + "f (" + c.startSec + "s–" + c.endSec + "s)",
           "src " + c.sourceInSec + "s–" + c.sourceOutSec + "s",
           c.speed !== 1 ? c.speed + "x" : "",
           c.language ? "lang=" + c.language : "",
-          c.speaker ? "spk=" + c.speaker : "",
           c.sourcePath ? c.sourcePath : "",
         ].filter(Boolean).join(" · ");
         laneInner +=
-          '<div class="tl-clip kind-' + esc(tr.kind) + (isOverlap ? " overlap" : "") + '" style="left:' + left.toFixed(2) + '%;width:' + width.toFixed(2) + '%;" data-info="' + esc(meta) + '" title="' + esc(meta) + '">' +
+          '<div class="tl-clip ' + esc(kindCls) + (isOverlap ? " overlap" : "") + selCls + '" style="left:' + left.toFixed(2) + '%;width:' + width.toFixed(2) + '%;" data-clip-id="' + esc(c.id) + '" data-info="' + esc(meta) + '" title="' + esc(meta) + '">' +
+          (c.language && isDubTrack ? '<span style="font-size:9.5px;opacity:0.85;">[' + esc(c.language) + ']</span> ' : "") +
           esc(label) +
           "</div>";
       }
@@ -1351,11 +1821,142 @@
     }
 
     tlStage.innerHTML = rulerHtml + tracksHtml;
-    for (const el of tlStage.querySelectorAll("[data-info],[data-marker]")) {
+    for (const el of tlStage.querySelectorAll("[data-clip-id]")) {
       el.onclick = () => {
-        tlBar.textContent = el.dataset.info || el.dataset.marker || "";
+        state.selectedClipId = el.dataset.clipId;
+        tlBar.textContent = el.dataset.info || "";
+        tlSelectedPill.textContent = state.selectedClipId;
+        for (const node of tlStage.querySelectorAll(".tl-clip")) {
+          node.classList.toggle("selected", node.dataset.clipId === state.selectedClipId);
+        }
+        patchTargetSel.value = state.selectedClipId;
+        syncDefaultPatchJson();
       };
     }
+    for (const el of tlStage.querySelectorAll("[data-marker]")) {
+      el.onclick = () => {
+        tlBar.textContent = el.dataset.marker || "";
+      };
+    }
+    const selEntry = getSelectedClipEntry();
+    if (selEntry) {
+      tlSelectedPill.textContent = selEntry.clip.id + " (" + selEntry.clip.startFrames + "–" + selEntry.clip.endFrames + "f)";
+    } else {
+      tlSelectedPill.textContent = "—";
+    }
+  }
+
+  function renderPatchControls(view) {
+    const entries = allSelectableClips(view);
+    patchTargetSel.innerHTML = entries
+      .map(({ track, clip }) => {
+        const label = "[" + track.name + "] " + clip.id + " · " + (clip.text || clip.name) + " (" + clip.startFrames + "–" + clip.endFrames + "f)";
+        const sel = clip.id === state.selectedClipId ? " selected" : "";
+        return '<option value="' + esc(clip.id) + '"' + sel + ">" + esc(label) + "</option>";
+      })
+      .join("");
+
+    const n = state.patchStack.length;
+    patchStackPill.textContent = n + (n === 1 ? " op" : " ops");
+    undoCountLabel.textContent = "stack: " + n;
+    btnUndo.disabled = n === 0;
+    btnPatchReset.disabled = n === 0;
+    btnDownloadPatch.disabled = n === 0;
+    btnDownloadInverse.disabled = n === 0;
+
+    if (n === 0) {
+      patchLogPanel.innerHTML =
+        '<div class="diff-line">' +
+        esc(t("Click any atomic action above to apply a non-destructive cutbridge.timeline-patch.v1 edit. Every step generates an exact reversible inversePatch for 1-click Undo.", "点击上方任意原子操作即可执行非破坏性补丁。每一步都会自动生成逐帧精确可逆的 inversePatch 供一键撤销。")) +
+        "</div>";
+      return;
+    }
+
+    let html = '<table class="ba-table"><thead><tr><th>#</th><th>' +
+      esc(t("Operation", "操作")) + "</th><th>" + esc(t("Frames", "总帧数变化")) + "</th><th>" + esc(t("Summary", "摘要")) + "</th></tr></thead><tbody>";
+    for (let i = 0; i < state.patchStack.length; i++) {
+      const item = state.patchStack[i];
+      const r = item.result;
+      const firstOp = r.operations[0];
+      const delta = r.frameDelta;
+      const tone = delta < 0 ? "tone-red" : delta > 0 ? "tone-green" : "";
+      html += "<tr><td>" + (i + 1) + "</td><td><code>" + esc(firstOp ? firstOp.op : "patch") + "</code></td><td class='" + tone + "'>" +
+        r.before.totalFrames + "f → " + r.after.totalFrames + "f (" + (delta >= 0 ? "+" : "") + delta + "f)</td><td>" +
+        esc(firstOp ? firstOp.summary : r.patchId) + "</td></tr>";
+    }
+    html += "</tbody></table>";
+    patchLogPanel.innerHTML = html;
+  }
+
+  function renderProvenanceReport(report) {
+    provFormatPill.textContent = report.detectedFormat;
+    provTabChip.textContent = report.grade.toUpperCase();
+    const toneCls = gradeTone(report.grade);
+    const gradeLabel =
+      report.grade === "green"
+        ? t("GREEN · COMPLIANT", "绿灯 · 合规放行")
+        : report.grade === "yellow"
+          ? t("YELLOW · REVIEW REQUIRED", "黄灯 · 需人工复核")
+          : t("RED · BLOCKED", "红灯 · 阻断拦截");
+
+    let html =
+      '<div class="prov-banner grade-' + esc(report.grade) + '">' +
+      '<div><div class="prov-grade ' + toneCls + '">' + esc(gradeLabel) + ' · ' + report.score + '/100</div>' +
+      '<div style="font-family:var(--mono);font-size:11.5px;color:var(--ink-2);margin-top:2px;">' +
+      esc(t("Coverage ", "镜头覆盖 ") + report.coverage.coveredClips + "/" + report.coverage.totalMediaClips + " (" + report.coverage.coveragePct + "%) · " +
+        (report.integrity.tamperDetected ? t("SHA-256 TAMPER DETECTED", "检测到 SHA-256 篡改") : t("SHA-256 Intact", "SHA-256 摘要完整")) +
+        " · " + t("AI Clips ", "AI 镜头 ") + report.disclosure.aiClipCount) +
+      "</div></div>" +
+      '<span class="badge badge-' + esc(report.grade) + '">' + esc(report.detectedFormat) + "</span>" +
+      "</div>";
+
+    // License tier summary chips
+    html += '<div class="chip-row">';
+    for (const [tier, count] of Object.entries(report.licenseSummary)) {
+      if (count === 0) continue;
+      const cls = tier === "unknown" ? "red" : tier === "open-weights-community" ? "yellow" : "green";
+      html += '<span class="chip ' + cls + '">' + esc(tier) + ": " + count + "</span>";
+    }
+    html += "</div>";
+
+    // Platform AI disclosure checklist
+    html += '<div class="card-kicker">' + esc(t("Platform AI Disclosure Checklist", "平台 AI 披露清单")) + "</div>";
+    html += '<div class="chip-row">';
+    for (const p of report.disclosure.platforms) {
+      html += '<span class="chip ' + esc(p.status) + '" title="' + esc(p.requirement) + '">' +
+        esc(p.displayName + " · " + p.status.toUpperCase()) + "</span>";
+    }
+    html += "</div>";
+
+    // Findings
+    if (report.findings.length > 0) {
+      html += '<div class="diag-list" style="margin-bottom:10px;">';
+      for (const f of report.findings) {
+        const sev = f.severity === "red" ? "sev-red" : f.severity === "yellow" ? "sev-yellow" : "sev-green";
+        const bdg = f.severity === "red" ? "badge-red" : f.severity === "yellow" ? "badge-yellow" : "badge-info";
+        html +=
+          '<div class="diag-item ' + sev + '"><div class="diag-top">' +
+          '<span class="badge ' + bdg + '">' + esc(f.severity) + "</span>" +
+          '<span class="diag-title">' + esc(f.code) + "</span>" +
+          (f.timecode ? '<span class="diag-tc">' + esc(f.timecode) + "</span>" : "") +
+          '</div><div class="diag-detail">' + esc(f.message) + "</div></div>";
+      }
+      html += "</div>";
+    }
+
+    // Per-clip coverage table
+    html += '<div class="table-scroll"><table class="mini-table"><thead><tr><th>' +
+      esc(t("Clip", "片段")) + "</th><th>" + esc(t("License Tier", "许可等级")) + "</th><th>SHA-256</th><th>" +
+      esc(t("Verdict", "结论")) + "</th></tr></thead><tbody>";
+    for (const c of report.clips) {
+      html += "<tr><td><strong>" + esc(c.clipId) + "</strong><br><small style='color:var(--muted);font-family:var(--mono)'>" + esc(c.trackName + " @ " + c.timecode) + "</small></td>" +
+        "<td style='font-family:var(--mono);font-size:11px'>" + esc(c.licenseTier) + (c.model ? "<br><small style='color:var(--muted)'>" + esc(c.model) + "</small>" : "") + "</td>" +
+        "<td style='font-family:var(--mono);font-size:11px'>" + esc(c.digestStatus) + "</td>" +
+        "<td><span class='badge badge-" + esc(c.status) + "'>" + esc(c.status) + "</span></td></tr>";
+    }
+    html += "</tbody></table></div>";
+
+    provResultPanel.innerHTML = html;
   }
 
   function renderDiagnostics(view) {
@@ -1409,32 +2010,6 @@
         html += '<div class="diff-line ' + cls + '">[' + esc(act.pass) + " · " + esc(act.severity) + "] " + esc(act.summary) + "</div>";
       }
     }
-
-    if (rep.micSwapPlan.length > 0) {
-      for (const m of rep.micSwapPlan) {
-        html += '<div class="diff-line modified">MIC SWAP PLAN · ' + esc(m.recommendation) + "</div>";
-      }
-    }
-
-    if (rep.relinkPlan.confirmationChecklist.length > 0) {
-      for (const item of rep.relinkPlan.confirmationChecklist) {
-        html += '<div class="diff-line ' + (item.applied ? "added" : "modified") + '">RELINK · ' +
-          esc(item.from + " → " + (item.selectedPath || "unresolved") + " (" + item.confidence + ", margin +" + item.margin + ")") +
-          "</div>";
-        for (const c of item.candidates) {
-          html += '<div class="diff-line">  • ' + esc(c.relativePath + " [" + c.score + "/100] — " + c.breakdown.notes.join("; ")) + "</div>";
-        }
-      }
-    }
-
-    if (rep.diff.changes.length > 0) {
-      for (const ch of rep.diff.changes) {
-        const sign = ch.kind === "added" ? "+ " : ch.kind === "removed" ? "- " : "~ ";
-        const deltaStr = ch.deltas.map((d) => d.summary).join(" · ");
-        html += '<div class="diff-line ' + esc(ch.kind) + '">' + esc(sign + ch.clipName + (deltaStr ? " · " + deltaStr : "")) + "</div>";
-      }
-    }
-
     repairDiffPanel.innerHTML = html;
   }
 
@@ -1484,27 +2059,244 @@
     showToast(t("Downloaded ", "已本地导出 ") + fileName + " (" + content.length + " B)");
   }
 
-  // Events
+  // Tab switcher
+  for (const btn of document.querySelectorAll(".mode-tab")) {
+    btn.onclick = () => switchTab(btn.dataset.tab);
+  }
+
+  // Agent Patch Lab Actions
+  patchTargetSel.onchange = () => {
+    state.selectedClipId = patchTargetSel.value;
+    if (state.activeView) renderTimeline(state.showBeforeTimeline && state.beforeView ? state.beforeView : state.activeView);
+    syncDefaultPatchJson();
+  };
+
+  document.getElementById("btn-op-split").onclick = () => {
+    const entry = getSelectedClipEntry();
+    if (!entry) return;
+    const durF = entry.clip.endFrames - entry.clip.startFrames;
+    if (durF < 2) {
+      showError(t("Selected clip must be at least 2 frames long to split.", "选中片段至少需 2 帧才能切分。"));
+      return;
+    }
+    const mid = entry.clip.startFrames + Math.floor(durF / 2);
+    applyForwardPatch(
+      {
+        schema: "cutbridge.timeline-patch.v1",
+        patchId: "split-" + entry.clip.id + "-f" + mid,
+        source: "cutbridge-browser@0.9.0",
+        operations: [{ op: "split_at", clipId: entry.clip.id, frame: mid }],
+      },
+      "split_at @" + mid + "f"
+    );
+  };
+
+  document.getElementById("btn-op-ripple-del").onclick = () => {
+    const entry = getSelectedClipEntry();
+    if (!entry) return;
+    applyForwardPatch(
+      {
+        schema: "cutbridge.timeline-patch.v1",
+        patchId: "ripple-del-" + entry.clip.id,
+        source: "cutbridge-browser@0.9.0",
+        operations: [{ op: "ripple_delete", clipId: entry.clip.id, trackId: entry.track.id }],
+      },
+      "ripple_delete " + entry.clip.id
+    );
+  };
+
+  document.getElementById("btn-op-replace").onclick = () => {
+    const entry = getSelectedClipEntry();
+    if (!entry) return;
+    state.replaceCounter++;
+    const fit = patchFitSel.value === "ripple" ? "ripple" : "keep-duration";
+    const curFrames = Math.max(1, entry.clip.endFrames - entry.clip.startFrames);
+    const op = {
+      op: "replace_shot",
+      clipId: entry.clip.id,
+      trackId: entry.track.id,
+      sourcePath: "media/clipforge_retake_v" + state.replaceCounter + ".mp4",
+      name: entry.clip.name.replace(/ \(Retake #\d+\)$/, "") + " (Retake #" + state.replaceCounter + ")",
+      fit,
+    };
+    if (fit === "ripple") {
+      op.durationFrames = curFrames + 30;
+    }
+    applyForwardPatch(
+      {
+        schema: "cutbridge.timeline-patch.v1",
+        patchId: "replace-" + entry.clip.id + "-v" + state.replaceCounter,
+        source: "cutbridge-browser@0.9.0",
+        operations: [op],
+      },
+      "replace_shot (" + fit + ")"
+    );
+  };
+
+  document.getElementById("btn-op-dub").onclick = () => {
+    if (!state.activeView) return;
+    const langs = ["en-US", "ja-JP", "es-ES", "ko-KR"];
+    const lang = langs[state.dubCounter % langs.length];
+    state.dubCounter++;
+    applyForwardPatch(
+      {
+        schema: "cutbridge.timeline-patch.v1",
+        patchId: "dub-" + lang.toLowerCase() + "-" + state.dubCounter,
+        source: "revcut-export@v1",
+        operations: [
+          {
+            op: "attach_dub_track",
+            language: lang,
+            name: "Dub · " + lang,
+            sourcePath: "dubs/revcut_" + lang.toLowerCase() + ".wav",
+            startTimecode: "00:00:00:00",
+            channels: 2,
+            channelLayout: "stereo",
+            sampleRate: 48000,
+          },
+        ],
+      },
+      "attach_dub_track (" + lang + ")"
+    );
+  };
+
+  document.getElementById("btn-op-qc").onclick = () => {
+    if (!state.activeView) return;
+    const trimFrames = Math.max(1, Math.min(15, Math.floor(state.activeView.totalFrames / 6)));
+    applyForwardPatch(
+      {
+        schema: "cutbridge.timeline-patch.v1",
+        patchId: "qc-tail-freeze-" + trimFrames + "f",
+        source: "clipforge-video-qc@0.20.0",
+        operations: [
+          {
+            op: "apply_qc_fix",
+            finding: {
+              id: "qc-tail-01",
+              type: "tail_freeze",
+              durationFrames: trimFrames,
+              severity: "red",
+              message: "Tail freeze frame detected (" + trimFrames + "f)",
+            },
+            strategy: "ripple",
+            addAuditMarkers: true,
+          },
+        ],
+      },
+      "apply_qc_fix (-" + trimFrames + "f)"
+    );
+  };
+
+  btnUndo.onclick = undoLastPatch;
+
+  btnPatchReset.onclick = () => {
+    resetMutationState();
+    evaluateBase();
+    if (state.provReport) loadProvenancePreset(state.provPreset, true);
+    showToast(t("Reset to unmodified original timeline", "已还原为初始未修改时间线"));
+  };
+
+  document.getElementById("btn-preview-json-patch").onclick = () => {
+    clearError();
+    if (!state.activeView) return;
+    try {
+      const patchObj = JSON.parse(patchJsonInput.value);
+      const res = CB.previewTimelinePatch(state.activeView.ir, patchObj, { targetFormat: state.targetFormat });
+      const delta = res.frameDelta;
+      patchDryrunBox.innerHTML =
+        '<div class="diff-line modified">DRY-RUN · ' +
+        esc(res.before.totalFrames + "f → " + res.after.totalFrames + "f (" + (delta >= 0 ? "+" : "") + delta + "f) · " + res.operations.map((o) => o.summary).join("; ")) +
+        "</div>";
+    } catch (err) {
+      showError(err);
+    }
+  };
+
+  document.getElementById("btn-apply-json-patch").onclick = () => {
+    try {
+      const patchObj = JSON.parse(patchJsonInput.value);
+      applyForwardPatch(patchObj, t("Applied custom patch", "已应用自定义补丁"));
+    } catch (err) {
+      showError(err);
+    }
+  };
+
+  btnDownloadPatch.onclick = () => {
+    if (state.patchStack.length === 0) return;
+    const combined = {
+      schema: "cutbridge.timeline-patch.v1",
+      patchId: (state.activeView?.name || "timeline") + "-patch",
+      source: "cutbridge-browser@0.9.0",
+      operations: state.patchStack.flatMap((s) => s.forwardPatch.operations),
+    };
+    triggerDownload(
+      (state.activeView?.name || "timeline") + ".timeline-patch.json",
+      JSON.stringify(combined, null, 2) + "\n",
+      "application/json;charset=utf-8"
+    );
+  };
+
+  btnDownloadInverse.onclick = () => {
+    if (state.patchStack.length === 0) return;
+    const combinedUndo = {
+      schema: "cutbridge.timeline-patch.v1",
+      patchId: (state.activeView?.name || "timeline") + "-undo",
+      source: "cutbridge-browser@0.9.0",
+      operations: [...state.patchStack].reverse().flatMap((s) => s.inversePatch.operations),
+    };
+    triggerDownload(
+      (state.activeView?.name || "timeline") + ".undo-patch.json",
+      JSON.stringify(combinedUndo, null, 2) + "\n",
+      "application/json;charset=utf-8"
+    );
+  };
+
+  // Provenance controls
+  document.getElementById("btn-prov-green").onclick = () => loadProvenancePreset("green-clipforge", false);
+  document.getElementById("btn-prov-yellow").onclick = () => loadProvenancePreset("yellow-nodereel", false);
+  document.getElementById("btn-prov-red").onclick = () => loadProvenancePreset("red-tampered", false);
+  document.getElementById("btn-verify-prov").onclick = () => verifyCurrentProvenance(false);
+  document.getElementById("btn-download-prov-report").onclick = () => {
+    if (!state.provReport) verifyCurrentProvenance(true);
+    if (!state.provReport) return;
+    triggerDownload(
+      (state.activeView?.name || "timeline") + "-provenance-report.json",
+      JSON.stringify(state.provReport, null, 2) + "\n",
+      "application/json;charset=utf-8"
+    );
+  };
+  provFileInput.onchange = () => {
+    const file = provFileInput.files && provFileInput.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      provJsonInput.value = String(reader.result || "");
+      verifyCurrentProvenance(false);
+    };
+    reader.readAsText(file);
+  };
+
+  // Repair controls
   for (const input of Object.values(optChecks)) {
     input.onchange = () => {
       syncCheckboxStyles();
-      evaluate();
+      evaluateBase();
     };
   }
   document.getElementById("btn-all-safe").onclick = () => {
     for (const c of Object.values(optChecks)) c.checked = true;
     syncCheckboxStyles();
-    evaluate();
+    evaluateBase();
   };
   document.getElementById("btn-reset-repair").onclick = () => {
     for (const c of Object.values(optChecks)) c.checked = false;
     state.showBeforeTimeline = false;
     syncCheckboxStyles();
-    evaluate();
+    evaluateBase();
   };
   targetSel.onchange = () => {
     state.targetFormat = targetSel.value;
-    evaluate();
+    evaluateBase();
   };
   document.getElementById("btn-view-active").onclick = () => {
     state.showBeforeTimeline = false;
@@ -1526,32 +2318,37 @@
 
   document.getElementById("btn-download-report").onclick = () => {
     if (!state.activeView) return;
-    const payload = state.repairResult
+    const payload = state.patchStack.length > 0
       ? {
-          schema: state.repairResult.schema,
-          sourceFormat: state.repairResult.sourceFormat,
-          targetFormat: state.repairResult.targetFormat,
-          before: state.repairResult.before,
-          after: state.repairResult.after,
-          actions: state.repairResult.actions,
-          syncAdjustments: state.repairResult.syncAdjustments,
-          micSwapPlan: state.repairResult.micSwapPlan,
-          relinkPlan: state.repairResult.relinkPlan,
-          diffStats: state.repairResult.diff.stats,
-          diffChanges: state.repairResult.diff.changes,
-        }
-      : {
+          schema: "cutbridge.timeline-patch-session.v1",
           name: state.activeView.name,
-          sourceFormat: state.activeView.sourceFormat,
-          targetFormat: state.activeView.targetFormat,
-          totalFrames: state.activeView.totalFrames,
-          fpsLabel: state.activeView.fpsLabel,
-          diagnostics: state.activeView.diagnostics,
-          fidelityReport: state.activeView.fidelityReport,
-          lintReport: state.activeView.lintReport,
-        };
+          beforeFrames: state.beforeView.totalFrames,
+          afterFrames: state.activeView.totalFrames,
+          appliedSteps: state.patchStack.map((s) => s.result.operations).flat(),
+          provenance: state.provReport,
+        }
+      : state.repairResult
+        ? {
+            schema: state.repairResult.schema,
+            sourceFormat: state.repairResult.sourceFormat,
+            targetFormat: state.repairResult.targetFormat,
+            before: state.repairResult.before,
+            after: state.repairResult.after,
+            actions: state.repairResult.actions,
+            diffStats: state.repairResult.diff.stats,
+          }
+        : {
+            name: state.activeView.name,
+            sourceFormat: state.activeView.sourceFormat,
+            targetFormat: state.activeView.targetFormat,
+            totalFrames: state.activeView.totalFrames,
+            fpsLabel: state.activeView.fpsLabel,
+            diagnostics: state.activeView.diagnostics,
+            fidelityReport: state.activeView.fidelityReport,
+            lintReport: state.activeView.lintReport,
+          };
     triggerDownload(
-      (state.activeView.name || "timeline") + (state.repairResult ? "-repair-report.json" : "-inspect-report.json"),
+      (state.activeView.name || "timeline") + "-workbench-report.json",
       JSON.stringify(payload, null, 2) + "\n",
       "application/json;charset=utf-8"
     );
@@ -1587,7 +2384,9 @@
     const zh = isZh();
     langBtn.textContent = zh ? "English" : "中文";
     themeBtn.textContent = page.dataset.theme === "light" ? (zh ? "深色" : "Dark") : (zh ? "浅色" : "Light");
-    document.title = zh ? "浏览器时间线诊断与修复台 · CutBridge v0.8.0" : "Timeline Inspector & Repair Workbench · CutBridge v0.8.0";
+    document.title = zh
+      ? "多轨时间线演练台、Agent 补丁与血统验真 · CutBridge v0.9.0"
+      : "Timeline Inspector, Agent Patch Lab & Provenance Verifier · CutBridge v0.9.0";
     for (const a of document.querySelectorAll('a[href*="conformance-matrix.html"],a[href*="otio-benchmark.html"],a[href="./"],a[href="inspector.html"]')) {
       const base = a.getAttribute("href").split("?")[0];
       const suffix = zh ? "?lang=zh" : (navigator.language || "").startsWith("zh") ? "?lang=en" : "";
@@ -1611,7 +2410,12 @@
     localize();
   };
 
-  const initialSample = new URLSearchParams(location.search).get("sample") || "dual-overlap";
+  const qs = new URLSearchParams(location.search);
+  const initialSample = qs.get("sample") || "capcut-sample";
+  const initialTab = qs.get("tab");
+  if (initialTab === "patch" || initialTab === "provenance" || initialTab === "inspect") {
+    switchTab(initialTab);
+  }
   localize();
   loadBuiltInSample(initialSample);
 })();

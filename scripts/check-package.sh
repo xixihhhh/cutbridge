@@ -18,6 +18,27 @@ test "$("$cli" --version)" = "$2"
 grep -q "unanchored-transition" one-case.txt
 "$cli" repair node_modules/@xixihhhh/cutbridge/conformance/corpus/fcp7-nest.xml --flatten-nests --to otio --out repaired-nest.otio --report-json > repaired-nest.json
 "$cli" repair node_modules/@xixihhhh/cutbridge/conformance/corpus/dual-overlap.shot-manifest.json --split-caption-lanes --to otio --out repaired-subs.otio --report-json > repaired-subs.json
+node -e '
+  const fs = require("node:fs");
+  fs.writeFileSync("edit.patch.json", JSON.stringify({
+    schema: "cutbridge.timeline-patch.v1",
+    patchId: "pkg-smoke",
+    operations: [
+      { op: "ripple_delete", startFrame: 0, endFrame: 30 },
+      { op: "attach_dub_track", language: "en-US", sourcePath: "dubs/en.wav", channels: 2, sampleRate: 48000 }
+    ]
+  }, null, 2));
+  fs.writeFileSync("bad.prov.json", JSON.stringify({
+    schema: "clipforge.provenance.v1",
+    disclosure: { ai_generated: true, declared: false, platforms: [] },
+    shots: []
+  }, null, 2));
+'
+"$cli" patch resolve.fcpxml --patch edit.patch.json --to otio --out patched.otio --inverse-out undo.patch.json --json > patched.json
+"$cli" patch patched.otio --patch undo.patch.json --to otio --out undone.otio --json > undone.json
+code=0
+"$cli" verify-provenance resolve.fcpxml --provenance bad.prov.json --fail-on-red --json > prov-red.json || code=$?
+test "$code" = 1
 code=0
 "$cli" inspect --example hotclip --to manifest --check-media --fail-on-red --json > checked.json || code=$?
 test "$code" = 1
@@ -52,5 +73,8 @@ node --input-type=module -e '
   assert.equal(json("repaired-nest.json").after.durationFrames, 50);
   assert.equal(json("repaired-subs.json").after.lintErrors, 0);
   assert.equal(json("repaired-subs.json").after.fidelityScore, 100);
-  console.log("Packed CLI, repair, ESM import, examples, CI exit codes and offline matrix passed.", matrix.summary);
+  assert.equal(json("patched.json").frameDelta, -30);
+  assert.equal(json("undone.json").after.totalFrames, json("patched.json").before.totalFrames);
+  assert.equal(json("prov-red.json").grade, "red");
+  console.log("Packed CLI, patch/undo, provenance, repair, ESM import, examples, CI exit codes and offline matrix passed.", matrix.summary);
 '

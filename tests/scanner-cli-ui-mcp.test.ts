@@ -11,7 +11,7 @@ import { startUiServer } from "../src/ui/server.js";
 const SAMPLE_CAPCUT_DIR = resolve("examples/sample-capcut-draft");
 const SAMPLE_FCPXML = resolve("examples/sample-edited.fcpxml");
 
-describe("Local Draft Scanner, CLI v0.8.0, Cinema Studio Web UI & 13-Tool MCP Server", () => {
+describe("Local Draft Scanner, CLI v0.9.0, Cinema Studio Web UI & 16-Tool MCP Server", () => {
   it("scans plaintext, encrypted, and template.json-fallback CapCut draft folders", () => {
     const root = mkdtempSync(join(tmpdir(), "cutbridge-scan-"));
     try {
@@ -146,7 +146,7 @@ describe("Local Draft Scanner, CLI v0.8.0, Cinema Studio Web UI & 13-Tool MCP Se
         version: string;
       };
       expect(health.ok).toBe(true);
-      expect(health.version).toBe("0.8.0");
+      expect(health.version).toBe("0.9.0");
 
       const pageHtml = await fetch(`${server.url}/`).then((r) => r.text());
       expect(pageHtml).toContain("CutBridge Studio");
@@ -229,11 +229,11 @@ describe("Local Draft Scanner, CLI v0.8.0, Cinema Studio Web UI & 13-Tool MCP Se
     }
   });
 
-  it("handles MCP JSON-RPC 2.0 handshake and all 13 agent tools", async () => {
+  it("handles MCP JSON-RPC 2.0 handshake and all 16 agent tools", async () => {
     const init = await handleMcpMessage({ jsonrpc: "2.0", id: 1, method: "initialize" });
     const info = (init?.result as { serverInfo: { name: string; version: string } }).serverInfo;
     expect(info.name).toBe("cutbridge");
-    expect(info.version).toBe("0.8.0");
+    expect(info.version).toBe("0.9.0");
 
     const list = await handleMcpMessage({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     const tools = (list?.result as { tools: typeof CUTBRIDGE_MCP_TOOLS }).tools;
@@ -251,6 +251,9 @@ describe("Local Draft Scanner, CLI v0.8.0, Cinema Studio Web UI & 13-Tool MCP Se
       "ripple_timeline",
       "verify_sync",
       "repair_timeline",
+      "preview_timeline_patch",
+      "apply_timeline_patch",
+      "verify_provenance",
     ]);
 
     const callTool = async (id: number, name: string, args: Record<string, unknown>) => {
@@ -323,9 +326,41 @@ describe("Local Draft Scanner, CLI v0.8.0, Cinema Studio Web UI & 13-Tool MCP Se
     });
     expect((rip.stats as { operation: string }).operation).toBe("insert-gap");
     expect((rip.stats as { durationAfterSec: number }).durationAfterSec).toBeCloseTo(23, 2);
+
+    const patchPayload = {
+      schema: "cutbridge.timeline-patch.v1",
+      patchId: "mcp-patch-test",
+      operations: [{ op: "ripple_delete", startFrame: 0, endFrame: 30 }],
+    };
+    const prevPatch = await callTool(14, "preview_timeline_patch", {
+      inputPath: SAMPLE_FCPXML,
+      patch: patchPayload,
+      targetFormat: "otio",
+    });
+    expect(prevPatch.dryRun).toBe(true);
+    expect(prevPatch.frameDelta).toBe(-30);
+
+    const appPatch = await callTool(15, "apply_timeline_patch", {
+      inputPath: SAMPLE_FCPXML,
+      patch: patchPayload,
+      targetFormat: "otio",
+    });
+    expect(appPatch.dryRun).toBe(false);
+    expect(String(appPatch.content)).toContain("Timeline.1");
+    expect((appPatch.inversePatch as { schema: string }).schema).toBe("cutbridge.timeline-patch.v1");
+
+    const provRes = await callTool(16, "verify_provenance", {
+      timelinePath: SAMPLE_FCPXML,
+      provenance: {
+        schema: "clipforge.provenance.v1",
+        disclosure: { ai_generated: true, declared: false, platforms: [] },
+        shots: [],
+      },
+    });
+    expect(provRes.grade).toBe("red");
   });
 
-  it("prints exact version 0.8.0 via `node dist/cli.js --version`", async () => {
+  it("prints exact version 0.9.0 via `node dist/cli.js --version`", async () => {
     const cliDist = resolve("dist/cli.js");
     expect(existsSync(cliDist)).toBe(true);
     const out = await new Promise<string>((resolvePromise, reject) => {
@@ -340,10 +375,10 @@ describe("Local Draft Scanner, CLI v0.8.0, Cinema Studio Web UI & 13-Tool MCP Se
         else resolvePromise(buf.trim());
       });
     });
-    expect(out).toBe("0.8.0");
+    expect(out).toBe("0.9.0");
   });
 
-  it("speaks real stdio JSON-RPC 2.0 via spawned `node dist/cli.js mcp` across all 13 tools", async () => {
+  it("speaks real stdio JSON-RPC 2.0 via spawned `node dist/cli.js mcp` across all 16 tools", async () => {
     const cliDist = resolve("dist/cli.js");
     expect(existsSync(cliDist)).toBe(true);
 
@@ -411,11 +446,15 @@ describe("Local Draft Scanner, CLI v0.8.0, Cinema Studio Web UI & 13-Tool MCP Se
     });
 
     expect(responses.length).toBe(6);
-    expect((responses[0]!.result as { serverInfo: { name: string; version: string } }).serverInfo.version).toBe("0.8.0");
+    expect((responses[0]!.result as { serverInfo: { name: string; version: string } }).serverInfo.version).toBe("0.9.0");
     const exposed = (responses[1]!.result as { tools: typeof CUTBRIDGE_MCP_TOOLS }).tools;
     expect(exposed).toEqual(CUTBRIDGE_MCP_TOOLS);
+    expect(exposed.length).toBe(16);
     expect(exposed.map((tool) => tool.name)).toContain("verify_sync");
     expect(exposed.map((tool) => tool.name)).toContain("repair_timeline");
+    expect(exposed.map((tool) => tool.name)).toContain("preview_timeline_patch");
+    expect(exposed.map((tool) => tool.name)).toContain("apply_timeline_patch");
+    expect(exposed.map((tool) => tool.name)).toContain("verify_provenance");
     const lintText = ((responses[2]!.result as { content: Array<{ text: string }> }).content[0]!).text;
     expect(JSON.parse(lintText).passed).toBe(true);
     const concatText = ((responses[3]!.result as { content: Array<{ text: string }> }).content[0]!).text;

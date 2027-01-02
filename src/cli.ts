@@ -5,6 +5,9 @@
  *   cutbridge conformance run [--json] [--output <dir>] [--case <id>] [--to <target>] [--strict]
  *   cutbridge inspect <input> [--to <fmt>] [--check-media] [--fail-on-red] [--json]
  *   cutbridge convert <input> --to <fmt> -o <output> [--relink <dir>] [--tc-offset <tc>] [--no-markers] [--json]
+ *   cutbridge repair <input> [--to <fmt>] [--out <file>] [--flatten-nests] [--split-caption-lanes] [--fix-sync] [--disambiguate-relink] [--all-safe]
+ *   cutbridge patch <input> --patch <patch.json> [--to otio|fcpxml|xmeml|capcut|manifest] [--out <file>] [--inverse-out <undo.json>] [--dry-run] [--json]
+ *   cutbridge verify-provenance <timeline> --provenance <provenance.json> [--check-files] [--platforms ...] [--fail-on-red] [--strict] [--json]
  *   cutbridge conform <input> --fps <rate> [-o <out>] [--to <fmt>] [--drop-frame|--ndf] [--strict] [--json]
  *   cutbridge ripple <input> --at <sec> --delta <+sec|-sec> [-o <out>] [--to <fmt>] [--spanning split|extend] [--json]
  *   cutbridge diff <old> <new> [--html <out.html>] [--json] [--no-color]
@@ -60,6 +63,16 @@ import {
   formatRepairTerminal,
   repairTimeline,
 } from "./core/repair.js";
+import {
+  applyTimelinePatch,
+  formatPatchTerminal,
+  previewTimelinePatch,
+} from "./core/timeline-patch.js";
+import {
+  formatProvenanceTerminal,
+  verifyProvenance,
+} from "./core/provenance.js";
+import { collectLocalMediaHashes } from "./core/provenance-fs.js";
 import { type RelinkMap, collectRelinkCandidatesFromDir, relinkSummary } from "./core/relink.js";
 import { verifySyncFile } from "./core/sync-media.js";
 import type { SyncReport } from "./core/verify-sync.js";
@@ -77,10 +90,10 @@ import {
 import { startMcpStdioServer } from "./mcp/server.js";
 import { startUiServer } from "./ui/server.js";
 
-const VERSION = "0.8.0";
+const VERSION = "0.9.0";
 
 const HELP_TEXT = `
-cutbridge v${VERSION} — Pandoc + git diff + Conform/Ripple + Repair + Pre-Delivery Linter for Video Timelines
+cutbridge v${VERSION} — Pandoc + git diff + Timeline Patch v1 + Provenance Verification + Repair for Video Timelines
 
 Usage:
   cutbridge conformance run [--json] [--output <dir>]  Replay the offline NLE corpus across five targets
@@ -90,6 +103,10 @@ Usage:
   Use --example hotclip|capcut|fcpxml instead of <input> with inspect, convert or lint.
   cutbridge convert <input> --to <fmt> -o <out>          Convert timelines [--relink <dir> --relink-map <json>]
     [--loss loss.json] [--dialogues dialogues.v1.json]    Save structural losses or the complete dialogue table
+  cutbridge patch <input> --patch <patch.json> [opts]    Apply non-destructive cutbridge.timeline-patch.v1 edits
+    [--to otio|fcpxml|xmeml|capcut|manifest] [--out <f>] [--inverse-out <undo.json>] [--dry-run] [--json]
+  cutbridge verify-provenance <input> --provenance <p>   Verify clipforge/nodereel/C2PA provenance & AI disclosure
+    [--check-files] [--platforms youtube,tiktok,...] [--video-only] [--fail-on-red] [--strict] [--json]
   cutbridge repair <input> --to <fmt> --out <file>       Explicit opt-in repair pipeline with before/after audit
     [--flatten-nests] [--split-caption-lanes] [--fix-sync] [--disambiguate-relink] [--all-safe] [--report-json [file]]
   cutbridge conform <input> --fps <rate> -o <out>        Measure drift, refuse excessive shift with --strict
@@ -108,7 +125,7 @@ Usage:
   cutbridge markers export|import|list <input> [csv] [-o <out>] [--mode merge|replace]
   cutbridge scan [dir] [--json]                          Auto-detect local CapCut / Jianying Desktop drafts
   cutbridge ui [--port 7878] [--load <file>]             Launch local Cinema Grading Suite Timeline Studio
-  cutbridge mcp                                          Start built-in stdio MCP server (13 agent tools)
+  cutbridge mcp                                          Start built-in stdio MCP server (16 agent tools)
 
 Supported Formats (--from / --to):
   capcut (jianying)   CapCut / Jianying Desktop draft folder (draft_content.json + draft_meta_info.json)
@@ -170,6 +187,8 @@ function parseArgv(argv: string[]): ParsedArgs {
     "force-locked",
     "apply-recommended-relink",
     "dry-run",
+    "check-files",
+    "video-only",
   ]);
   const isNegativeNumericValue = (tok: string | undefined): boolean =>
     Boolean(tok && /^-(?:\d|\.\d)/.test(tok));
@@ -520,6 +539,141 @@ export async function runCli(argv: string[]): Promise<number> {
           ].join("\n") + "\n"
         );
         return 0;
+      }
+
+      case "patch": {
+        const input = positional[1];
+        const patchFile =
+          typeof flags.patch === "string"
+            ? flags.patch
+            : positional[2];
+        if (!input || !patchFile) {
+          throw new Error(
+            "Usage: cutbridge patch <input> --patch <patch.json> [--to otio|fcpxml|xmeml|capcut|manifest] [--out <file>] [--inverse-out <undo.json>] [--dry-run] [--json]"
+          );
+        }
+        const { ir: sourceIr, resolvedFilePath } = readTimelineFile(input, {
+          format: typeof flags.from === "string" ? (flags.from as FormatAlias) : undefined,
+        });
+        const patchAbs = resolve(patchFile);
+        const patchObj = JSON.parse(readFileSync(patchAbs, "utf8")) as unknown;
+        const outFlag = typeof flags.out === "string" ? flags.out : undefined;
+        const toFlag =
+          typeof flags.to === "string"
+            ? flags.to
+            : inferFormatFromOutputPath(outFlag) ?? sourceIr.sourceFormat;
+        const targetFmt = normalizeFormat(toFlag);
+
+        const dryRun = Boolean(flags["dry-run"]);
+        const res = dryRun
+          ? previewTimelinePatch(sourceIr, patchObj, {
+              targetFormat: targetFmt,
+              sourceTool: typeof flags["source-tool"] === "string" ? flags["source-tool"] : undefined,
+            })
+          : applyTimelinePatch(sourceIr, patchObj, {
+              targetFormat: targetFmt,
+              sourceTool: typeof flags["source-tool"] === "string" ? flags["source-tool"] : undefined,
+            });
+
+        let written: string[] = [];
+        let inverseWrittenPath: string | undefined;
+
+        if (!dryRun) {
+          const outPath = outFlag ?? inferDefaultOutputPath(input, toFlag as FormatAlias, "-patched");
+          written = await writeSerializedOutput(res.output, outPath);
+          if (typeof flags["inverse-out"] === "string" && flags["inverse-out"].trim()) {
+            inverseWrittenPath = resolve(flags["inverse-out"]);
+            await writeFile(
+              inverseWrittenPath,
+              `${JSON.stringify(res.inversePatch, null, 2)}\n`,
+              { flag: "wx" }
+            );
+          }
+        }
+
+        if (flags.json) {
+          process.stdout.write(
+            `${JSON.stringify(
+              {
+                schema: res.schema,
+                patchSchema: res.patchSchema,
+                patchId: res.patchId,
+                dryRun: res.dryRun,
+                sourceFile: resolvedFilePath,
+                patchFile: patchAbs,
+                sourceFormat: res.sourceFormat,
+                targetFormat: res.targetFormat,
+                before: res.before,
+                after: res.after,
+                frameDelta: res.frameDelta,
+                operations: res.operations,
+                diffStats: res.diff.stats,
+                diffChanges: res.diff.changes,
+                inversePatch: res.inversePatch,
+                writtenFiles: written,
+                ...(inverseWrittenPath ? { inversePatchPath: inverseWrittenPath } : {}),
+              },
+              null,
+              2
+            )}\n`
+          );
+          return 0;
+        }
+
+        process.stdout.write(`${formatPatchTerminal(res, written, inverseWrittenPath, useColor)}\n`);
+        return 0;
+      }
+
+      case "verify-provenance": {
+        const input = positional[1];
+        const provFile =
+          typeof flags.provenance === "string"
+            ? flags.provenance
+            : positional[2];
+        if (!input || !provFile) {
+          throw new Error(
+            "Usage: cutbridge verify-provenance <timeline> --provenance <provenance.json> [--check-files] [--platforms youtube,tiktok,douyin,bilibili,xiaohongshu] [--video-only] [--fail-on-red] [--strict] [--json]"
+          );
+        }
+        const { ir, resolvedFilePath } = readTimelineFile(input, {
+          format: typeof flags.from === "string" ? (flags.from as FormatAlias) : undefined,
+        });
+        const rawTimelineContent = readFileSync(resolvedFilePath, "utf8");
+        const provAbs = resolve(provFile);
+        const provText = readFileSync(provAbs, "utf8");
+        const fileHashes = flags["check-files"]
+          ? collectLocalMediaHashes(ir, dirname(resolvedFilePath))
+          : undefined;
+        const platforms = splitCsvFlag(flags.platforms);
+
+        const report = verifyProvenance(ir, provText, {
+          fileHashes,
+          rawTimelineContent,
+          platforms,
+          includeAudioTracks: !flags["video-only"],
+        });
+
+        if (flags.json) {
+          process.stdout.write(
+            `${JSON.stringify(
+              {
+                timelineFile: resolvedFilePath,
+                provenanceFile: provAbs,
+                filesChecked: Boolean(flags["check-files"]),
+                ...report,
+              },
+              null,
+              2
+            )}\n`
+          );
+        } else {
+          process.stdout.write(`${formatProvenanceTerminal(report, useColor)}\n`);
+        }
+
+        const shouldFail =
+          (Boolean(flags["fail-on-red"]) && report.grade === "red") ||
+          (Boolean(flags.strict) && report.grade !== "green");
+        return shouldFail ? 1 : 0;
       }
 
       case "repair": {

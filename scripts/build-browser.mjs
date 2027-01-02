@@ -53,8 +53,7 @@ const K = new Uint32Array([
   0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
 ]);
 function rotr(x, n) { return (x >>> n) | (x << (32 - n)); }
-function sha256Hex(str) {
-  const bytes = new TextEncoder().encode(str);
+function sha256Bytes(bytes) {
   const bitLen = bytes.length * 8;
   const paddedLen = (((bytes.length + 9 + 63) >> 6) << 6);
   const buf = new Uint8Array(paddedLen);
@@ -88,10 +87,21 @@ function sha256Hex(str) {
   return [h0,h1,h2,h3,h4,h5,h6,h7].map(v => v.toString(16).padStart(8, "0")).join("");
 }
 export function createHash() {
-  let acc = "";
+  const chunks = [];
   return {
-    update(data) { acc += typeof data === "string" ? data : String(data); return this; },
-    digest() { return sha256Hex(acc); },
+    update(data) {
+      if (data instanceof Uint8Array) chunks.push(data);
+      else chunks.push(new TextEncoder().encode(typeof data === "string" ? data : String(data)));
+      return this;
+    },
+    digest() {
+      let total = 0;
+      for (const c of chunks) total += c.length;
+      const merged = new Uint8Array(total);
+      let off = 0;
+      for (const c of chunks) { merged.set(c, off); off += c.length; }
+      return sha256Bytes(merged);
+    },
   };
 }
 export function randomUUID() {
@@ -290,7 +300,7 @@ await build({
   },
   plugins: [browserShimPlugin],
   banner: {
-    js: "/* CutBridge v0.8.0 Zero-Upload Browser Kernel — MIT License · 100% Local Execution */",
+    js: "/* CutBridge v0.9.0 Zero-Upload Browser Kernel — MIT License · 100% Local Execution */",
   },
 });
 

@@ -1,36 +1,43 @@
-# CutBridge v0.8.0
+# CutBridge v0.9.0
 
-[Open the Zero-Upload Browser Inspector](https://xixihhhh.github.io/cutbridge/inspector.html) · [中文在线诊断台](https://xixihhhh.github.io/cutbridge/inspector.html?lang=zh) · [Explore the 88-case matrix](https://xixihhhh.github.io/cutbridge/conformance-matrix.html)
+[Open the Zero-Upload Browser Workbench](https://xixihhhh.github.io/cutbridge/inspector.html) · [中文多轨时间线演练台](https://xixihhhh.github.io/cutbridge/inspector.html?lang=zh) · [Explore the 88-case matrix](https://xixihhhh.github.io/cutbridge/conformance-matrix.html)
 
-CutBridge v0.8.0 ships a **100% local, zero-upload browser timeline inspector & repair workbench** (`docs/inspector.html` + `docs/assets/cutbridge-browser.js`) and an **explicit opt-in repair pipeline** (`cutbridge repair` / MCP tool #13 `repair_timeline`), while keeping default `convert` and all 88 `conformance/corpus/` inputs completely untouched and honest.
+CutBridge v0.9.0 introduces the **Open Agent Non-Destructive Timeline Editing Protocol (`cutbridge.timeline-patch.v1`)**, **Shot Provenance & AI Compliance Verification (`cutbridge verify-provenance`)**, an expanded **16-tool local stdio MCP server**, and an upgraded **100% zero-upload interactive multi-track timeline & Agent Patch Lab** (`docs/inspector.html`), while keeping `dependencies: {}` (0 runtime npm dependencies) and leaving all 88 `conformance/corpus/` inputs and the honest default `convert` matrix completely untouched.
 
-## What's New in v0.8.0
+## What's New in v0.9.0
 
-1. **Zero-Upload Browser Inspector & Conversion Workbench (`inspector.html`)**
-   - Pure client-side zero-Node bundle (`docs/assets/cutbridge-browser.js`) running all parsers, structural & lint diagnostics, opt-in repairs, diffs, and multi-format exporters 100% in the browser with 0 bytes uploaded.
-   - Drag and drop real `.otio`, `.fcpxml`, `.xml` (Premiere/FCP7), `.edl`, CapCut `draft_content.json` or `.shot-manifest.json` files—or 1-click load 9 built-in authentic cases (`fcp7-nest`, `dual-overlap`, `speaker-overlap`, `mic-late`, `mic-swap`, `same-stem`, `tail-dissolve`, `tail-gap`, `capcut-sample`).
-   - Preview exact before/after diffs and download `.otio`, `.fcpxml`, `.xml`, `draft_content.json`, `.shot-manifest.json`, DaVinci Resolve Fix Markers CSV, or audit report JSON locally.
+1. **Open Agent Non-Destructive Timeline Editing Protocol (`cutbridge.timeline-patch.v1`)**
+   - Standardized JSON Schema (`spec/timeline-patch/v1/schema.json`) interoperable with ClipForge `v0.20.0` and RevCut, powered by exact rational-frame arithmetic (`src/core/timeline-patch.ts`, 0-frame drift).
+   - Five atomic non-destructive edit operations, each emitting a valid, frame-exact reversible `inversePatch` (`apply(inverse(apply(T))) === T`):
+     1. `ripple_delete` — Ripple-delete by clip ID or rational frame/second interval, seamlessly shifting downstream video, audio, subtitles, and markers.
+     2. `split_at` — Split at an exact frame/timecode while keeping left/right `sourceIn`/`sourceOut` strictly contiguous.
+     3. `replace_shot` — Replace target shot media path/name with `fit: "keep-duration" | "ripple"`.
+     4. `attach_dub_track` — Attach independent multi-language dub tracks (compatible with RevCut timecodes and channel metadata).
+     5. `apply_qc_fix` — Consume ClipForge `video-qc` findings (e.g. tail freeze / black frames) and translate them deterministically into clean trim operations.
+   - New CLI `cutbridge patch <input> --patch <patch.json> [--to otio|fcpxml|xmeml|capcut|manifest] [--out <file>] [--inverse-out <undo.json>] [--dry-run] [--json]` and MCP tools #14 (`preview_timeline_patch`) & #15 (`apply_timeline_patch`). Patched `.otio` outputs are independently verified readable by Python `opentimelineio 0.18.1`.
 
-2. **Explicit Opt-In Repair Pipeline (`cutbridge repair` + MCP `repair_timeline`)**
-   - `--flatten-nests`: Parses and flattens FCP7 XML nested sequences (including `fcp7-nest` and multi-level nests) with exact parent/child source TC arithmetic and compound audit markers (`fcp7-nest`: fidelity `78/red` → `100/green`, 50f preserved).
-   - `--split-caption-lanes`: Deterministically splits overlapping bilingual or multi-speaker captions (`dual-overlap`, `speaker-overlap`) into conflict-free `S1`/`S2`/`Sn` subtitle tracks with zero timing loss (`lintErrors`: `1→0` / `2→0`, fidelity `92→100`).
-   - `--fix-sync`: Deterministically fixes ±80ms audio/video sync offsets (`mic-late`, `mic-early`, respecting editor locks, verified residual `0` samples) and generates wrong-mic swap repair plans (`mic-swap`) with timecoded review markers.
-   - `--disambiguate-relink`: Scores multi-card (`same-take`) and proxy-vs-master (`same-stem`) candidates across duration, fps, codec/container, timecode/resolution and path fingerprint, outputting a deterministic preferred mapping plus an honest manual confirmation checklist when candidates tie.
-   - Supports `--all-safe` and `--report-json [file]`. All 8 repaired corpus outputs are independently verified readable by Python `opentimelineio 0.18.1`.
+2. **Shot Provenance & AI Compliance Verification (`cutbridge verify-provenance` + MCP #16 `verify_provenance`)**
+   - Cross-verifies `clipforge.provenance.v1`, `nodereel.provenance.v1`, and generic C2PA-style provenance JSON against timeline clips.
+   - Audits media clip coverage, 5 normalized model license tiers (`commercial-api`, `open-weights-apache2`, `open-weights-community`, `local-original`, `unknown`), SHA-256 record/document/timeline/local-file integrity, and multi-platform AI disclosure checklists (YouTube, TikTok, Douyin, Bilibili, Xiaohongshu) with red/yellow/green verdicts and `--fail-on-red` CI gating.
+
+3. **Upgraded Zero-Upload Browser Kernel & Multi-Track Agent Patch Lab (`docs/inspector.html`)**
+   - Rebuilt zero-Node `docs/assets/cutbridge-browser.js` exporting `applyTimelinePatch`, `previewTimelinePatch`, and `verifyProvenance` with byte-exact pure-JS SHA-256 parity.
+   - Interactive selectable multi-track color-block timeline + Agent Patch Lab (1-click `split_at`, `ripple_delete`, `replace_shot`, `attach_dub_track`, `apply_qc_fix`, reversible `Undo` via `inversePatch`, and local export to OTIO/FCPXML/xmeml/CapCut/Manifest) + Provenance Compliance panel — 0 bytes uploaded.
 
 ## Honest 88-Case Matrix (Unchanged Default `convert`)
 
-The 88 original corpus inputs and default `convert` honesty baseline remain unchanged: **12 Pass, 51 Degraded, 11 Rejected, 14 Fail**, with **0** independent reader duration differences across 77 OTIO 0.18.1 reads and 154 XML sequence headers. Premiere Pro, DaVinci Resolve and Final Cut Pro remain **Unverified in Commercial NLE**.
+The 88 original corpus inputs and default `convert` honesty baseline remain untouched: **12 Pass, 51 Degraded, 11 Rejected, 14 Fail**, with **0** independent reader duration differences across 77 Python OTIO 0.18.1 reads and 154 XML sequence headers. Premiere Pro, DaVinci Resolve and Final Cut Pro remain **Unverified in Commercial NLE**.
 
 ## Install & Verify
 
 Use Node.js 20+ in an empty directory. Verify the attached SHA-256 checksum before installing.
 
 ```sh
-npm install --ignore-scripts --no-audit --no-fund https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz
-./node_modules/.bin/cutbridge repair ./node_modules/@xixihhhh/cutbridge/conformance/corpus/fcp7-nest.xml --flatten-nests --to otio --out repaired-nest.otio --report-json
+npm install --ignore-scripts --no-audit --no-fund https://github.com/xixihhhh/cutbridge/releases/download/v0.9.0/cutbridge-0.9.0.tgz
+./node_modules/.bin/cutbridge --version
+./node_modules/.bin/cutbridge patch ./resolve.fcpxml --patch ./edit.patch.json --to otio --out ./patched.otio --inverse-out ./undo.patch.json --json
+./node_modules/.bin/cutbridge verify-provenance ./resolve.fcpxml --provenance ./provenance.json --fail-on-red --json
 ./node_modules/.bin/cutbridge conformance run --output replay
-./node_modules/.bin/cutbridge inspect --example hotclip --to manifest --check-media --fail-on-red --json
 ```
 
-The attached GitHub tarball installs as `@xixihhhh/cutbridge` with **zero runtime npm dependencies** (`dependencies: {}`). It includes the CLI, ESM library, type declarations, 13 MCP tools, examples and both benchmark suites.
+The attached GitHub tarball installs as `@xixihhhh/cutbridge` with **zero runtime npm dependencies** (`dependencies: {}`). It includes the CLI, ESM library, type declarations, 16 MCP tools, `cutbridge.timeline-patch.v1` JSON Schema, examples and both benchmark suites.

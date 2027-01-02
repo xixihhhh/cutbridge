@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.0] - 2027-01-01
+
+- **Open Agent Non-Destructive Timeline Editing Protocol (`cutbridge.timeline-patch.v1`)**:
+  - Added JSON Schema (`spec/timeline-patch/v1/schema.json`), pure rational-frame patch engine (`src/core/timeline-patch.ts`), CLI command `cutbridge patch <input> --patch <patch.json> [--to otio|fcpxml|xmeml|capcut|manifest] [--out <file>] [--inverse-out <undo.json>] [--dry-run] [--json]`, and MCP tools #14 (`preview_timeline_patch`) & #15 (`apply_timeline_patch`).
+  - Supports 5 atomic non-destructive operations with 0-frame rational drift and automatic exact reversible `inversePatch` generation (`apply(inverse(apply(T))) === T`): `ripple_delete`, `split_at`, `replace_shot` (`fit: "keep-duration" | "ripple"`), `attach_dub_track` (RevCut timecode & channel metadata compatible), and `apply_qc_fix` (direct ClipForge `video-qc` finding translation).
+- **Shot Provenance & AI Compliance Verification (`cutbridge verify-provenance` & MCP #16 `verify_provenance`)**:
+  - Added `src/core/provenance.ts` + `src/core/provenance-fs.ts` supporting `clipforge.provenance.v1`, `nodereel.provenance.v1`, and generic C2PA-style provenance JSON (`active_manifest` / `manifests` / `assertions`).
+  - Verifies clip coverage, 5 normalized model license tiers (`commercial-api`, `open-weights-apache2`, `open-weights-community`, `local-original`, `unknown`), SHA-256 canonical record/document/timeline/file integrity, and multi-platform AI disclosure checklists with explicit red/yellow/green grades and `--fail-on-red` non-zero CI gating.
+- **Upgraded Zero-Upload Browser Kernel & Interactive Multi-Track Workbench (`docs/inspector.html`)**:
+  - Rebuilt zero-Node `docs/assets/cutbridge-browser.js` exporting `applyTimelinePatch`, `previewTimelinePatch`, `verifyProvenance`, and byte-exact pure-JS SHA-256.
+  - Added interactive selectable multi-track color-block timeline, Agent Patch v1 Lab (1-click `split_at`, `ripple_delete`, `replace_shot`, `attach_dub_track`, `apply_qc_fix`, frame-exact `Undo` via `inversePatch`, and local multi-format export), and Provenance Compliance tab — 100% client-side with 0 bytes uploaded.
+- Kept `@xixihhhh/cutbridge` at `0` external runtime dependencies (`dependencies: {}`) and left all 88 `conformance/corpus/` inputs and default `convert` honesty matrix untouched (independently re-verified with Python `opentimelineio 0.18.1`).
+
 ## [0.8.0] - 2026-12-30
 
 - Add a zero-upload bilingual browser timeline inspector and repair workbench (`docs/inspector.html`) powered by a pure browser bundle (`docs/assets/cutbridge-browser.js`, zero Node built-ins, 100% client-side execution) supporting drag-and-drop `.otio`, `.fcpxml`, `.xml`, `.edl`, CapCut `draft_content.json` and `.shot-manifest.json`, 9 built-in authentic corpus cases, real-time before/after diff preview, and 1-click local export (`.otio`, `.fcpxml`, `.xml`, `draft_content.json`, `.shot-manifest.json`, Fix Markers CSV, and JSON report).
@@ -106,7 +119,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Initial release of CutBridge (MIT, pure TypeScript, zero native addons): bidirectional NLE timeline converter across CapCut/Jianying drafts, DaVinci Resolve / Final Cut Pro FCPXML v1.10, Adobe Premiere Pro xmeml v4, OpenTimelineIO (`.otio`), CMX 3600 EDL, `shot-manifest.json` v1.0, and SRT/VTT/ASS subtitles.
 - Conversion Fidelity Doctor with timecoded `[CutBridge]` downgrade markers, Media Relinker (`--relink`), local CapCut/Jianying draft auto-scanner (`cutbridge scan`), cross-format visual `git diff` engine (`cutbridge diff --html`), interactive Web Studio, and local stdio MCP server.
 
-[Unreleased]: https://github.com/xixihhhh/cutbridge/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/xixihhhh/cutbridge/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.9.0
+[0.8.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.8.0
 [0.7.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.7.0
 [0.6.1]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.6.1
 [0.6.0]: https://github.com/xixihhhh/cutbridge/releases/tag/v0.6.0

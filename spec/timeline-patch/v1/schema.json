@@ -1,0 +1,332 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xixihhhh.github.io/cutbridge/spec/timeline-patch/v1/schema.json",
+  "title": "CutBridge Timeline Patch v1",
+  "description": "Open, agent-native, non-destructive, rational-frame timeline editing patch protocol (cutbridge.timeline-patch.v1). Interoperable with ClipForge v0.20.0, RevCut, and CutBridge v0.9.0+.",
+  "type": "object",
+  "required": ["schema", "operations"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "cutbridge.timeline-patch.v1"
+    },
+    "patchId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional unique patch or agent run identifier."
+    },
+    "description": {
+      "type": "string",
+      "description": "Optional human-readable intent description."
+    },
+    "source": {
+      "type": "string",
+      "description": "Producer identifier (e.g. 'clipforge@0.20.0', 'revcut', 'cutbridge-browser')."
+    },
+    "inverseOf": {
+      "type": "string",
+      "description": "Optional patchId of the forward patch when this document is an auto-generated inverse undo patch."
+    },
+    "baseTimeline": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "totalFrames": { "type": "integer", "minimum": 0 },
+        "fps": {
+          "type": "object",
+          "required": ["num", "den"],
+          "additionalProperties": false,
+          "properties": {
+            "num": { "type": "integer", "minimum": 1 },
+            "den": { "type": "integer", "minimum": 1 },
+            "dropFrame": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "operations": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/rippleDeleteOp" },
+          { "$ref": "#/$defs/splitAtOp" },
+          { "$ref": "#/$defs/replaceShotOp" },
+          { "$ref": "#/$defs/attachDubTrackOp" },
+          { "$ref": "#/$defs/applyQcFixOp" },
+          { "$ref": "#/$defs/mergeSplitOp" },
+          { "$ref": "#/$defs/restoreRippleRegionOp" },
+          { "$ref": "#/$defs/removeTrackOp" }
+        ]
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "$defs": {
+    "trackKind": {
+      "type": "string",
+      "enum": ["video", "audio", "voiceover", "bgm", "subtitle", "overlay"]
+    },
+    "rationalTime": {
+      "type": "object",
+      "required": ["value", "rate"],
+      "additionalProperties": false,
+      "properties": {
+        "value": { "type": "integer" },
+        "rate": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "rippleDeleteOp": {
+      "type": "object",
+      "required": ["op"],
+      "additionalProperties": false,
+      "properties": {
+        "op": { "const": "ripple_delete" },
+        "clipId": { "type": "string", "minLength": 1 },
+        "trackId": { "type": "string", "minLength": 1 },
+        "startFrame": { "type": "integer", "minimum": 0 },
+        "endFrame": { "type": "integer", "minimum": 1 },
+        "startSec": { "type": "number", "minimum": 0 },
+        "endSec": { "type": "number", "exclusiveMinimum": 0 },
+        "tracks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/trackKind" },
+          "minItems": 1
+        },
+        "rippleMarkers": { "type": "boolean" },
+        "reason": { "type": "string" }
+      }
+    },
+    "splitAtOp": {
+      "type": "object",
+      "required": ["op"],
+      "additionalProperties": false,
+      "properties": {
+        "op": { "const": "split_at" },
+        "frame": { "type": "integer", "minimum": 1 },
+        "atSec": { "type": "number", "exclusiveMinimum": 0 },
+        "timecode": { "type": "string", "pattern": "^\\d{1,2}:\\d{2}:\\d{2}[:;]\\d{2}$" },
+        "clipId": { "type": "string", "minLength": 1 },
+        "trackId": { "type": "string", "minLength": 1 },
+        "tracks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/trackKind" },
+          "minItems": 1
+        },
+        "leftClipId": { "type": "string", "minLength": 1 },
+        "rightClipId": { "type": "string", "minLength": 1 },
+        "reason": { "type": "string" }
+      }
+    },
+    "replaceShotOp": {
+      "type": "object",
+      "required": ["op", "clipId"],
+      "additionalProperties": false,
+      "properties": {
+        "op": { "const": "replace_shot" },
+        "clipId": { "type": "string", "minLength": 1 },
+        "trackId": { "type": "string", "minLength": 1 },
+        "sourcePath": { "type": "string" },
+        "mediaPath": { "type": "string" },
+        "source_uri": { "type": "string" },
+        "name": { "type": "string" },
+        "sourceInFrame": { "type": "integer", "minimum": 0 },
+        "sourceOutFrame": { "type": "integer", "minimum": 1 },
+        "sourceInSec": { "type": "number", "minimum": 0 },
+        "sourceOutSec": { "type": "number", "exclusiveMinimum": 0 },
+        "durationFrames": { "type": "integer", "minimum": 1 },
+        "durationSec": { "type": "number", "exclusiveMinimum": 0 },
+        "fit": { "type": "string", "enum": ["keep-duration", "ripple"] },
+        "mediaType": { "type": "string", "enum": ["video", "audio", "image"] },
+        "reelName": { "type": "string" },
+        "speed": { "type": "number", "minimum": 0 },
+        "rippleTracks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/trackKind" },
+          "minItems": 1
+        },
+        "metadata": { "type": "object", "additionalProperties": true },
+        "restoreSnapshot": { "type": "object", "additionalProperties": true },
+        "reason": { "type": "string" }
+      }
+    },
+    "dubSegment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "sourcePath": { "type": "string" },
+        "mediaPath": { "type": "string" },
+        "timelineInFrame": { "type": "integer", "minimum": 0 },
+        "timelineOutFrame": { "type": "integer", "minimum": 1 },
+        "startSec": { "type": "number", "minimum": 0 },
+        "endSec": { "type": "number", "exclusiveMinimum": 0 },
+        "startTimecode": { "type": "string" },
+        "endTimecode": { "type": "string" },
+        "sourceInFrame": { "type": "integer", "minimum": 0 },
+        "sourceOutFrame": { "type": "integer", "minimum": 1 },
+        "sourceInSec": { "type": "number", "minimum": 0 },
+        "sourceOutSec": { "type": "number", "exclusiveMinimum": 0 },
+        "dialogueId": { "type": "string" },
+        "speaker": { "type": "string" },
+        "volumeDb": { "type": "number" },
+        "speed": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "attachDubTrackOp": {
+      "type": "object",
+      "required": ["op", "language"],
+      "additionalProperties": false,
+      "properties": {
+        "op": { "const": "attach_dub_track" },
+        "trackId": { "type": "string", "minLength": 1 },
+        "name": { "type": "string" },
+        "language": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string", "enum": ["voiceover", "audio"] },
+        "sourcePath": { "type": "string" },
+        "mediaPath": { "type": "string" },
+        "startFrame": { "type": "integer", "minimum": 0 },
+        "startSec": { "type": "number", "minimum": 0 },
+        "startTimecode": { "type": "string" },
+        "durationFrames": { "type": "integer", "minimum": 1 },
+        "durationSec": { "type": "number", "exclusiveMinimum": 0 },
+        "segments": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/dubSegment" },
+          "minItems": 1
+        },
+        "channels": { "type": "integer", "minimum": 1, "maximum": 16 },
+        "channelLayout": { "type": "string" },
+        "sampleRate": { "type": "integer", "minimum": 8000 },
+        "volumeDb": { "type": "number" },
+        "muted": { "type": "boolean" },
+        "muteOriginalVoiceover": { "type": "boolean" },
+        "duckOriginalDb": { "type": "number" },
+        "metadata": { "type": "object", "additionalProperties": true },
+        "reason": { "type": "string" }
+      }
+    },
+    "qcFinding": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "type": "string" },
+        "code": { "type": "string" },
+        "clipId": { "type": "string" },
+        "shotId": { "type": "string" },
+        "shot_id": { "type": "string" },
+        "startFrame": { "type": "integer", "minimum": 0 },
+        "endFrame": { "type": "integer", "minimum": 1 },
+        "start_frame": { "type": "integer", "minimum": 0 },
+        "end_frame": { "type": "integer", "minimum": 1 },
+        "startSec": { "type": "number", "minimum": 0 },
+        "endSec": { "type": "number", "exclusiveMinimum": 0 },
+        "start_s": { "type": "number", "minimum": 0 },
+        "end_s": { "type": "number", "exclusiveMinimum": 0 },
+        "durationFrames": { "type": "integer", "minimum": 1 },
+        "durationSec": { "type": "number", "exclusiveMinimum": 0 },
+        "duration_s": { "type": "number", "exclusiveMinimum": 0 },
+        "action": { "type": "string" },
+        "severity": { "type": "string" },
+        "message": { "type": "string" }
+      }
+    },
+    "applyQcFixOp": {
+      "type": "object",
+      "required": ["op"],
+      "additionalProperties": false,
+      "properties": {
+        "op": { "const": "apply_qc_fix" },
+        "finding": { "$ref": "#/$defs/qcFinding" },
+        "findings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/qcFinding" },
+          "minItems": 1
+        },
+        "qcReport": { "type": "object", "additionalProperties": true },
+        "strategy": { "type": "string", "enum": ["ripple", "trim-in-place"] },
+        "tracks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/trackKind" },
+          "minItems": 1
+        },
+        "addAuditMarkers": { "type": "boolean" },
+        "reason": { "type": "string" }
+      }
+    },
+    "mergeSplitOp": {
+      "type": "object",
+      "required": ["op", "splits"],
+      "additionalProperties": false,
+      "description": "Reversible undo primitive emitted by split_at to reunite split pieces into exact original clip state.",
+      "properties": {
+        "op": { "const": "merge_split" },
+        "splits": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["trackId", "leftClipId", "rightClipId", "originalClip"],
+            "additionalProperties": false,
+            "properties": {
+              "trackId": { "type": "string" },
+              "leftClipId": { "type": "string" },
+              "rightClipId": { "type": "string" },
+              "originalClip": { "type": "object", "additionalProperties": true }
+            }
+          }
+        },
+        "reason": { "type": "string" }
+      }
+    },
+    "restoreRippleRegionOp": {
+      "type": "object",
+      "required": ["op", "tracks", "markers"],
+      "additionalProperties": false,
+      "description": "Reversible undo primitive emitted by ripple_delete, ripple replace_shot, and apply_qc_fix.",
+      "properties": {
+        "op": { "const": "restore_ripple_region" },
+        "startFrame": { "type": "integer", "minimum": 0 },
+        "endFrame": { "type": "integer", "minimum": 0 },
+        "tracks": {
+          "type": "array",
+          "items": { "type": "object", "additionalProperties": true }
+        },
+        "markers": {
+          "type": "array",
+          "items": { "type": "object", "additionalProperties": true }
+        },
+        "assets": {
+          "type": "array",
+          "items": { "type": "object", "additionalProperties": true }
+        },
+        "reason": { "type": "string" }
+      }
+    },
+    "removeTrackOp": {
+      "type": "object",
+      "required": ["op", "trackId"],
+      "additionalProperties": false,
+      "description": "Reversible undo primitive emitted by attach_dub_track.",
+      "properties": {
+        "op": { "const": "remove_track" },
+        "trackId": { "type": "string", "minLength": 1 },
+        "addedAssetIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "restoredTracks": {
+          "type": "array",
+          "items": { "type": "object", "additionalProperties": true }
+        },
+        "replacedTrack": { "type": "object", "additionalProperties": true },
+        "reason": { "type": "string" }
+      }
+    }
+  }
+}

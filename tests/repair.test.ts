@@ -522,7 +522,7 @@ print(json.dumps(out))
       exportInBrowser: (ir: unknown, fmt: string, d?: unknown[]) => { fileName: string; content: string };
     };
 
-    expect(CB.BROWSER_VERSION).toBe("0.8.0");
+    expect(CB.BROWSER_VERSION).toBe("0.9.0");
     expect(CB.BUILTIN_SAMPLES.length).toBeGreaterThanOrEqual(8);
     const nestSample = CB.BUILTIN_SAMPLES.find((s) => s.id === "fcp7-nest")!;
     const before = CB.inspectInBrowser(nestSample.content, { fileName: nestSample.fileName, targetFormat: "otio" });

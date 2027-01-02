@@ -1,8 +1,8 @@
 /**
  * Zero-dependency stdio MCP JSON-RPC 2.0 protocol layer (`cutbridge mcp`).
  *
- * Exposes 13 composable NLE timeline tools for AI video agents (Claude Code, Codex,
- * Cursor, OpenClaw, HotClip/ClipForge/Dramake pipelines):
+ * Exposes 16 composable NLE timeline tools for AI video agents (Claude Code, Codex,
+ * Cursor, OpenClaw, HotClip/ClipForge/Dramake/RevCut/NodeReel pipelines):
  * 1. `inspect_timeline`
  * 2. `convert_timeline`
  * 3. `diff_timelines`
@@ -16,10 +16,16 @@
  * 11. `ripple_timeline`
  * 12. `verify_sync`
  * 13. `repair_timeline`
+ * 14. `preview_timeline_patch`
+ * 15. `apply_timeline_patch`
+ * 16. `verify_provenance`
  */
 import { readFileSync } from "node:fs";
 import { collectRelinkCandidatesFromDir, relinkSummary, type RelinkMap } from "../core/relink.js";
 import { repairTimeline, type RelinkCandidateDescriptor } from "../core/repair.js";
+import { applyTimelinePatch, previewTimelinePatch } from "../core/timeline-patch.js";
+import { verifyProvenance } from "../core/provenance.js";
+import { collectLocalMediaHashes } from "../core/provenance-fs.js";
 import type { SyncReport } from "../core/verify-sync.js";
 import { writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -54,7 +60,7 @@ import { scanLocalDrafts } from "../core/scanner.js";
 import { type ReframeMode, concatTimelines, transformTimeline } from "../core/transform.js";
 
 export const MCP_PROTOCOL_VERSION = "2024-11-05";
-export const MCP_SERVER_VERSION = "0.8.0";
+export const MCP_SERVER_VERSION = "0.9.0";
 
 export interface JsonRpcRequest {
   jsonrpc?: string;
@@ -567,6 +573,131 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
         applyRecommendedRelink: {
           type: "boolean",
           description: "If true, apply top-ranked candidate even when tie requires confirmation (default: false).",
+        },
+      },
+    },
+  },
+  {
+    name: "preview_timeline_patch",
+    description:
+      "Read-only dry-run preview of a cutbridge.timeline-patch.v1 non-destructive edit patch (ripple_delete, split_at, replace_shot, attach_dub_track, apply_qc_fix). Returns exact before/after frame metrics, diff changes, and an auto-generated reversible inversePatch without writing to disk.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        inputPath: {
+          type: "string",
+          description: "Path to input timeline file or CapCut/Jianying draft folder.",
+        },
+        content: {
+          type: "string",
+          description: "Optional raw input timeline content (alternative to inputPath).",
+        },
+        sourceFormat: {
+          type: "string",
+          description: "Optional explicit input format.",
+        },
+        patchPath: {
+          type: "string",
+          description: "Path to a cutbridge.timeline-patch.v1 JSON file.",
+        },
+        patch: {
+          type: "object",
+          description: "Inline cutbridge.timeline-patch.v1 JSON object (alternative to patchPath).",
+        },
+        targetFormat: {
+          type: "string",
+          enum: ["otio", "fcpxml", "xmeml", "capcut", "manifest", "edl"],
+          description: "Optional target serialization format for preview (defaults to source format).",
+        },
+      },
+    },
+  },
+  {
+    name: "apply_timeline_patch",
+    description:
+      "Apply a non-destructive cutbridge.timeline-patch.v1 edit patch (ripple_delete, split_at, replace_shot, attach_dub_track, apply_qc_fix) with exact rational-frame arithmetic (0 frame drift), returning patched timeline output and a frame-exact reversible inversePatch for 1-click Undo.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        inputPath: {
+          type: "string",
+          description: "Path to input timeline file or CapCut/Jianying draft folder.",
+        },
+        content: {
+          type: "string",
+          description: "Optional raw input timeline content (alternative to inputPath).",
+        },
+        sourceFormat: {
+          type: "string",
+          description: "Optional explicit input format.",
+        },
+        patchPath: {
+          type: "string",
+          description: "Path to a cutbridge.timeline-patch.v1 JSON file.",
+        },
+        patch: {
+          type: "object",
+          description: "Inline cutbridge.timeline-patch.v1 JSON object (alternative to patchPath).",
+        },
+        targetFormat: {
+          type: "string",
+          enum: ["otio", "fcpxml", "xmeml", "capcut", "manifest", "edl"],
+          description: "Optional output format (auto-detected from outputPath extension or defaults to source format).",
+        },
+        outputPath: {
+          type: "string",
+          description: "Optional path to write the patched timeline. When omitted, returns serialized content inline.",
+        },
+        inverseOutputPath: {
+          type: "string",
+          description: "Optional path to write the reversible inversePatch JSON file.",
+        },
+      },
+    },
+  },
+  {
+    name: "verify_provenance",
+    description:
+      "Cross-verify timeline clips against a clipforge.provenance.v1, nodereel.provenance.v1, or C2PA-style provenance JSON manifest. Audits clip coverage, model license tiers (commercial-api / open-weights-apache2 / open-weights-community / local-original / unknown), SHA-256 digest integrity, and platform AI disclosure compliance with a red/yellow/green verdict.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        timelinePath: {
+          type: "string",
+          description: "Path to timeline file or CapCut/Jianying draft folder.",
+        },
+        timelineContent: {
+          type: "string",
+          description: "Optional raw timeline content string (alternative to timelinePath).",
+        },
+        timelineFormat: {
+          type: "string",
+          description: "Optional explicit timeline format.",
+        },
+        provenancePath: {
+          type: "string",
+          description: "Path to provenance JSON file.",
+        },
+        provenanceContent: {
+          type: "string",
+          description: "Optional raw provenance JSON string.",
+        },
+        provenance: {
+          type: "object",
+          description: "Optional inline provenance JSON object.",
+        },
+        checkFiles: {
+          type: "boolean",
+          description: "When true with timelinePath, compute local media file SHA-256 digests and verify against provenance records (default: false).",
+        },
+        includeAudioTracks: {
+          type: "boolean",
+          description: "Include audio/voiceover/bgm clips in provenance coverage check (default: true).",
+        },
+        platforms: {
+          type: "array",
+          items: { type: "string" },
+          description: "Optional list of platforms for AI disclosure checks (e.g. ['youtube', 'tiktok', 'douyin', 'bilibili', 'xiaohongshu']).",
         },
       },
     },
@@ -1126,6 +1257,146 @@ export async function executeCutBridgeTool(
         null,
         2
       );
+    }
+
+    case "preview_timeline_patch":
+    case "apply_timeline_patch": {
+      const isDryRun = name === "preview_timeline_patch";
+      const inputPath = typeof args.inputPath === "string" ? args.inputPath : undefined;
+      const content = typeof args.content === "string" ? args.content : undefined;
+      const sourceFormat =
+        typeof args.sourceFormat === "string" ? (args.sourceFormat as FormatAlias) : undefined;
+      const sourceIr = inputPath
+        ? readTimelineFile(inputPath, { format: sourceFormat }).ir
+        : content
+          ? parseTimelineString(content, { format: sourceFormat })
+          : (() => {
+              throw new Error(`${name} requires either inputPath or content`);
+            })();
+
+      const patchPayload =
+        typeof args.patchPath === "string" && args.patchPath.trim()
+          ? (JSON.parse(readFileSync(resolve(args.patchPath), "utf8")) as unknown)
+          : args.patch !== undefined
+            ? args.patch
+            : (() => {
+                throw new Error(`${name} requires either patchPath or patch`);
+              })();
+
+      const outPath =
+        !isDryRun && typeof args.outputPath === "string" && args.outputPath.trim()
+          ? args.outputPath
+          : undefined;
+      const targetFormat = normalizeFormat(
+        typeof args.targetFormat === "string"
+          ? args.targetFormat
+          : inferFormatFromOutputPath(outPath) ?? sourceIr.sourceFormat
+      );
+
+      const res = isDryRun
+        ? previewTimelinePatch(sourceIr, patchPayload, { targetFormat })
+        : applyTimelinePatch(sourceIr, patchPayload, { targetFormat });
+
+      let writtenFiles: string[] | undefined;
+      let inversePatchPath: string | undefined;
+      if (!isDryRun && outPath) {
+        writtenFiles = await writeSerializedOutput(res.output, outPath);
+      }
+      if (
+        !isDryRun &&
+        typeof args.inverseOutputPath === "string" &&
+        args.inverseOutputPath.trim()
+      ) {
+        inversePatchPath = resolve(args.inverseOutputPath);
+        await writeFile(inversePatchPath, `${JSON.stringify(res.inversePatch, null, 2)}\n`, {
+          flag: "wx",
+        });
+      }
+
+      return JSON.stringify(
+        {
+          schema: res.schema,
+          patchSchema: res.patchSchema,
+          patchId: res.patchId,
+          dryRun: res.dryRun,
+          sourceFormat: res.sourceFormat,
+          targetFormat: res.targetFormat,
+          before: res.before,
+          after: res.after,
+          frameDelta: res.frameDelta,
+          operations: res.operations,
+          diffStats: res.diff.stats,
+          diffChanges: res.diff.changes,
+          inversePatch: res.inversePatch,
+          ...(writtenFiles ? { writtenFiles } : isDryRun ? {} : { content: res.output.content }),
+          ...(inversePatchPath ? { inversePatchPath } : {}),
+        },
+        null,
+        2
+      );
+    }
+
+    case "verify_provenance": {
+      const timelinePath =
+        typeof args.timelinePath === "string"
+          ? args.timelinePath
+          : typeof args.inputPath === "string"
+            ? args.inputPath
+            : undefined;
+      const timelineContent =
+        typeof args.timelineContent === "string"
+          ? args.timelineContent
+          : typeof args.content === "string"
+            ? args.content
+            : undefined;
+      const timelineFormat =
+        typeof args.timelineFormat === "string"
+          ? (args.timelineFormat as FormatAlias)
+          : undefined;
+
+      const loaded = timelinePath
+        ? readTimelineFile(timelinePath, { format: timelineFormat })
+        : undefined;
+      const ir = loaded
+        ? loaded.ir
+        : timelineContent
+          ? parseTimelineString(timelineContent, { format: timelineFormat })
+          : (() => {
+              throw new Error("verify_provenance requires timelinePath or timelineContent");
+            })();
+      const rawTimelineContent = loaded
+        ? readFileSync(loaded.resolvedFilePath, "utf8")
+        : timelineContent;
+
+      const provenanceInput: string | Record<string, unknown> =
+        typeof args.provenancePath === "string" && args.provenancePath.trim()
+          ? readFileSync(resolve(args.provenancePath), "utf8")
+          : typeof args.provenanceContent === "string" && args.provenanceContent.trim()
+            ? args.provenanceContent
+            : args.provenance && typeof args.provenance === "object"
+              ? (args.provenance as Record<string, unknown>)
+              : (() => {
+                  throw new Error(
+                    "verify_provenance requires provenancePath, provenanceContent, or provenance"
+                  );
+                })();
+
+      const fileHashes =
+        args.checkFiles === true && loaded
+          ? collectLocalMediaHashes(ir, dirname(loaded.resolvedFilePath))
+          : undefined;
+      const platforms = Array.isArray(args.platforms)
+        ? args.platforms.filter((p): p is string => typeof p === "string" && p.trim().length > 0)
+        : undefined;
+
+      const report = verifyProvenance(ir, provenanceInput, {
+        fileHashes,
+        rawTimelineContent,
+        platforms,
+        includeAudioTracks: args.includeAudioTracks !== false,
+      });
+
+      return JSON.stringify(report, null, 2);
     }
 
     default:

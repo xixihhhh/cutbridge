@@ -33,9 +33,26 @@ import {
   type RepairOptions,
   type RepairResult,
 } from "./core/repair.js";
+import {
+  TIMELINE_PATCH_SCHEMA,
+  applyTimelinePatch,
+  previewTimelinePatch,
+  validateTimelinePatch,
+  type ApplyTimelinePatchOptions,
+  type TimelinePatchResult,
+  type TimelinePatchV1,
+} from "./core/timeline-patch.js";
+import {
+  computeProvenanceDocumentDigest,
+  computeProvenanceRecordDigest,
+  sha256Text,
+  verifyProvenance,
+  type ProvenanceVerificationReport,
+  type VerifyProvenanceOptions,
+} from "./core/provenance.js";
 import { syncPlanFromTimeline, verifySyncPcm, type SyncReport } from "./core/verify-sync.js";
 
-export const BROWSER_VERSION = "0.8.0";
+export const BROWSER_VERSION = "0.9.0";
 
 export interface BuiltInSampleEntry {
   id: string;
@@ -468,7 +485,9 @@ function summarizeIr(
       speed: c.speed,
       sourcePath: c.sourcePath,
       text: c.text,
-      language: c.textStyle?.language,
+      language:
+        c.textStyle?.language ??
+        ((c.metadata?.dub as { language?: string } | undefined)?.language),
       speaker: c.textStyle?.speaker,
     })),
   }));
@@ -654,4 +673,172 @@ export function exportInBrowser(
   };
 }
 
-export { diffTimelines, repairTimeline, lintTimeline, auditConversionFidelity, serializeMarkersCsv };
+/** Inspect an already-parsed TimelineIR directly inside the browser (used after Timeline Patch / Undo). */
+export function inspectIrInBrowser(
+  ir: TimelineIR,
+  opts?: {
+    targetFormat?: string;
+    relinkCandidates?: RelinkCandidateDescriptor[];
+  }
+): BrowserInspectResult {
+  const targetFormat = opts?.targetFormat ? normalizeFormat(opts.targetFormat) : "otio";
+  const serializedOutput = encodeTimeline(ir, targetFormat);
+  const fidelityReport = auditConversionFidelity(ir, targetFormat, {
+    serialized: serializedOutput.content,
+    injectDowngradeMarkers: false,
+  });
+  const lintReport = lintTimeline(ir);
+  return summarizeIr(ir, targetFormat, serializedOutput, fidelityReport, lintReport, opts?.relinkCandidates);
+}
+
+/** Apply a `cutbridge.timeline-patch.v1` patch inside the browser and return before/after views + inversePatch. */
+export function applyPatchInBrowser(
+  sourceIr: TimelineIR,
+  patch: TimelinePatchV1 | unknown,
+  opts?: ApplyTimelinePatchOptions & { targetFormat?: string }
+): {
+  beforeView: BrowserInspectResult;
+  afterView: BrowserInspectResult;
+  result: TimelinePatchResult;
+} {
+  const targetFormat = opts?.targetFormat ? normalizeFormat(opts.targetFormat) : "otio";
+  const beforeView = inspectIrInBrowser(sourceIr, { targetFormat });
+  const result = applyTimelinePatch(sourceIr, patch, { ...opts, targetFormat });
+  const afterView = inspectIrInBrowser(result.ir, { targetFormat });
+  return { beforeView, afterView, result };
+}
+
+/** Verify provenance JSON against a TimelineIR 100% locally in the browser (zero upload). */
+export function verifyProvenanceInBrowser(
+  sourceIr: TimelineIR,
+  provenanceInput: string | Record<string, unknown>,
+  opts?: VerifyProvenanceOptions
+): ProvenanceVerificationReport {
+  return verifyProvenance(sourceIr, provenanceInput, opts);
+}
+
+/** Generate authentic demo provenance payloads for the currently loaded timeline (Green / Yellow / Red). */
+export function buildSampleProvenance(
+  ir: TimelineIR,
+  preset: "green-clipforge" | "yellow-nodereel" | "red-tampered"
+): Record<string, unknown> {
+  const mediaClips = flattenTrackClips(ir).filter(({ track }) => track.kind !== "subtitle");
+
+  if (preset === "green-clipforge") {
+    const shots = mediaClips.map(({ clip, track }, idx) => {
+      const isAudio = track.kind === "audio" || track.kind === "voiceover" || track.kind === "bgm";
+      const rec: Record<string, unknown> = {
+        shot_id: clip.id,
+        clip_id: clip.id,
+        title: clip.name,
+        source_uri: clip.sourcePath ?? `${clip.id}.mp4`,
+        generator: isAudio ? "revcut-dub-v2" : "clipforge-0.20",
+        model: isAudio ? "cosyvoice2-0.5b" : idx % 2 === 0 ? "kling-v2.1-pro" : "wan2.1-14b",
+        license_tier: idx % 2 === 0 ? "commercial-api" : "open-weights-apache2",
+        ai_generated: true,
+        disclosed: true,
+        sha256: sha256Text(`media:${clip.id}:${clip.sourcePath ?? clip.name}`),
+        prompt_sha256: sha256Text(`prompt:${clip.id}`),
+      };
+      rec.record_sha256 = computeProvenanceRecordDigest(rec);
+      return rec;
+    });
+    const doc: Record<string, unknown> = {
+      schema: "clipforge.provenance.v1",
+      project_id: ir.id,
+      title: ir.name,
+      generated_at: "2027-01-01T00:00:00Z",
+      disclosure: {
+        ai_generated: shots.length > 0,
+        declared: true,
+        label: "Altered or synthetic content",
+        platforms: ["youtube", "tiktok", "douyin", "bilibili", "xiaohongshu"],
+      },
+      shots,
+    };
+    doc.document_sha256 = computeProvenanceDocumentDigest(doc);
+    return doc;
+  }
+
+  if (preset === "yellow-nodereel") {
+    const assets = mediaClips.map(({ clip }, idx) => {
+      const isCommunity = idx === 0;
+      const rec: Record<string, unknown> = {
+        id: `node-${idx + 1}`,
+        clipId: clip.id,
+        title: clip.name,
+        path: clip.sourcePath ?? `${clip.id}.mp4`,
+        node_type: "video_gen",
+        model_id: isCommunity ? "flux-1-dev-community" : "wan2.1-14b",
+        license_tier: isCommunity ? "open-weights-community" : "open-weights-apache2",
+        aiGenerated: true,
+        sha256: sha256Text(`nodereel:${clip.id}:${clip.sourcePath ?? clip.name}`),
+        aiDisclosure: {
+          disclosed: true,
+          platforms: ["youtube", "bilibili"],
+        },
+      };
+      rec.recordHash = computeProvenanceRecordDigest(rec);
+      return rec;
+    });
+    const doc: Record<string, unknown> = {
+      schema: "nodereel.provenance.v1",
+      workflow_id: `wf-${ir.id}`,
+      disclosure: {
+        ai_generated: assets.length > 0,
+        declared: true,
+        platforms: ["youtube", "bilibili"],
+      },
+      assets,
+    };
+    doc.document_sha256 = computeProvenanceDocumentDigest(doc);
+    return doc;
+  }
+
+  // red-tampered: omits last clip (if >1), tampers record_sha256 on first clip, unknown license + undisclosed AI
+  const subset = mediaClips.length > 1 ? mediaClips.slice(0, mediaClips.length - 1) : mediaClips;
+  const shots = subset.map(({ clip }, idx) => {
+    const rec: Record<string, unknown> = {
+      shot_id: clip.id,
+      clip_id: clip.id,
+      title: clip.name,
+      source_uri: clip.sourcePath ?? `${clip.id}.mp4`,
+      model: idx === 0 ? "unverified-checkpoint-v1" : "kling-v2.1-pro",
+      license_tier: idx === 0 ? "unknown" : "commercial-api",
+      ai_generated: true,
+      disclosed: false,
+      sha256: sha256Text(`tampered:${clip.id}`),
+    };
+    rec.record_sha256 =
+      idx === 0
+        ? "000000000000000000000000000000000000000000000000000000000000dead"
+        : computeProvenanceRecordDigest(rec);
+    return rec;
+  });
+  return {
+    schema: "clipforge.provenance.v1",
+    project_id: ir.id,
+    disclosure: {
+      ai_generated: true,
+      declared: false,
+      platforms: [],
+    },
+    shots,
+  };
+}
+
+export {
+  TIMELINE_PATCH_SCHEMA,
+  applyTimelinePatch,
+  previewTimelinePatch,
+  validateTimelinePatch,
+  verifyProvenance,
+  computeProvenanceRecordDigest,
+  computeProvenanceDocumentDigest,
+  sha256Text,
+  diffTimelines,
+  repairTimeline,
+  lintTimeline,
+  auditConversionFidelity,
+  serializeMarkersCsv,
+};

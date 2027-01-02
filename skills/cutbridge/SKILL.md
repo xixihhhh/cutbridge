@@ -1,29 +1,29 @@
 ---
 name: cutbridge
-version: 0.8.0
-description: Convert, repair, compare, conform and lint local timelines using the CutBridge CLI or 13 stdio MCP tools. Supports plaintext CapCut and Jianying drafts, FCPXML 1.10, FCP7 XML, OpenTimelineIO, CMX 3600 EDL, shot-manifest.json v1.0, marker CSV and subtitle files. Review serialized read-back and drift reports before delivery.
+version: 0.9.0
+description: Convert, patch (Timeline Patch v1), verify provenance, repair, compare, conform and lint local timelines using the CutBridge CLI or 16 stdio MCP tools. Supports plaintext CapCut and Jianying drafts, FCPXML 1.10, FCP7 XML, OpenTimelineIO, CMX 3600 EDL, shot-manifest.json v1.0, marker CSV and subtitle files. Review serialized read-back and drift reports before delivery.
 ---
 
-# CutBridge v0.8.0 — Pandoc + `git diff` + Conform/Ripple + Repair + Pre-Delivery Linter for Video Timelines
+# CutBridge v0.9.0 — Pandoc + `git diff` + Timeline Patch v1 + Provenance Verification + Repair for Video Timelines
 
 Use CutBridge to inspect an edit, convert it to a new file and identify changes that need review in the receiving editor.
 
 Try `cutbridge inspect --example hotclip --to manifest --json` from any directory. A structural score of 100 with `mediaChecked: false` gives no assurance about local files. On trusted projects use `cutbridge inspect FILE --to otio --check-media --fail-on-red --json` to exit 1 on red or missing media. The [13-file OTIO benchmark](https://xixihhhh.github.io/cutbridge/otio-benchmark.html) documents the observed limits.
 
-## Quick Setup (Homebrew or Zero-Clone 13-Tool MCP)
+## Quick Setup (Homebrew or Zero-Clone 16-Tool MCP)
 
 ```bash
 # Install via Homebrew (macOS / Linux)
 brew install xixihhhh/tap/cutbridge
 
 # Claude Code (zero-clone tarball)
-claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz cutbridge mcp
+claude mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.0/cutbridge-0.9.0.tgz cutbridge mcp
 
 # OpenAI Codex CLI (zero-clone tarball)
-codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.8.0/cutbridge-0.8.0.tgz cutbridge mcp
+codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.0/cutbridge-0.9.0.tgz cutbridge mcp
 ```
 
-## 13 Composable MCP Tools
+## 16 Composable MCP Tools
 
 1. **`inspect_timeline`** — Parse any timeline file or CapCut/Jianying draft folder (`inputPath` or raw `content`) and return tracks, clips, exact rational frame rate, duration timecode, synthesized Reel Names, subtitle/marker counts, and a Conversion Fidelity Doctor audit against `targetFormat`.
 2. **`convert_timeline`** — Convert an interchange file, return the score and name changed items. Render unavailable effects or reapply them in the destination.
@@ -39,6 +39,9 @@ codex mcp add cutbridge -- npx -y --package https://github.com/xixihhhh/cutbridg
 
 12. **`verify_sync`** — Supply a local `planPath` to compare delivery samples and optional picture. Treat `review` as unresolved. Do not modify locked source choices.
 13. **`repair_timeline`** — Explicit opt-in repair pipeline (default `convert` stays untouched): flatten FCP7 XML nested sequences with exact parent/child source TC math and audit markers, split overlapping bilingual/multi-speaker captions into conflict-free `S1`/`S2`/`Sn` lanes, deterministically fix ±80ms sync offsets and generate wrong-mic swap plans, and score multi-card/proxy-vs-master relink candidates with a confirmation checklist.
+14. **`preview_timeline_patch`** — Read-only dry-run preview of a `cutbridge.timeline-patch.v1` non-destructive patch (`ripple_delete`, `split_at`, `replace_shot`, `attach_dub_track`, `apply_qc_fix`) returning exact frame delta, diff and reversible `inversePatch`.
+15. **`apply_timeline_patch`** — Apply `cutbridge.timeline-patch.v1` non-destructively with exact rational-frame arithmetic (0 frame drift) and emit a frame-exact reversible `inversePatch` for 1-click Undo.
+16. **`verify_provenance`** — Cross-verify `clipforge.provenance.v1`, `nodereel.provenance.v1`, or C2PA-style provenance JSON against timeline clips for coverage, model license tier, SHA-256 tamper integrity, and platform AI disclosure compliance.
 
 For batch work, start with `cutbridge doctor DIR --plan --json`. Never resolve ambiguous media by order. Ask the editor to select a relative candidate, then pass the explicit mapping. Write to a fresh destination. For subtitles spanning edits keep the complete `dialogues` table and use `dialogue_id` only for joining the displayed fragments. Support Final Cut `.fcpxmld` folders and `cutbridge chapters FILE --from-clips --format youtube`.
 
@@ -72,6 +75,8 @@ cutbridge ripple ./resolve.fcpxml --at 4.5 --delta -3.0 -o ./trimmed.fcpxml --js
 cutbridge lint ./resolve.fcpxml --check-media --strict
 cutbridge convert ./my-capcut-draft --to fcpxml -o ./resolve.fcpxml --relink ./footage
 cutbridge repair ./nested-premiere.xml --all-safe --to otio --out ./repaired.otio --report-json
+cutbridge patch ./edit.otio --patch ./agent.patch.json --to otio --out ./patched.otio --inverse-out ./undo.json --json
+cutbridge verify-provenance ./edit.otio --provenance ./provenance.json --fail-on-red --json
 cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps --only video,subtitle -o ./vertical.fcpxml
 cutbridge concat ./part1.fcpxml ./part2.fcpxml --gap 0.5 -o ./merged.fcpxml
 cutbridge batch ./drafts-dir --to fcpxml --out-dir ./resolve-exports --lint
