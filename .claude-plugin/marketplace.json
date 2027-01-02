@@ -6,25 +6,23 @@
   },
   "metadata": {
     "description": "Pandoc + git diff + Timeline Patch v1 + Provenance Verification + Opt-In Repair for Video Timelines — bidirectional NLE converter, reversible Agent patch protocol, shot provenance & AI compliance verifier, exact frame-rate conform, ripple edit, visual diff & 16-tool local MCP server.",
-    "version": "0.9.0",
-    "homepage": "https://xixihhhh.github.io/cutbridge/",
-    "repository": "https://github.com/xixihhhh/cutbridge",
-    "license": "MIT"
+    "version": "0.9.1"
   },
   "plugins": [
     {
       "name": "cutbridge",
       "description": "Check timeline conversions with serialized read-back, OpenTimelineIO interoperability, non-destructive Timeline Patch v1 (with reversible Undo), shot provenance & AI compliance verification, opt-in timeline repair and measured drift across 16 local MCP tools.",
-      "version": "0.9.0",
-      "source": "./",
-      "skills": ["./skills/cutbridge"],
+      "version": "0.9.1",
+      "source": "./skills",
+      "strict": false,
+      "skills": ["./cutbridge"],
       "mcpServers": {
         "cutbridge": {
           "command": "npx",
           "args": [
             "-y",
             "--package",
-            "https://github.com/xixihhhh/cutbridge/releases/download/v0.9.0/cutbridge-0.9.0.tgz",
+            "https://github.com/xixihhhh/cutbridge/releases/download/v0.9.1/cutbridge-0.9.1.tgz",
             "cutbridge",
             "mcp"
           ]

@@ -300,7 +300,7 @@ await build({
   },
   plugins: [browserShimPlugin],
   banner: {
-    js: "/* CutBridge v0.9.0 Zero-Upload Browser Kernel — MIT License · 100% Local Execution */",
+    js: "/* CutBridge v0.9.1 Zero-Upload Browser Kernel — MIT License · 100% Local Execution */",
   },
 });
 

@@ -2152,7 +2152,7 @@ function runPatchInternal(
     patchId: `${patchId}-undo`,
     inverseOf: patchId,
     description: `Inverse undo patch for ${patchId} (${patch.operations.length} op(s))`,
-    source: "cutbridge@0.9.0",
+    source: "cutbridge@0.9.1",
     baseTimeline: {
       name: normalized.name,
       totalFrames: after.totalFrames,

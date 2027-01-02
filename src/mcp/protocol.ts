@@ -60,7 +60,7 @@ import { scanLocalDrafts } from "../core/scanner.js";
 import { type ReframeMode, concatTimelines, transformTimeline } from "../core/transform.js";
 
 export const MCP_PROTOCOL_VERSION = "2024-11-05";
-export const MCP_SERVER_VERSION = "0.9.0";
+export const MCP_SERVER_VERSION = "0.9.1";
 
 export interface JsonRpcRequest {
   jsonrpc?: string;
@@ -76,9 +76,18 @@ export interface JsonRpcResponse {
   error?: { code: number; message: string };
 }
 
+export interface McpToolAnnotations {
+  title: string;
+  readOnlyHint: boolean;
+  destructiveHint: boolean;
+  idempotentHint: boolean;
+  openWorldHint: boolean;
+}
+
 export interface McpToolDefinition {
   name: string;
   description: string;
+  annotations: McpToolAnnotations;
   inputSchema: Record<string, unknown>;
 }
 
@@ -87,6 +96,13 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
     name: "inspect_timeline",
     description:
       "Inspect any NLE timeline file or CapCut/Jianying draft folder (CapCut, FCPXML v1.10, Premiere xmeml, OTIO, CMX3600 EDL, shot-manifest.json v1.0, SRT/VTT/ASS). Returns timeline fidelity and media diagnostics for VFR, mixed frame rates, color spaces and sample rates. A local media file can also be inspected with ffprobe.",
+    annotations: {
+      title: "Inspect Timeline",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -117,6 +133,13 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
     name: "convert_timeline",
     description:
       "Convert a timeline bidirectionally between CapCut/Jianying, DaVinci Resolve/FCP FCPXML v1.10, Premiere Pro xmeml v4, OpenTimelineIO (.otio), CMX 3600 EDL, shot-manifest.json v1.0, and SRT/VTT/ASS. Preserves keyframes, crops, audio fades, and synthesized DaVinci Resolve Reel Names.",
+    annotations: {
+      title: "Convert Timeline",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       required: ["targetFormat"],
@@ -162,6 +185,13 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
     name: "diff_timelines",
     description:
       "Run a semantic git-style diff between ANY two timelines (even across different formats, e.g. CapCut draft vs edited DaVinci Resolve FCPXML, or Agent v1 vs v2 shot-manifest.json). Detects clip additions, removals, trim shifts, speed changes, keyframes, audio fades, track moves, and subtitle text edits.",
+    annotations: {
+      title: "Diff Timelines",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       required: ["oldPath", "newPath"],
@@ -185,6 +215,13 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
     name: "extract_subtitles",
     description:
       "Extract subtitle/caption tracks from any timeline (CapCut draft, FCPXML, Premiere XML, OTIO, shot-manifest.json) into clean SRT, WebVTT, or ASS (with basic styles).",
+    annotations: {
+      title: "Extract Subtitles",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       required: ["inputPath"],
@@ -209,6 +246,13 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
     name: "scan_local_drafts",
     description:
       "Auto-discover local macOS/Windows CapCut and Jianying (剪映) Desktop draft folders, inspect their duration/fps/tracks, and detect whether draft_content.json is plaintext or encrypted (with template.json fallback detection).",
+    annotations: {
+      title: "Scan Local Drafts",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -223,6 +267,13 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
     name: "lint_timeline",
     description:
       "Run the deterministic NLE pre-delivery linter on any timeline: detects 1–3 frame flash gaps/black frames, same-track clip overlaps, out-of-bounds source trims, mixed frame-rate mismatches, muted master tracks, offline media paths, and subtitle CPS (>25 chars/sec) or flash captions (<0.6s).",
+    annotations: {
+      title: "Lint Timeline",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -261,6 +312,13 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
     name: "transform_timeline",
     description:
       "Programmatically transform any timeline: conform frame rate (e.g. 29.97 -> 30, 24 -> 30), reframe aspect ratio (e.g. 16:9 -> 9:16 fill or letterbox), auto-ripple-delete gaps, and isolate/strip tracks (onlyTracks / excludeTracks).",
+    annotations: {
+      title: "Transform Timeline",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -314,6 +372,13 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
     name: "concat_timelines",
     description:
       "Merge two or more NLE timelines end-to-end with exact rational timecode recalculation, automatic frame-rate conforming, track alignment, and optional chapter markers.",
+    annotations: {
+      title: "Concatenate Timelines",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       required: ["inputPaths"],
@@ -354,6 +419,13 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
     name: "inject_subtitles",
     description:
       "Inject or append SRT, WebVTT, or ASS subtitles directly into any NLE timeline (CapCut/Jianying, FCPXML v1.10, Premiere xmeml, OTIO, shot-manifest.json).",
+    annotations: {
+      title: "Inject Subtitles",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       required: ["timelinePath"],
@@ -395,6 +467,13 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
     name: "conform_timeline",
     description:
       "Conform any NLE timeline's frame rate (23.976, 24, 25, 29.97, 30, 50, 59.94, 60, or rational FCPXML durations like '1001/24000s', '1001/30000s', '1001/60000s') with exact frame-grid quantization across clips, keyframes, transitions, markers and subtitles. Reports boundary shifts and drift between originally aligned events.",
+    annotations: {
+      title: "Conform Timeline Frame Rate",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       required: ["targetFps"],
@@ -438,6 +517,13 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
     name: "ripple_timeline",
     description:
       "Perform a frame-accurate timeline ripple edit across video, overlay, audio, voiceover, BGM, subtitle, and marker tracks. Positive deltaSec inserts a gap at atSec (cleanly splitting spanning clips by default); negative deltaSec ripple-deletes [atSec, atSec + |deltaSec|] (trimming/splitting spanning clips, dropping fully-covered clips, keeping tracks contiguous and >= 0).",
+    annotations: {
+      title: "Ripple Edit Timeline",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       required: ["atSec", "deltaSec"],
@@ -490,6 +576,13 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "verify_sync",
     description: "Read a local sync plan and verify delivered audio sources, delays and optional picture. Never edits the timeline.",
+    annotations: {
+      title: "Verify Audio/Video Sync",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object", required: ["planPath"], additionalProperties: false,
       properties: {
@@ -502,6 +595,13 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
     name: "repair_timeline",
     description:
       "Explicit opt-in timeline repair pipeline (leaves default convert untouched): flatten FCP7 XML nested sequences with exact parent/child TC math and audit markers, split overlapping bilingual/multi-speaker captions into conflict-free S1/S2/Sn lanes, fix A/V sync offsets (±80ms) and generate wrong-mic swap plans, and score multi-card or proxy-vs-master relink candidates with a manual confirmation checklist.",
+    annotations: {
+      title: "Repair Timeline",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -581,6 +681,13 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
     name: "preview_timeline_patch",
     description:
       "Read-only dry-run preview of a cutbridge.timeline-patch.v1 non-destructive edit patch (ripple_delete, split_at, replace_shot, attach_dub_track, apply_qc_fix). Returns exact before/after frame metrics, diff changes, and an auto-generated reversible inversePatch without writing to disk.",
+    annotations: {
+      title: "Preview Timeline Patch",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -616,6 +723,13 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
     name: "apply_timeline_patch",
     description:
       "Apply a non-destructive cutbridge.timeline-patch.v1 edit patch (ripple_delete, split_at, replace_shot, attach_dub_track, apply_qc_fix) with exact rational-frame arithmetic (0 frame drift), returning patched timeline output and a frame-exact reversible inversePatch for 1-click Undo.",
+    annotations: {
+      title: "Apply Timeline Patch",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -659,6 +773,13 @@ export const CUTBRIDGE_MCP_TOOLS: McpToolDefinition[] = [
     name: "verify_provenance",
     description:
       "Cross-verify timeline clips against a clipforge.provenance.v1, nodereel.provenance.v1, or C2PA-style provenance JSON manifest. Audits clip coverage, model license tiers (commercial-api / open-weights-apache2 / open-weights-community / local-original / unknown), SHA-256 digest integrity, and platform AI disclosure compliance with a red/yellow/green verdict.",
+    annotations: {
+      title: "Verify Timeline Provenance",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       properties: {

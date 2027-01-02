@@ -52,7 +52,7 @@ import {
 } from "./core/provenance.js";
 import { syncPlanFromTimeline, verifySyncPcm, type SyncReport } from "./core/verify-sync.js";
 
-export const BROWSER_VERSION = "0.9.0";
+export const BROWSER_VERSION = "0.9.1";
 
 export interface BuiltInSampleEntry {
   id: string;

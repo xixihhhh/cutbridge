@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.1] - 2027-01-02
+
+- **Full MCP 2026 Tool Annotations (16/16 tools)**: Added `annotations` (`title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) to every tool in `CUTBRIDGE_MCP_TOOLS` and enforced explicit boolean-hint assertions in unit and stdio MCP tests.
+- **Claude Plugin Directory Readiness**: Added `.claude-plugin/plugin.json` with a bespoke 512×512 PNG brand icon (`.claude-plugin/icon.png`) and removed unknown `metadata` fields from `.claude-plugin/marketplace.json` so `claude plugin validate --strict .` passes cleanly with 0 `ICON_MISSING`.
+
 ## [0.9.0] - 2027-01-01
 
 - **Open Agent Non-Destructive Timeline Editing Protocol (`cutbridge.timeline-patch.v1`)**:

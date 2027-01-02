@@ -1,0 +1,26 @@
+{
+  "name": "cutbridge",
+  "version": "0.9.1",
+  "description": "Bidirectional NLE timeline converter, non-destructive Timeline Patch v1 with reversible Undo, shot provenance & AI compliance verifier, opt-in timeline repair, exact frame-rate conform, ripple edit, visual diff & 16-tool local MCP server.",
+  "icon": "./.claude-plugin/icon.png",
+  "author": {
+    "name": "xixihhhh",
+    "url": "https://github.com/xixihhhh"
+  },
+  "homepage": "https://xixihhhh.github.io/cutbridge/",
+  "repository": "https://github.com/xixihhhh/cutbridge",
+  "license": "MIT",
+  "skills": ["./skills/cutbridge"],
+  "mcpServers": {
+    "cutbridge": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "--package",
+        "https://github.com/xixihhhh/cutbridge/releases/download/v0.9.1/cutbridge-0.9.1.tgz",
+        "cutbridge",
+        "mcp"
+      ]
+    }
+  }
+}

@@ -1,6 +1,6 @@
 {
   "name": "@xixihhhh/cutbridge",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Local NLE timeline conversion, non-destructive Timeline Patch v1, shot provenance verification, opt-in repair, delivery checks and 16 MCP tools.",
   "type": "module",
   "license": "MIT",

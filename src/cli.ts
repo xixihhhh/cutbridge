@@ -90,7 +90,7 @@ import {
 import { startMcpStdioServer } from "./mcp/server.js";
 import { startUiServer } from "./ui/server.js";
 
-const VERSION = "0.9.0";
+const VERSION = "0.9.1";
 
 const HELP_TEXT = `
 cutbridge v${VERSION} — Pandoc + git diff + Timeline Patch v1 + Provenance Verification + Repair for Video Timelines

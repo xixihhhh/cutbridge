@@ -25,30 +25,30 @@
 # Install via Homebrew (macOS / Linux)
 brew install xixihhhh/tap/cutbridge
 
-# Or run directly from the v0.9.0 GitHub Release tarball
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.0/cutbridge-0.9.0.tgz cutbridge --help
+# Or run directly from the v0.9.1 GitHub Release tarball
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.1/cutbridge-0.9.1.tgz cutbridge --help
 
 # Inspect the bundled manifest and convert a bundled CapCut draft from any directory
-npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.0/cutbridge-0.9.0.tgz cutbridge inspect --example hotclip --to manifest --json
-npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.0/cutbridge-0.9.0.tgz cutbridge convert --example capcut --to fcpxml -o ./resolve.fcpxml
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.1/cutbridge-0.9.1.tgz cutbridge inspect --example hotclip --to manifest --json
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.1/cutbridge-0.9.1.tgz cutbridge convert --example capcut --to fcpxml -o ./resolve.fcpxml
 
 # Non-destructive Agent Timeline Patch v1 (reversible Undo) & Shot Provenance compliance verification
-npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.0/cutbridge-0.9.0.tgz cutbridge patch ./resolve.fcpxml --patch ./agent.patch.json --to otio --out ./patched.otio --inverse-out ./undo.json --json
-npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.0/cutbridge-0.9.0.tgz cutbridge verify-provenance ./resolve.fcpxml --provenance ./provenance.json --fail-on-red --json
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.1/cutbridge-0.9.1.tgz cutbridge patch ./resolve.fcpxml --patch ./agent.patch.json --to otio --out ./patched.otio --inverse-out ./undo.json --json
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.1/cutbridge-0.9.1.tgz cutbridge verify-provenance ./resolve.fcpxml --provenance ./provenance.json --fail-on-red --json
 
 # Explicit opt-in repair pipeline (keeps default convert untouched)
-npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.0/cutbridge-0.9.0.tgz cutbridge repair ./nested.xml --all-safe --to otio --out ./repaired.otio --report-json
+npx -y --ignore-scripts --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.1/cutbridge-0.9.1.tgz cutbridge repair ./nested.xml --all-safe --to otio --out ./repaired.otio --report-json
 
 # Frame-rate conform with measured drift & multi-track ripple edit
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.0/cutbridge-0.9.0.tgz cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --json
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.0/cutbridge-0.9.0.tgz cutbridge ripple ./resolve.fcpxml --at 4.5 --delta -3.0 -o ./trimmed.fcpxml --json
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.1/cutbridge-0.9.1.tgz cutbridge conform ./resolve.fcpxml --fps 24 -o ./resolve-24p.fcpxml --json
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.1/cutbridge-0.9.1.tgz cutbridge ripple ./resolve.fcpxml --at 4.5 --delta -3.0 -o ./trimmed.fcpxml --json
 
 # Programmatic transform & visual git diff
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.0/cutbridge-0.9.0.tgz cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps -o ./vertical.fcpxml
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.0/cutbridge-0.9.0.tgz cutbridge diff ./resolve.fcpxml ./trimmed.fcpxml --html ./diff.html
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.1/cutbridge-0.9.1.tgz cutbridge transform ./resolve.fcpxml --fps 30 --aspect 9:16 --reframe fill --ripple-gaps -o ./vertical.fcpxml
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.1/cutbridge-0.9.1.tgz cutbridge diff ./resolve.fcpxml ./trimmed.fcpxml --html ./diff.html
 
 # Launch local Cinema Grading Suite Web Studio (http://127.0.0.1:7878)
-npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.0/cutbridge-0.9.0.tgz cutbridge ui
+npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.1/cutbridge-0.9.1.tgz cutbridge ui
 ```
 
 ## Delivery checks
@@ -56,10 +56,10 @@ npx -y --package https://github.com/xixihhhh/cutbridge/releases/download/v0.9.0/
 - A timeline with mediaChecked=false has only had a structural check. On a trusted runner, `cutbridge inspect FILE --to otio --check-media --fail-on-red --json` exits 1 on red or missing local media. Use `lint FILE --check-media --strict` to fail on warnings too.
 - [OTIO round-trip benchmark](https://xixihhhh.github.io/cutbridge/otio-benchmark.html) covers 13 pinned ASWF v0.18.1 samples. Ten matched on three measures, three without warnings. Two changed and one was rejected. This preflight baseline does not measure industry compatibility.
 - Plan without writing with `cutbridge doctor DIR --plan --json`. Ties between media candidates require an explicit mapping.
-- `cutbridge verify-sync PLAN.json --json` checks exported samples. Exit 2 means review. The MCP name is `verify_sync`. [Synthetic plans](https://github.com/xixihhhh/cutbridge/tree/v0.9.0/examples/verify-sync)
-- Import and write .fcpxmld bundles, export chapters from markers or primary clips and retain complete dialogue across cuts. [Shot-manifest kit](https://github.com/xixihhhh/cutbridge/tree/v0.9.0/spec/shot-manifest)
+- `cutbridge verify-sync PLAN.json --json` checks exported samples. Exit 2 means review. The MCP name is `verify_sync`. [Synthetic plans](https://github.com/xixihhhh/cutbridge/tree/v0.9.1/examples/verify-sync)
+- Import and write .fcpxmld bundles, export chapters from markers or primary clips and retain complete dialogue across cuts. [Shot-manifest kit](https://github.com/xixihhhh/cutbridge/tree/v0.9.1/spec/shot-manifest)
 
-## CutBridge v0.9.0 compatibility by direction
+## CutBridge v0.9.1 compatibility by direction
 
 | Format / CLI | Read into CutBridge | Write from CutBridge | Limits and review |
 | --- | --- | --- | --- |
@@ -76,7 +76,7 @@ Run `inspect --to` for a dry run and review `convert --json` before delivery. Fi
 
 The bundled CapCut draft kept **one marker and two effects in each of four cycles**. Its OTIO export opened in Python OpenTimelineIO 0.18.1 with 24 seconds, 14 clips and three markers including two effect reminders. A 2× clip occupies five seconds and samples ten. The reverse 11-second fixture retained four active media URLs, an alternate reference, an 86,400-frame start, a freeze and 6/12-frame transition offsets. Nested grouping was flattened and flagged.
 
-The [HotClip fixture](https://github.com/xixihhhh/cutbridge/blob/v0.9.0/examples/hotclip.shot-manifest.json) came through ClipForge storage. Both edited-time cues survive at 0.5–1 and 2.5–3 seconds. A still remains an image. Incoming `source_tool` takes precedence, followed by a string `source`. New manifests default to `cutbridge`. Keep `start_s` and `end_s` in edited timeline seconds. Convert source-clock captions upstream.
+The [HotClip fixture](https://github.com/xixihhhh/cutbridge/blob/v0.9.1/examples/hotclip.shot-manifest.json) came through ClipForge storage. Both edited-time cues survive at 0.5–1 and 2.5–3 seconds. A still remains an image. Incoming `source_tool` takes precedence, followed by a string `source`. New manifests default to `cutbridge`. Keep `start_s` and `end_s` in edited timeline seconds. Convert source-clock captions upstream.
 
 `conform` keeps each cut at least one target frame long. Ten adjacent one-frame cuts at 60 fps need ten frames at 24 fps, where the original duration fits four. This test reports **250 ms** of boundary shift and A/V drift. Native asset fps and duration stay unchanged. Use `--strict` to refuse output above half a frame or when previously aligned events separate. Check `alignedEventPairs` before interpreting a zero drift value.
 

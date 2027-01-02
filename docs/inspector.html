@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Timeline Inspector, Agent Patch Lab &amp; Provenance Verifier · CutBridge v0.9.0</title>
+<title>Timeline Inspector, Agent Patch Lab &amp; Provenance Verifier · CutBridge v0.9.1</title>
 <meta name="description" content="Zero-upload browser NLE timeline inspector, interactive Agent Timeline Patch v1 workbench (split, ripple delete, replace shot, dub track, QC fix &amp; frame-exact Undo), opt-in repair and provenance compliance verifier." />
 <link rel="canonical" href="https://xixihhhh.github.io/cutbridge/inspector.html">
-<meta property="og:title" content="CutBridge v0.9.0 · Zero-Upload Browser Timeline Inspector, Agent Patch Lab &amp; Provenance Verifier" />
+<meta property="og:title" content="CutBridge v0.9.1 · Zero-Upload Browser Timeline Inspector, Agent Patch Lab &amp; Provenance Verifier" />
 <meta property="og:description" content="Inspect, patch with reversible Timeline Patch v1, verify shot provenance &amp; AI compliance, repair and convert OTIO, FCPXML, Premiere XML, EDL, CapCut drafts and Shot Manifests 100% locally in your browser." />
 <meta property="og:image" content="https://xixihhhh.github.io/cutbridge/assets/social-preview.png" />
 <meta property="og:url" content="https://xixihhhh.github.io/cutbridge/inspector.html" />
@@ -866,7 +866,7 @@
         <circle cx="12" cy="3.25" r="1.4" fill="#F97316"/>
       </svg>
       <span>CutBridge</span>
-      <span class="brand-tag">v0.9.0</span>
+      <span class="brand-tag">v0.9.1</span>
     </a>
     <div class="nav-right">
       <a class="hide-sm" href="./"><span lang="en">Home</span><span lang="zh-CN">首页</span></a>
@@ -1593,7 +1593,7 @@
     const samplePatch = {
       schema: "cutbridge.timeline-patch.v1",
       patchId: "agent-edit-demo",
-      source: "cutbridge-browser@0.9.0",
+      source: "cutbridge-browser@0.9.1",
       operations: [
         midFrame > entry.clip.startFrames && midFrame < entry.clip.endFrames
           ? { op: "split_at", clipId: entry.clip.id, frame: midFrame, reason: "Split selected clip at exact midpoint frame" }
@@ -2084,7 +2084,7 @@
       {
         schema: "cutbridge.timeline-patch.v1",
         patchId: "split-" + entry.clip.id + "-f" + mid,
-        source: "cutbridge-browser@0.9.0",
+        source: "cutbridge-browser@0.9.1",
         operations: [{ op: "split_at", clipId: entry.clip.id, frame: mid }],
       },
       "split_at @" + mid + "f"
@@ -2098,7 +2098,7 @@
       {
         schema: "cutbridge.timeline-patch.v1",
         patchId: "ripple-del-" + entry.clip.id,
-        source: "cutbridge-browser@0.9.0",
+        source: "cutbridge-browser@0.9.1",
         operations: [{ op: "ripple_delete", clipId: entry.clip.id, trackId: entry.track.id }],
       },
       "ripple_delete " + entry.clip.id
@@ -2126,7 +2126,7 @@
       {
         schema: "cutbridge.timeline-patch.v1",
         patchId: "replace-" + entry.clip.id + "-v" + state.replaceCounter,
-        source: "cutbridge-browser@0.9.0",
+        source: "cutbridge-browser@0.9.1",
         operations: [op],
       },
       "replace_shot (" + fit + ")"
@@ -2226,7 +2226,7 @@
     const combined = {
       schema: "cutbridge.timeline-patch.v1",
       patchId: (state.activeView?.name || "timeline") + "-patch",
-      source: "cutbridge-browser@0.9.0",
+      source: "cutbridge-browser@0.9.1",
       operations: state.patchStack.flatMap((s) => s.forwardPatch.operations),
     };
     triggerDownload(
@@ -2241,7 +2241,7 @@
     const combinedUndo = {
       schema: "cutbridge.timeline-patch.v1",
       patchId: (state.activeView?.name || "timeline") + "-undo",
-      source: "cutbridge-browser@0.9.0",
+      source: "cutbridge-browser@0.9.1",
       operations: [...state.patchStack].reverse().flatMap((s) => s.inversePatch.operations),
     };
     triggerDownload(
@@ -2385,8 +2385,8 @@
     langBtn.textContent = zh ? "English" : "中文";
     themeBtn.textContent = page.dataset.theme === "light" ? (zh ? "深色" : "Dark") : (zh ? "浅色" : "Light");
     document.title = zh
-      ? "多轨时间线演练台、Agent 补丁与血统验真 · CutBridge v0.9.0"
-      : "Timeline Inspector, Agent Patch Lab & Provenance Verifier · CutBridge v0.9.0";
+      ? "多轨时间线演练台、Agent 补丁与血统验真 · CutBridge v0.9.1"
+      : "Timeline Inspector, Agent Patch Lab & Provenance Verifier · CutBridge v0.9.1";
     for (const a of document.querySelectorAll('a[href*="conformance-matrix.html"],a[href*="otio-benchmark.html"],a[href="./"],a[href="inspector.html"]')) {
       const base = a.getAttribute("href").split("?")[0];
       const suffix = zh ? "?lang=zh" : (navigator.language || "").startsWith("zh") ? "?lang=en" : "";

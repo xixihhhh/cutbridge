@@ -541,7 +541,7 @@ describe("Timeline Patch v1 (`cutbridge.timeline-patch.v1`)", () => {
       previewTimelinePatch: typeof previewTimelinePatch;
     };
 
-    expect(CB.BROWSER_VERSION).toBe("0.9.0");
+    expect(CB.BROWSER_VERSION).toBe("0.9.1");
     const sample = CB.BUILTIN_SAMPLES.find((s) => s.id === "capcut-sample")!;
     const ir = CB.parseTimeline(sample.content, { fileName: sample.fileName });
     const firstClip = ir.tracks[0]!.clips[0]!;
